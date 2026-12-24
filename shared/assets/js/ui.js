@@ -26,7 +26,7 @@ export function initNav() {
     toggle.setAttribute("aria-expanded", open);
     toggle.innerHTML = open ? '<i class="fa-solid fa-xmark"></i>' : '<i class="fa-solid fa-bars"></i>';
   });
-  $$(".nav-links a").forEach(a => a.addEventListener("click", () => {
+  $$(".nav-links a, .nav-links button").forEach(a => a.addEventListener("click", () => {
     document.body.classList.remove("nav-open");
     toggle?.setAttribute("aria-expanded", "false");
     if (toggle) toggle.innerHTML = '<i class="fa-solid fa-bars"></i>';

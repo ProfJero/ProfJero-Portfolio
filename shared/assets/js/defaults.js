@@ -35,7 +35,7 @@ export const DEFAULT_SETTINGS = {
   phone: "+233 53 120 7256",
   whatsapp: "233531207256",
   location: "Cape Coast, Ghana",
-  education: "BSc. Information Technology",
+  education: "BEd. Information Technology",
   languages: "English, Twi, Fante",
   socials: {
     whatsapp: "https://wa.me/233531207256",
@@ -309,7 +309,7 @@ export const DEFAULT_EXPERIENCE = [
   { id: "exp-dbi", type: "work", title: "Co-Founder & Executive Director", org: "Digital Bridge Initiative", start: "2024", end: "Present", order: 2, text: "Building the organisation's platforms (website, DBI Learn, assessments, admin portal, impact dashboard) and leading digital-skills programmes." },
   { id: "exp-aquila", type: "work", title: "IT & Design Professional", org: "Aquila Apex", start: "2023", end: "Present", order: 3, text: "Delivering IT, graphic design, branding and UI/UX projects with cross-functional teams for client satisfaction and growth." },
   { id: "exp-freelance", type: "work", title: "Freelance Full-Stack Developer", org: "Self-employed", start: "2021", end: "Present", order: 4, text: "Websites, POS and inventory systems, church and business platforms for clients — from requirements to deployment and support." },
-  { id: "edu-it", type: "education", title: "BSc. Information Technology", org: "University", start: "", end: "", order: 5, text: "Programming, web development, databases, networking and systems analysis." },
+  { id: "edu-it", type: "education", title: "BEd. Information Technology", org: "University", start: "", end: "", order: 5, text: "Programming, web development, databases, networking and systems analysis." },
   { id: "edu-python", type: "education", title: "Python Programming", org: "Professional course", start: "2023", end: "2024", order: 6, text: "Data types, control flow, functions, OOP and data structures through practical projects." },
   { id: "edu-php", type: "education", title: "PHP & MySQL", org: "Professional course", start: "2021", end: "2022", order: 7, text: "Dynamic web applications, databases and PHP frameworks." }
 ];

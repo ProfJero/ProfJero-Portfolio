@@ -148,11 +148,9 @@ const CONFIG = {
     },
     fields: [
       { key: "name", label: "Skill", type: "text", required: true },
-      { key: "group", label: "Group", type: "combo", placeholder: "Pick a group or type a new one", help: "Click the box to see existing groups." },
-      { key: "level", label: "Level", type: "range", full: true }
+      { key: "group", label: "Group", type: "combo", placeholder: "Pick a group or type a new one", help: "Click the box to see existing groups. The website shows Frontend, Backend, Databases and DevOps & Cloud." }
     ],
-    card: s => `<div class="grow"><div class="title">${esc(s.name)}</div><div class="sub">${esc(s.group || "")}</div></div>
-      <div style="width:160px" class="bar in-view"><span style="--w:${Number(s.level) || 0}%"></span></div><b style="width:44px;text-align:right">${Number(s.level) || 0}%</b>`
+    card: s => `<div class="grow"><div class="title">${esc(s.name)}</div><div class="sub">${esc(s.group || "")}</div></div>`
   },
   testimonials: {
     singular: "testimonial", idFrom: "name",

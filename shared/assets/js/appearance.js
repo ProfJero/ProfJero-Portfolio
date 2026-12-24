@@ -120,6 +120,8 @@ export function initCustomizer({ enabled = true } = {}) {
     if (on) panel.querySelector("button")?.focus();
   };
   btn.addEventListener("click", () => open(!panel.classList.contains("open")));
+  // Any element with data-cz-open (e.g. the phone menu's "Appearance" item) opens the panel too.
+  document.addEventListener("click", e => { if (e.target.closest("[data-cz-open]")) open(true); });
   panel.addEventListener("click", e => {
     const t = e.target.closest("button");
     if (!t) return;

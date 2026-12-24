@@ -2,6 +2,8 @@
 // (live data) and by sites/portfolio/prerender.mjs (static fallbacks).
 import { SITE } from "../../../../shared/assets/js/config.js";
 import { toDate, yearsSince, byOrder } from "../../../../shared/assets/js/utils.js";
+import { portfolioServices, skillGroup } from "../../../../shared/assets/js/render.js";
+import { publishedCaseStudies } from "../../case-studies.mjs";
 import { markdownToText, renderMarkdown } from "../../../../shared/assets/js/markdown.js";
 
 const x = s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -20,6 +22,7 @@ export function sitemap(posts) {
   const urls = [
     { loc: `${SITE.url}/`, lastmod: latest, priority: "1.0", freq: "weekly", images: ["/assets/img/people/benjamin-amoako.webp", "/assets/img/people/hero-bg.webp", "/assets/img/people/profjero-at-work.webp", "/assets/img/brand/icon-512.png", "/assets/img/brand/og-image.jpg", "/assets/img/team/abel-eduah.webp", "/assets/img/team/godsway-arhin.webp", "/assets/img/work/dna-brand-identity.webp", "/assets/img/work/sanfas-brand-identity.webp", "/assets/img/work/tourizto-website.webp"] },
     { loc: `${SITE.url}/blog`, lastmod: latest, priority: "0.9", freq: "daily" },
+    ...publishedCaseStudies().map(c => ({ loc: `${SITE.url}/case-studies/${c.slug}`, lastmod: latest, priority: "0.8", freq: "monthly", images: c.shots.filter(i => i.src).map(i => i.src) })),
     { loc: `${SITE.url}/profile`, lastmod: "2026-10-13", priority: "0.6", freq: "monthly" },
     { loc: `${SITE.url}/docs`, lastmod: "2026-10-13", priority: "0.5", freq: "monthly" },
     { loc: `${SITE.url}/rural-tech-docs`, lastmod: "2026-10-13", priority: "0.5", freq: "monthly" },
@@ -81,16 +84,19 @@ export function llms({ settings: s, studios = [], projects = [], posts = [], ski
     "",
     "## Skills",
     "",
-    ...[...new Set(skills.map(k => k.group))].map(g => `- ${g}: ${skills.filter(k => k.group === g).sort(byOrder).map(k => k.name).join(", ")}`),
+    ...[...new Set([...skills].sort(byOrder).map(skillGroup))].map(g => `- ${g}: ${skills.filter(k => skillGroup(k) === g).sort(byOrder).map(k => k.name).join(", ")}`),
     "",
-    "## Studios & services",
+    "## Services",
     "",
-    ...studios.filter(t => t.active !== false).sort(byOrder).map(t => `- [${t.name}](${t.url || s.hubUrl}): ${t.description} Services: ${(t.services || []).map(v => v.title).join(", ")}.`),
+    ...portfolioServices(studios).map(v => `- ${v.title}: ${v.text || v.description || ""}`),
+    "",
+    `ProfJero is part of [ProfJero Hub](${s.hubUrl}): branding, nutrition and smart farming studios.`,
     "",
     "## Projects (with live demos)",
     "",
     ...[...projects].sort(byOrder).map(p => `- ${p.liveUrl && /^https?:/.test(p.liveUrl) ? `[${p.title}](${p.liveUrl})` : p.title}: ${p.summary}${p.tech?.length ? ` Tech: ${p.tech.join(", ")}.` : ""}${p.videoUrl ? ` Video: ${p.videoUrl}` : ""}`),
     "",
+    ...(publishedCaseStudies().length ? ["## Case studies", "", ...publishedCaseStudies().map(c => `- [${c.title}](${SITE.url}/case-studies/${c.slug}): ${c.summary}`), ""] : []),
     "## Blog",
     "",
     ...sorted.map(p => `- [${p.title}](${SITE.url}/blog/${encodeURIComponent(p.slug)}): ${p.excerpt}`),

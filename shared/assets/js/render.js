@@ -20,46 +20,45 @@ export function renderSocials(socials = {}) {
 /** Replaces {years} placeholders with the live experience count. */
 export const withYears = (text, s) => String(text || "").replace(/\{years\}/g, yearsSince(s.careerStart));
 
-export function renderSkills(skills = []) {
-  const groups = {};
-  [...skills].sort(byOrder).forEach(s => (groups[s.group || "Other"] ||= []).push(s));
-  const icons = { Frontend: "fa-solid fa-display", Backend: "fa-solid fa-server", "Databases & Cloud": "fa-solid fa-database", "Tools & Design": "fa-solid fa-pen-nib" };
-  return Object.entries(groups).map(([g, list]) => `
-    <article class="skill-card reveal">
-      <header><span class="skill-icon"><i class="${icons[g] || "fa-solid fa-star"}"></i></span><h3>${esc(g)}</h3></header>
-      <ul>${list.map(s => `
-        <li>
-          <div class="skill-row"><span>${esc(s.name)}</span><span class="skill-pct">${Number(s.level) || 0}%</span></div>
-          <div class="bar" role="progressbar" aria-label="${esc(s.name)}" aria-valuenow="${Number(s.level) || 0}" aria-valuemin="0" aria-valuemax="100"><span style="--w:${Number(s.level) || 0}%"></span></div>
-        </li>`).join("")}
-      </ul>
-    </article>`).join("");
+// The four skill groups on the portfolio. Older database groups ("Databases & Cloud",
+// "Tools & Design") are sorted into them; any other new group gets its own card.
+const SKILL_GROUPS = [
+  { name: "Frontend", icon: "fa-solid fa-display", text: "Responsive, accessible, fast interfaces in HTML, CSS, JavaScript & React." },
+  { name: "Backend", icon: "fa-solid fa-server", text: "REST APIs, auth, business logic and serverless functions in Node.js & PHP." },
+  { name: "Databases", icon: "fa-solid fa-database", text: "Firestore, MySQL & MongoDB — modelled, secured and indexed properly." },
+  { name: "DevOps & Cloud", icon: "fa-solid fa-cloud-arrow-up", text: "Deployment on Cloudflare & Google Cloud, media on Cloudinary, SEO-ready." }
+];
+export function skillGroup({ name = "", group = "" }) {
+  if (group === "Databases & Cloud") return /cloud(flare|inary)|deploy|hosting|google cloud|aws|azure/i.test(name) ? "DevOps & Cloud" : "Databases";
+  if (group === "Tools & Design") return /git|docker|ci\/cd|deploy/i.test(name) ? "DevOps & Cloud" : "Frontend";
+  return group || "Other";
 }
 
-export function renderStudios(studios = []) {
-  const list = studios.filter(s => s.active !== false).sort(byOrder);
-  const tabs = list.map((s, i) => `<button class="studio-tab${i === 0 ? " active" : ""}" role="tab" aria-selected="${i === 0}" data-studio="${esc(s.id)}" style="--c:${esc(s.color || "#0A60EE")}"><i class="${esc(s.icon || "fa-solid fa-cube")}"></i><span>${esc(s.name)}</span></button>`).join("");
-  const panels = list.map((s, i) => `
-    <div class="studio-panel${i === 0 ? " active" : ""}" role="tabpanel" data-panel="${esc(s.id)}" style="--c:${esc(s.color || "#0A60EE")}"${i === 0 ? "" : " hidden"}>
-      <div class="studio-head">
-        <div class="studio-badge"><i class="${esc(s.icon || "fa-solid fa-cube")}"></i></div>
-        <div>
-          <h3>${esc(s.name)} <small>${esc(s.tagline || "")}</small></h3>
-          <p>${esc(s.description || "")}</p>
-        </div>
-        ${safeUrl(s.url) ? `<a class="btn btn-studio" href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener">Visit ${esc(s.name)} <i class="fa-solid fa-arrow-up-right-from-square"></i></a>` : ""}
-      </div>
-      <div class="service-grid">
-        ${(s.services || []).map((sv, j) => `
-          <article class="service-card">
-            <span class="service-num">${String(j + 1).padStart(2, "0")}</span>
-            <h4>${esc(sv.title)}</h4>
-            <p>${esc(sv.text || sv.description || "")}</p>
-            <a class="service-link" href="#contact" data-service="${esc(sv.title)}">Request this service <i class="fa-solid fa-arrow-right"></i></a>
-          </article>`).join("")}
-      </div>
-    </div>`).join("");
-  return { tabs, panels };
+export function renderSkills(skills = []) {
+  const list = [...skills].sort(byOrder);
+  const extra = [...new Set(list.map(skillGroup))].filter(g => !SKILL_GROUPS.some(x => x.name === g)).map(name => ({ name, icon: "fa-solid fa-star", text: "" }));
+  return [...SKILL_GROUPS, ...extra].map(g => {
+    const tags = list.filter(s => skillGroup(s) === g.name);
+    return `
+    <article class="skill-card reveal">
+      <header><span class="skill-icon"><i class="${g.icon}"></i></span><h3>${esc(g.name)}</h3></header>
+      ${g.text ? `<p>${esc(g.text)}</p>` : ""}
+      <div class="tags">${tags.map(s => `<span>${esc(s.name)}</span>`).join("")}</div>
+    </article>`;
+  }).join("");
+}
+
+/** The Digital Studio services: the only ones the portfolio offers directly. */
+export const portfolioServices = (studios = []) => studios.find(s => s.id === "digital-studio")?.services || [];
+
+export function renderServices(studios = []) {
+  return portfolioServices(studios).map(sv => `
+    <article class="service-card reveal">
+      <span class="skill-icon"><i class="${esc(sv.icon || "fa-solid fa-code")}"></i></span>
+      <h3>${esc(sv.title)}</h3>
+      <p>${esc(sv.text || sv.description || "")}</p>
+      <a class="service-link" href="#contact" data-service="${esc(sv.title)}">Request this service <i class="fa-solid fa-arrow-right"></i></a>
+    </article>`).join("");
 }
 
 export function projectCover(p, w = 800) {
@@ -125,7 +124,7 @@ export function avatar(name, url, cls = "avatar") {
 export function renderTestimonials(list = []) {
   return list.filter(t => t.visible !== false).sort(byOrder).map(t => `
     <figure class="testimonial">
-      <div class="stars" aria-label="${Number(t.rating) || 5} out of 5 stars">${stars(Number(t.rating) || 5)}</div>
+      <div class="stars" role="img" aria-label="${Number(t.rating) || 5} out of 5 stars">${stars(Number(t.rating) || 5)}</div>
       <blockquote>“${esc(t.text)}”</blockquote>
       <figcaption>${avatar(t.name, t.avatar)}<div><strong>${esc(t.name)}</strong><span>${esc(t.role || "")}</span></div></figcaption>
     </figure>`).join("");
@@ -265,14 +264,12 @@ export const byNewest = (a, b) => (toDate(b.publishedAt)?.getTime() || 0) - (toD
 
 /** All server-renderable homepage fragments, keyed by their <!--ssr:key--> marker. */
 export function homeSections({ settings, skills, studios, projects, testimonials, experience, posts, team = [] }) {
-  const st = renderStudios(studios);
   const tl = renderExperience(experience);
   const latest = [...posts].sort(byNewest).slice(0, 3);
   return {
     about: (settings.about || []).map(p => `<p>${esc(withYears(p, settings))}</p>`).join(""),
     skills: renderSkills(skills),
-    "studio-tabs": st.tabs,
-    "studio-panels": st.panels,
+    services: renderServices(studios),
     process: renderProcess(settings.process),
     "project-filters": renderProjectFilters(projects),
     projects: renderProjects(projects),
@@ -285,6 +282,8 @@ export function homeSections({ settings, skills, studios, projects, testimonials
     faqs: renderFaqs(settings.faqs)
   };
 }
+
+export const renderFooterServices = studios => portfolioServices(studios).map(sv => `<li><a href="/#services">${esc(sv.title)}</a></li>`).join("");
 
 /** Replaces the content between <!--ssr:key--> and <!--/ssr:key--> markers. */
 export function fillMarkers(html, sections) {

@@ -2,6 +2,7 @@
 // site always renders even before Firestore is populated or when offline.
 import { DEFAULT_SETTINGS, DEFAULT_SKILLS, DEFAULT_STUDIOS, DEFAULT_PROJECTS, DEFAULT_TESTIMONIALS, DEFAULT_EXPERIENCE, DEFAULT_TEAM, DEFAULT_PRODUCTS } from "./defaults.js";
 import { SITE } from "./config.js";
+import { portfolioSettings, portfolioCollection } from "./portfolio.js";
 import { SEED_POSTS } from "./seed-posts.js";
 import { readingTime } from "./utils.js";
 
@@ -35,6 +36,10 @@ export function normalizePost(p, id) {
   return post;
 }
 
+// The portfolio shows a tidied view of the shared database (see portfolio.js); the Hub shows it as is.
+const forSite = s => SITE.id === "portfolio" ? portfolioSettings(s) : s;
+const listFor = (name, list) => SITE.id === "portfolio" ? portfolioCollection(name, list) : list;
+
 export const seedPosts = () => SEED_POSTS.map(p => normalizePost({ ...p, _seed: true }, p.slug));
 
 const withTimeout = (p, ms = 6000) => Promise.race([p, new Promise((_, r) => setTimeout(() => r(new Error("timeout")), ms))]);
@@ -43,10 +48,10 @@ export async function loadSettings() {
   try {
     const { db, doc, getDoc } = await firebase();
     const snap = await withTimeout(getDoc(doc(db, "settings", "site")));
-    return { ...mergeSettings(snap.exists() ? snap.data() : {}), _loaded: true };
+    return { ...forSite(mergeSettings(snap.exists() ? snap.data() : {})), _loaded: true };
   } catch (e) {
     console.warn("[settings] using defaults:", e.message);
-    return { ...mergeSettings(), _loaded: true };
+    return { ...forSite(mergeSettings()), _loaded: true, _failed: true };
   }
 }
 
@@ -55,7 +60,7 @@ export async function loadCollection(name) {
     const { db, collection, getDocs } = await firebase();
     const snap = await withTimeout(getDocs(collection(db, name)));
     if (snap.empty) return DEFAULTS[name] || [];
-    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    return listFor(name, snap.docs.map(d => ({ id: d.id, ...d.data() })));
   } catch (e) {
     console.warn(`[${name}] using defaults:`, e.message);
     return DEFAULTS[name] || [];

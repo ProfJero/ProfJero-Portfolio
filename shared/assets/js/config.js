@@ -13,6 +13,14 @@ export const firebaseConfig = {
   measurementId: "G-HGGPTYFB6B"
 };
 
+// PORTFOLIO CONTACT DETAILS: the one place to change them. Every page, button,
+// mailto/tel/WhatsApp link, llms.txt and the structured data on profjero.pages.dev
+// is filled from here. (ProfJero Hub still uses Admin → Profile & site → Contact.)
+export const CONTACT = {
+  email: "profjero.org@gmail.com",
+  phone: "+233 55 136 5207"          // international format; the tel: and wa.me links are derived from it
+};
+
 const common = {
   hubUrl: "https://profjerohub.pages.dev",
   portfolioUrl: "https://profjero.pages.dev",

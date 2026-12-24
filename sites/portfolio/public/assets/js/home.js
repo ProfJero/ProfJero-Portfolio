@@ -1,21 +1,22 @@
 import { $, $$, initCommon, applySettings, reveal, toast, guardModal } from "./ui.js";
 import { look } from "./appearance.js";
 import { loadSettings, loadCollection, loadPosts, firebase, mergeSettings, DEFAULTS, seedPosts } from "./store.js";
-import { homeSections, faqSchema, projectCover } from "./render.js";
-import { esc, safeUrl, parseVideo, isEmail, byOrder, img } from "./utils.js";
+import { homeSections, faqSchema, projectCover, portfolioServices, renderFooterServices, renderSocials } from "./render.js";
+import { esc, safeUrl, parseVideo, isEmail, img } from "./utils.js";
 import { renderMarkdown } from "./markdown.js";
+import { portfolioSettings, portfolioCollection } from "./portfolio.js";
 import { SITE } from "./config.js";
 
 initCommon();
 
 const state = {
-  settings: mergeSettings(),
+  settings: portfolioSettings(mergeSettings()),
   projects: DEFAULTS.projects,
   studios: DEFAULTS.studios
 };
 
 const containers = {
-  about: "#about-body", skills: "#skills-grid", "studio-tabs": "#studio-tabs", "studio-panels": "#studio-panels",
+  about: "#about-body", skills: "#skills-grid", services: "#service-list",
   process: "#process-list", "project-filters": "#project-filters", projects: "#project-grid", "tl-work": "#tl-work",
   "tl-edu": "#tl-edu", testimonials: "#testimonial-list", pricing: "#pricing-list", posts: "#latest-posts", faqs: "#faq-list", team: "#team-list"
 };
@@ -42,17 +43,16 @@ function paint(data) {
   if (s.seo?.title) document.title = s.seo.title;
   if (s.seo?.description) $('meta[name="description"]')?.setAttribute("content", s.seo.description);
 
-  const studios = data.studios.filter(x => x.active !== false).sort(byOrder);
-  $("#footer-studios").innerHTML = studios.map(x => `<li><a href="${esc(safeUrl(x.url) || s.hubUrl)}" target="_blank" rel="noopener">${esc(x.name)}</a></li>`).join("")
-    + `<li><a href="${esc(s.hubUrl)}" target="_blank" rel="noopener">ProfJero Hub <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:.7em"></i></a></li>`;
-  const svc = $("#c-service");
-  const current = svc.value;
-  svc.innerHTML = `<option value="">Select a service</option>` + studios.map(st =>
-    `<optgroup label="${esc(st.name)}">${(st.services || []).map(x => `<option>${esc(x.title)}</option>`).join("")}</optgroup>`).join("")
-    + `<option>IT Training</option><option>Other</option>`;
-  svc.value = current;
+  $("#footer-services").innerHTML = renderFooterServices(data.studios);
+  fillServices(portfolioServices(data.studios).map(x => x.title));
   startTyping(s.roles);
   reveal();
+}
+
+function fillServices(titles) {
+  const svc = $("#c-service"), current = svc.value;
+  svc.innerHTML = `<option value="">Select a service</option>` + [...titles, "Other"].map(t => `<option>${esc(t)}</option>`).join("");
+  svc.value = current;
 }
 
 // ---------- Typed roles ----------
@@ -75,14 +75,8 @@ function startTyping(roles = []) {
   typingTimer = setTimeout(tick, 2000);
 }
 
-// ---------- Studio tabs ----------
+// ---------- "Request this service" ----------
 $("#services").addEventListener("click", e => {
-  const tab = e.target.closest(".studio-tab");
-  if (tab) {
-    $$(".studio-tab").forEach(t => { t.classList.toggle("active", t === tab); t.setAttribute("aria-selected", t === tab); });
-    $$(".studio-panel").forEach(p => { const on = p.dataset.panel === tab.dataset.studio; p.hidden = !on; p.classList.toggle("active", on); });
-    return;
-  }
   const link = e.target.closest("[data-service]");
   if (link) preselect(link.dataset.service);
 });
@@ -104,7 +98,7 @@ $("#pricing").addEventListener("click", e => {
     $("#c-budget").value = budgetFor(price);
     $("#c-subject").value = `${a.dataset.plan} — ${a.dataset.pgroupName} enquiry`;
     const svc = $("#c-service");
-    const guess = { "Websites": "Web Development", "Web Apps & Systems": "Software Development", "Training": "IT Training", "Care & Hosting": "Cloud & Backend" }[a.dataset.pgroupName];
+    const guess = { "Websites": "Business & Personal Websites", "Web Apps & Systems": "Business Management Systems", "Training": "IT Training & Digital Skills", "Care & Hosting": "Cloud, Backend & Hosting" }[a.dataset.pgroupName];
     if (guess && [...svc.options].some(o => o.value === guess)) svc.value = guess;
     setTimeout(() => $("#c-name").focus({ preventScroll: true }), 700);
   }
@@ -284,13 +278,23 @@ form.addEventListener("submit", async e => {
 form.addEventListener("input", e => e.target.closest(".field")?.classList.remove("invalid"));
 
 // ---------- Boot ----------
-const fallback = { settings: state.settings, ...DEFAULTS, posts: seedPosts() };
-paint(fallback);
+// When the server already rendered live content (data-ssr on <html>), the bundled defaults
+// must not replace it: not while the live data loads, and not if it fails to load.
+const ssr = document.documentElement.dataset.ssr === "live";
+if (!ssr) paint({ settings: state.settings, ...DEFAULTS, testimonials: portfolioCollection("testimonials", DEFAULTS.testimonials), team: portfolioCollection("team", DEFAULTS.team), posts: seedPosts() });
+else {
+  setHero(state.settings);
+  startTyping(state.settings.roles);
+  fillServices($$("#service-list h3").map(h => h.textContent));
+  $$("[data-socials]").forEach(el => { el.innerHTML = renderSocials(state.settings.socials); });
+}
 
 Promise.all([
   loadSettings(), loadCollection("skills"), loadCollection("studios"), loadCollection("projects"),
   loadCollection("testimonials"), loadCollection("experience"), loadPosts(), loadCollection("team")
 ]).then(([settings, skills, studios, projects, testimonials, experience, posts, team]) => {
+  const lists = { skills, studios, projects, testimonials, experience, team };
+  if (ssr && (settings._failed || posts.some(p => p._seed) || Object.entries(lists).some(([k, v]) => v === DEFAULTS[k]))) return;
   Object.assign(state, { settings, projects, studios });
   paint({ settings, skills, studios, projects, testimonials, experience, posts, team });
 });

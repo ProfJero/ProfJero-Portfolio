@@ -1,0 +1,79 @@
+/* Portfolio-only styles. main.css is shared with ProfJero Hub. */
+
+/* ---------- Skills ---------- */
+.skill-card p { color: var(--muted); font-size: .93rem; }
+.skill-card .tags { margin-bottom: 0; }
+
+/* ---------- Services ---------- */
+.service-grid { --c: var(--brand); }
+.service-card h3 { font-size: 1.12rem; margin: 16px 0 8px; }
+.hub-card { display: flex; align-items: center; gap: 16px; margin-top: 24px; padding: 18px 22px; border-radius: var(--radius); background: var(--surface-2); border: 1px solid var(--line); }
+.hub-card p { margin: 0; flex: 1; color: var(--text-2); }
+.hub-card .skill-icon { flex: none; }
+
+/* ---------- Case studies ---------- */
+.case-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; }
+.case-card { --c: var(--brand); display: flex; flex-direction: column; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); overflow: hidden; }
+.case-card img { width: 100%; height: auto; border-bottom: 1px solid var(--line); }
+.case-body { padding: 22px; display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.case-body p { color: var(--muted); font-size: .95rem; flex: 1; }
+.case-body h3 { margin: 6px 0 8px; font-size: 1.25rem; }
+.case-kind { color: var(--muted); font-size: .85rem; font-weight: 600; }
+.case-page { max-width: 960px; }
+.case-page .btn-row { margin-top: 22px; }
+.case-sections { padding-top: 24px; padding-bottom: 80px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; }
+.case-sections > section { min-width: 0; }
+.case-sections h2 { font-size: 1.5rem; margin-bottom: 14px; }
+.case-sections .cta-band h2 { font-size: clamp(1.4rem, 3vw, 1.9rem); }
+.case-sections p, .case-sections li { max-width: 70ch; }
+.case-sections ul { padding-left: 1.2em; display: grid; gap: 8px; margin: 0; }
+.case-shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.case-shots figure { margin: 0; min-width: 0; }
+.case-shots img { width: 100%; height: auto; border-radius: var(--radius-sm); border: 1px solid var(--line); }
+.case-shots figcaption { margin-top: 8px; color: var(--muted); font-size: .88rem; }
+.ph { background: #FFF1B8; color: #5C4300; padding: 1px 6px; border-radius: 5px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.ph-box { aspect-ratio: 16 / 10; display: grid; place-items: center; padding: 20px; text-align: center; border: 2px dashed var(--line-2); border-radius: var(--radius-sm); }
+@media (max-width: 900px) { .case-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (min-width: 601px) and (max-width: 900px) { .case-card { flex-direction: row; align-items: center; } .case-card img { width: 44%; border: 0; } }
+@media (max-width: 600px) {
+  .case-shots { grid-template-columns: minmax(0, 1fr); }
+  .hub-card { flex-wrap: wrap; }
+  .hub-card p { flex: 1 1 60%; }
+  .hub-card .btn { width: 100%; }
+}
+
+/* ---------- Testimonials: one or two fill the row; three or more become the slider ---------- */
+@media (min-width: 681px) {
+  .testimonials:has(> :nth-child(2):last-child) { --per: 2; }
+  .testimonials:has(> :only-child) { --per: 1; max-width: 720px; margin-inline: auto; }
+}
+.testimonial-cta { text-align: center; margin: 24px 0 0; color: var(--muted); }
+.testimonial-cta a { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.carousel-dots { gap: 0; }
+.carousel-dots button, .carousel-dots button[aria-selected="true"] { width: 28px; height: 24px; background: none; display: grid; place-items: center; }
+.carousel-dots button::after { content: ""; width: 9px; height: 9px; border-radius: 99px; background: var(--line-2); transition: .3s var(--ease); }
+.carousel-dots button[aria-selected="true"]::after { width: 24px; background: var(--brand); }
+
+/* ---------- Pricing: four website options in one row on wide screens ---------- */
+@media (min-width: 1180px) {
+  .pricing:has(> :nth-child(4)) { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+  .pricing:has(> :nth-child(4)) .price-card { padding-inline: 20px; }
+}
+
+/* ---------- Phones and tablets: nothing floats over the content ----------
+   WhatsApp sits in the sticky header and the appearance settings in the menu. */
+.icon-btn.nav-wa, .nav-appearance { display: none; }
+.nav-wa { color: #0B7A3E; font-size: 1.25rem; }
+:root[data-theme="dark"] .nav-wa { color: #25D366; }
+@media (max-width: 1040px) {
+  .icon-btn.nav-wa { display: inline-grid; }
+  .nav-appearance { display: block; }
+  .nav-appearance button { width: 100%; display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--text-2); font: inherit; font-weight: 500; text-align: left; }
+  .wa-float, .cz-toggle, .to-top { display: none !important; }
+  .site-footer { padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 380px) {
+  .nav { gap: 8px; }
+  .nav-actions { gap: 6px; }
+  .nav .logo { font-size: 1.15rem; gap: 7px; }
+}

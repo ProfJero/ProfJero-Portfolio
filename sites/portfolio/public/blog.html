@@ -24,6 +24,8 @@
   <link rel="apple-touch-icon" href="/assets/img/brand/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
   <link rel="alternate" type="application/rss+xml" title="ProfJero Blog" href="/rss.xml">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="alternate" type="text/markdown" title="llms.txt" href="/llms.txt">
   <script>try{var d=document.documentElement,j=function(k){return JSON.parse(localStorage.getItem(k)||"{}")||{}},o=Object.assign({},j("pj_site_look"),j("pj_prefs")),m=o.mode||localStorage.getItem("pj_theme")||"system";if(m!=="light"&&m!=="dark")m=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";d.dataset.theme=m;if(/^#[0-9a-f]{6}$/i.test(o.color||""))d.style.setProperty("--brand-base",o.color);if(o.layout==="boxed")d.dataset.layout="boxed";if(o.bg)d.dataset.bg=o.bg;if(o.overlay)d.dataset.overlay="1"}catch(e){}</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -31,6 +33,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap">
   <link rel="stylesheet" href="/assets/vendor/fontawesome-6.5.1/css/all.min.css">
   <link rel="stylesheet" href="/assets/css/main.css">
+  <link rel="stylesheet" href="/assets/css/portfolio.css">
   <script type="application/ld+json">
   {"@context":"https://schema.org","@type":"Blog","@id":"https://profjero.pages.dev/blog#blog","name":"ProfJero Blog","url":"https://profjero.pages.dev/blog","description":"Articles on full-stack web development, backend, AI, careers and motivation.","inLanguage":"en","author":{"@type":"Person","@id":"https://profjero.pages.dev/#person","name":"Benjamin Amoako","alternateName":"ProfJero","url":"https://profjero.pages.dev/"}}
   </script>
@@ -49,13 +52,15 @@
       <ul class="nav-links">
         <li><a href="/#about">About</a></li>
         <li><a href="/#skills">Skills</a></li>
-        <li><a href="/#services">Studios</a></li>
+        <li><a href="/#services">Services</a></li>
         <li><a href="/#work">Work</a></li>
         <li><a href="/#pricing">Pricing</a></li>
         <li><a href="/blog">Blog</a></li>
         <li><a href="/#contact">Contact</a></li>
+        <li class="nav-appearance"><button type="button" data-cz-open><i class="fa-solid fa-gear"></i> Appearance</button></li>
       </ul>
       <div class="nav-actions">
+        <a class="icon-btn nav-wa" href="https://wa.me/{{whatsapp}}" target="_blank" rel="noopener" aria-label="Chat on WhatsApp"><i class="fa-brands fa-whatsapp"></i></a>
         <button class="icon-btn theme-toggle" type="button" aria-label="Toggle dark mode"><i class="fa-solid fa-moon"></i><i class="fa-solid fa-sun"></i></button>
         <a class="btn btn-primary btn-sm btn-hire" href="/#contact">Hire me <i class="fa-solid fa-arrow-right"></i></a>
         <button class="icon-btn nav-toggle" type="button" aria-label="Open menu" aria-expanded="false"><i class="fa-solid fa-bars"></i></button>
@@ -291,8 +296,8 @@
           <ul><li><a href="/#about">About</a></li><li><a href="/#work">Portfolio &amp; demos</a></li><li><a href="/#pricing">Pricing</a></li><li><a href="/blog">Blog</a></li><li><a href="/profile">Resume &amp; team</a></li></ul>
         </div>
         <div>
-          <h4>Studios</h4>
-          <ul id="footer-studios"><li><a href="https://profjerohub.pages.dev" target="_blank" rel="noopener">ProfJero Hub</a></li></ul>
+          <h4>Services</h4>
+          <ul id="footer-services"><!--ssr:footer-services--><!--/ssr:footer-services--></ul>
         </div>
         <div>
           <h4>Newsletter</h4>
@@ -302,13 +307,12 @@
       </div>
       <div class="footer-bottom">
         <span>© <span data-year>2026</span> ProfJero — Benjamin Amoako. All rights reserved.</span>
-        <span><a href="/sitemap.xml">Sitemap</a> · <a href="/rss.xml">RSS</a> · <a href="/llms.txt">llms.txt</a></span>
       </div>
     </div>
   </footer>
   </div>
 
-  <a class="wa-float" href="https://wa.me/233531207256" target="_blank" rel="noopener" aria-label="Chat on WhatsApp"><i class="fa-brands fa-whatsapp"></i></a>
+  <a class="wa-float" href="https://wa.me/{{whatsapp}}" target="_blank" rel="noopener" aria-label="Chat on WhatsApp"><i class="fa-brands fa-whatsapp"></i></a>
   <button class="to-top" type="button" aria-label="Back to top"><i class="fa-solid fa-arrow-up"></i></button>
 
     <script type="module" src="/assets/js/blog.js"></script>

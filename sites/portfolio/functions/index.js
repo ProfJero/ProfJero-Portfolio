@@ -1,11 +1,11 @@
 // Server-side renders the homepage with live Firestore content so search
 // engines and AI crawlers (which often don't run JavaScript) see current data.
-import { settings, collection, posts } from "./_lib/data.js";
-import { homeSections, faqSchema } from "../../../shared/assets/js/render.js";
+import { settings, collection, posts, isFallback } from "./_lib/data.js";
+import { homeSections, faqSchema, renderFooterServices } from "../../../shared/assets/js/render.js";
 import { yearsSince, img } from "../../../shared/assets/js/utils.js";
 
 const IDS = {
-  about: "about-body", skills: "skills-grid", "studio-tabs": "studio-tabs", "studio-panels": "studio-panels",
+  about: "about-body", skills: "skills-grid", services: "service-list",
   process: "process-list", "project-filters": "project-filters", projects: "project-grid", "tl-work": "tl-work",
   "tl-edu": "tl-edu", testimonials: "testimonial-list", pricing: "pricing-list", posts: "latest-posts", faqs: "faq-list", team: "team-list"
 };
@@ -28,6 +28,8 @@ export async function onRequestGet(context) {
     let rw = new HTMLRewriter();
     for (const [key, id] of Object.entries(IDS)) rw = rw.on(`#${id}`, { element(el) { el.setInnerContent(sections[key], { html: true }); } });
     rw = rw
+      .on("html", { element(el) { if (![s, skills, studios, projects, testimonials, experience, list, team].some(isFallback)) el.setAttribute("data-ssr", "live"); } })
+      .on("#footer-services", { element(el) { el.setInnerContent(renderFooterServices(studios), { html: true }); } })
       .on("[data-s]", { element(el) { const v = get(s, el.getAttribute("data-s")); if (v !== undefined && v !== null && v !== "") el.setInnerContent(String(v).replace(/\{years\}/g, years)); } })
       .on("[data-years]", { element(el) { el.setInnerContent(years); } })
       .on("#faq-schema", { element(el) { el.setInnerContent(faqSchema(s.faqs), { html: true }); } })

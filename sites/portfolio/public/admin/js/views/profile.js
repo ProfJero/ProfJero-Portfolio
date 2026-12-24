@@ -42,7 +42,7 @@ const SECTIONS = [
     ]
   },
   {
-    id: "contact", title: "Contact & social", icon: "fa-solid fa-phone", desc: "Used across the site, footer and structured data.",
+    id: "contact", title: "Contact & social", icon: "fa-solid fa-phone", desc: "Email, phone and WhatsApp here are used by ProfJero Hub. The portfolio takes those three from CONTACT in shared/assets/js/config.js. Location and social links apply to both.",
     fields: [
       { key: "email", label: "Email", type: "email" },
       { key: "phone", label: "Phone", type: "tel" },
