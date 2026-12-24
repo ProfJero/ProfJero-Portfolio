@@ -107,7 +107,7 @@ export function initCustomizer({ enabled = true } = {}) {
       <section><h4>Layout style</h4>
         <div class="cz-seg"><button type="button" data-layout="full"><i class="fa-solid fa-expand"></i> Full width</button><button type="button" data-layout="boxed"><i class="fa-regular fa-square"></i> Boxed</button></div></section>
       <section><h4>Background <small>(shows around the boxed layout)</small></h4>
-        <div class="cz-bgs"><button type="button" data-bg="" class="cz-none" aria-label="No background">None</button>${BACKGROUNDS.map(b => `<button type="button" data-bg="${b.id}" aria-label="${b.label}" title="${b.label}" style="background-image:url('${esc(b.thumb)}')"></button>`).join("")}</div>
+        <div class="cz-bgs"><button type="button" data-bg="" class="cz-none" aria-label="No background">None</button>${BACKGROUNDS.map(b => `<button type="button" data-bg="${b.id}" aria-label="${b.label}" title="${b.label}" data-thumb="${esc(b.thumb)}"></button>`).join("")}</div>
         <label class="switch cz-switch"><input type="checkbox" id="cz-overlay"><span class="track"></span>Overlay (darken background)</label></section>
       <section><h4>Effects</h4>
         <label class="switch cz-switch"><input type="checkbox" id="cz-ripples"><span class="track"></span>Water ripple on hero</label></section>
@@ -115,6 +115,8 @@ export function initCustomizer({ enabled = true } = {}) {
     </div>`;
   document.body.append(btn, panel);
   const open = on => {
+    // Background previews are only downloaded once the panel is opened.
+    if (on) panel.querySelectorAll("[data-thumb]").forEach(b => { b.style.backgroundImage = `url("${b.dataset.thumb}")`; b.removeAttribute("data-thumb"); });
     panel.classList.toggle("open", on);
     btn.setAttribute("aria-expanded", on);
     if (on) panel.querySelector("button")?.focus();
