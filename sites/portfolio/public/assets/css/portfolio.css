@@ -11,6 +11,13 @@
 .hub-card p { margin: 0; flex: 1; color: var(--text-2); }
 .hub-card .skill-icon { flex: none; }
 
+@media (max-width: 600px) {
+  .service-card { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; padding: 18px; }
+  .service-card h3 { margin: 0; align-self: center; }
+  .service-card p { grid-column: 1 / -1; margin: 12px 0 10px; }
+  .service-link { grid-column: 1 / -1; }
+}
+
 /* ---------- Case studies ---------- */
 .case-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; }
 .case-card { --c: var(--brand); display: flex; flex-direction: column; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); overflow: hidden; }
@@ -55,6 +62,7 @@
 .carousel-dots button[aria-selected="true"]::after { width: 24px; background: var(--brand); }
 
 /* ---------- Pricing: four website options in one row on wide screens ---------- */
+.price-card ul { align-content: start; }
 @media (min-width: 1180px) {
   .pricing:has(> :nth-child(4)) { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
   .pricing:has(> :nth-child(4)) .price-card { padding-inline: 20px; }
