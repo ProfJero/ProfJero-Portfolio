@@ -105,7 +105,7 @@ export const renderCaseCards = () => CASE_STUDIES.map(c => `
               <span class="case-kind">${esc(c.kind)}</span>
               <h3>${esc(c.title)}</h3>
               <p>${esc(c.summary)}</p>
-              <a class="service-link" href="/case-studies/${c.slug}" aria-label="Read the ${esc(c.title)} case study">Read the case study <i class="fa-solid fa-arrow-right"></i></a>
+              <a class="service-link" href="/case-studies/${c.slug}">Read the case study<span class="sr-only">: ${esc(c.title)}</span> <i class="fa-solid fa-arrow-right"></i></a>
             </div>
           </article>`).join("");
 

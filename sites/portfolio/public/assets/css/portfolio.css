@@ -85,3 +85,8 @@
   .nav-actions { gap: 6px; }
   .nav .logo { font-size: 1.15rem; gap: 7px; }
 }
+
+/* ---------- Accessibility ---------- */
+.site-footer h3 { color: #fff; font-size: 1rem; margin-bottom: 16px; }
+/* White text on the lighter dark-mode blue was just under the 4.5:1 contrast minimum. */
+:root[data-theme="dark"] .btn-primary, :root[data-theme="dark"] .price-flag, :root[data-theme="dark"] .pricing-tabs button.active { background: var(--brand-base); }
