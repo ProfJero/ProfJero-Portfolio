@@ -126,6 +126,8 @@ async function updateWater() {
   if (ripples || rippleStarting) return;
   rippleStarting = true;
   try {
+    // Decorative and GPU-heavy, so let the page finish loading first.
+    if (document.readyState !== "complete") await new Promise(r => addEventListener("load", r, { once: true }));
     const { Ripples, ripplesSupported } = await import("./ripples.js");
     if (ripplesSupported()) {
       const small = innerWidth < 700;

@@ -136,6 +136,6 @@ export function initCustomizer({ enabled = true } = {}) {
   panel.querySelector("#cz-overlay").addEventListener("change", e => setPref("overlay", e.target.checked));
   panel.querySelector("#cz-ripples").addEventListener("change", e => setPref("ripples", e.target.checked));
   document.addEventListener("keydown", e => { if (e.key === "Escape" && panel.classList.contains("open")) { open(false); btn.focus(); } });
-  document.addEventListener("click", e => { if (panel.classList.contains("open") && !e.target.closest(".customizer, .cz-toggle")) open(false); });
+  document.addEventListener("click", e => { if (panel.classList.contains("open") && !e.target.closest(".customizer, .cz-toggle, [data-cz-open]")) open(false); });
   syncPanel();
 }

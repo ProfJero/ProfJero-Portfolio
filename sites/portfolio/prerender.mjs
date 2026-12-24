@@ -12,9 +12,11 @@ export default async function prerender(dist) {
   const posts = SEED_POSTS.map(p => ({ ...p, id: p.slug, views: 0, likes: 0, commentCount: 0, readingTime: readingTime(p.content) }));
 
   // {{email}}, {{phone}} and {{whatsapp}} come from CONTACT in shared/assets/js/config.js.
+  const css = (await readFile(new URL("assets/css/portfolio.css", dist), "utf8")).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
   for (const f of ["index", "blog", "post", "profile"]) {
     const file = new URL(`${f}.html`, dist);
-    const html = P.fillContact(await readFile(file, "utf8"));
+    // The small portfolio stylesheet is inlined so it adds no render-blocking request.
+    const html = P.fillContact(await readFile(file, "utf8")).replace('<link rel="stylesheet" href="/assets/css/portfolio.css">', () => `<style>${css}</style>`);
     await writeFile(file, fillMarkers(html, { "footer-services": renderFooterServices(D.DEFAULT_STUDIOS), "case-studies": renderCaseCards() }));
   }
   const settings = P.portfolioSettings(D.DEFAULT_SETTINGS);
