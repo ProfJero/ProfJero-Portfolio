@@ -529,3 +529,4 @@ main.is-soon, .studio-card.is-soon, .wz-studio.is-soon { --ct: color-mix(in srgb
 /* Small laptops: a slimmer settings tab that stays in the page margin */
 @media (min-width: 1041px) and (max-width: 1340px) { .cz-toggle { width: 30px; height: 40px; font-size: .9rem; border-radius: 0 10px 10px 0; } }
 @media (min-width: 1041px) and (max-width: 1240px) { .cz-toggle { width: 24px; font-size: .75rem; } }
+.hub-hero .scroll-cue { bottom: 68px; }   /* clear of the stats panel */
