@@ -31,6 +31,7 @@ export function check(answer, facts, question = "") {
 
   // Every price reads "from …".
   text = text.replace(/(GH\s?₵|GHS|₵)\s*\d/gi, (m, _c, at) => /\b(?:from|starting at|starts? at|between)\s*\**\s*$/i.test(text.slice(Math.max(0, at - 16), at)) ? m : `from ${m}`);
+  text = text.replace(/\b(?:our|the) FACTS\b/g, "our price list");
   text = text.replace(/([a-z,] )Tap (?=\*\*Talk to a person)/g, "$1tap ");
   const wants = /\b(?:exact|quote|quotation|how much (?:will|would) (?:it|my|that) cost|discount|human|real person|someone|speak to|talk to)\b/i.test(question);
   const unsure = /\b(?:don(?:'|’)?t (?:know|have)|not sure|can(?:'|’)?t (?:confirm|see|say|promise|give)|written quote)\b/i.test(text);

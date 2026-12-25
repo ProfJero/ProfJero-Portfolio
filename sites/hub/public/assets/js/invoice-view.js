@@ -32,7 +32,7 @@ const fail = (title, text) => {
     : st === "void" ? `<div class="inv-banner no-print"><i class="fa-solid fa-ban"></i> This ${quote ? "quotation" : "invoice"} has been cancelled.</div>`
     : !quote && t.balance > 0 ? `<div class="inv-banner no-print"><i class="fa-regular fa-clock"></i> <b>${money(t.balance)}</b> due ${inv.terms === "receipt" ? "on receipt" : `by ${fmtDay(inv.dueDate)}`}. Payment details are at the bottom.</div>` : "";
   const owed = !quote && !["void", "draft"].includes(inv.status) && t.balance > 0;
-  const paid = owed ? `<div class="inv-pay no-print"><span>Paid <b>${money(t.paid)}</b> of ${money(t.total)}</span><span>Left to pay <b>${money(t.balance)}</b></span><a class="btn btn-ghost btn-sm" href="/portal/#/invoices/${id}"><i class="fa-solid fa-mobile-screen"></i> I've paid by MoMo</a></div>` : "";
+  const paid = owed ? `<div class="inv-due no-print"><span>Paid <b>${money(t.paid)}</b> of ${money(t.total)}</span><span>Left to pay <b>${money(t.balance)}</b></span><a class="btn btn-ghost btn-sm" href="/portal/#/invoices/${id}"><i class="fa-solid fa-mobile-screen"></i> I've paid by MoMo</a></div>` : "";
   root.innerHTML = banner + paid + renderInvoiceDoc(inv, biz, { origin: location.origin });
   $("#inv-actions").hidden = false;
   $("#inv-print").addEventListener("click", () => window.print());

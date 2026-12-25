@@ -108,7 +108,7 @@ export function renderInvoiceDoc(inv, bizIn = {}, { origin = "" } = {}) {
     </div>
   </header>
   <section class="inv-parties">
-    <div><h4>${quote ? "Prepared for" : "Bill to"}</h4>
+    <div><h2>${quote ? "Prepared for" : "Bill to"}</h2>
       <p><b>${esc(inv.clientName || "")}</b>${inv.clientCompany ? `<br>${esc(inv.clientCompany)}` : ""}${inv.clientAddress ? `<br>${nl2br(inv.clientAddress)}` : ""}<br>${esc(inv.email || "")}${inv.clientPhone ? `<br>${esc(inv.clientPhone)}` : ""}${inv.clientTin ? `<br>TIN: ${esc(inv.clientTin)}` : ""}</p></div>
     <div class="inv-due-box"><span>${quote ? "Quotation total" : t.paid > 0 && t.balance > 0 ? "Balance due" : st === "paid" ? "Paid in full" : "Amount due"}</span><strong>${money(quote ? t.total : st === "paid" ? t.total : t.balance)}</strong>${!quote && inv.dueDate && st !== "paid" ? `<small>${inv.terms === "receipt" ? "Due on receipt" : `by ${fmtDay(inv.dueDate)}`}</small>` : ""}</div>
   </section>
@@ -124,13 +124,13 @@ export function renderInvoiceDoc(inv, bizIn = {}, { origin = "" } = {}) {
   </table>
   <section class="inv-bottom">
     <div class="inv-notes">
-      ${showPay ? `<div class="inv-pay"><h4>How to pay</h4>
+      ${showPay ? `<div class="inv-pay"><h2>How to pay</h2>
         ${momo.map(m => `<p><span class="pay-ico">MoMo</span> <b>${esc(m.network || "Mobile Money")}</b>: ${esc(m.number)}${m.name ? ` (${esc(m.name)})` : ""}</p>`).join("")}
         ${pay.bankName ? `<p><span class="pay-ico">Bank</span> <b>${esc(pay.bankName)}</b>${pay.branch ? `, ${esc(pay.branch)}` : ""}<br>${esc(pay.accountName || "")} · ${esc(pay.accountNumber || "")}</p>` : ""}
         ${pay.paystackLink ? `<p><span class="pay-ico">Card</span> Pay online: <a href="${esc(safeUrl(pay.paystackLink))}">${esc(pay.paystackLink.replace(/^https?:\/\//, ""))}</a></p>` : ""}
         <p class="pay-ref">Please use <b>${esc(inv.number || "the invoice number")}</b> as your payment reference.</p></div>` : ""}
-      ${inv.notes ? `<div><h4>Notes</h4><p>${nl2br(inv.notes)}</p></div>` : ""}
-      ${inv.termsText ? `<div><h4>Terms &amp; conditions</h4><p>${nl2br(inv.termsText)}</p></div>` : ""}
+      ${inv.notes ? `<div><h2>Notes</h2><p>${nl2br(inv.notes)}</p></div>` : ""}
+      ${inv.termsText ? `<div><h2>Terms &amp; conditions</h2><p>${nl2br(inv.termsText)}</p></div>` : ""}
     </div>
     <table class="inv-totals"><tbody>
       <tr><th>Subtotal</th><td>${money(t.subtotal)}</td></tr>

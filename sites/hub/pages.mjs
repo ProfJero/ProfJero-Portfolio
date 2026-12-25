@@ -126,11 +126,11 @@ function footer(scripts = ["/assets/js/hub.js"]) {
           <p><strong>${HUB_SLOGAN}</strong><br>Software, branding and digital platforms from Cape Coast, Ghana.</p>
           <div class="socials" data-socials>${renderSocials(site.socials)}</div>
         </div>
-        <div><h3>Studios</h3><ul>${studios.map(s => `<li><a href="${R.studioPath(s)}">${esc(s.name)}</a>${s.soon ? ` ${R.SOON}` : ""}</li>`).join("")}</ul></div>
-        <div><h3>Platforms</h3><ul>${PLATFORMS.map(p => `<li><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.name)}</a></li>`).join("")}</ul>
-          <h3 class="footer-sub">Partner</h3><ul><li><a href="${esc(PARTNER.url)}" target="_blank" rel="noopener">${esc(PARTNER.name)}</a></li></ul></div>
-        <div><h3>Hub</h3><ul><li><a href="/#about">About</a></li><li><a href="/work">Work &amp; demos</a></li><li><a href="/booking/">Book a service</a></li><li><a href="/booking/#track">Track a booking</a></li><li><a href="/portal/">Client portal</a></li><li><a href="https://profjero.pages.dev/" target="_blank" rel="noopener">Founder — ProfJero</a></li><li><a href="https://profjero.pages.dev/blog" target="_blank" rel="noopener">Blog</a></li></ul></div>
-        <div><h3>Contact</h3>
+        <div><h2>Studios</h2><ul>${studios.map(s => `<li><a href="${R.studioPath(s)}">${esc(s.name)}</a>${s.soon ? ` ${R.SOON}` : ""}</li>`).join("")}</ul></div>
+        <div><h2>Platforms</h2><ul>${PLATFORMS.map(p => `<li><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.name)}</a></li>`).join("")}</ul>
+          <h2 class="footer-sub">Partner</h2><ul><li><a href="${esc(PARTNER.url)}" target="_blank" rel="noopener">${esc(PARTNER.name)}</a></li></ul></div>
+        <div><h2>Hub</h2><ul><li><a href="/#about">About</a></li><li><a href="/work">Work &amp; demos</a></li><li><a href="/booking/">Book a service</a></li><li><a href="/booking/#track">Track a booking</a></li><li><a href="/portal/">Client portal</a></li><li><a href="https://profjero.pages.dev/" target="_blank" rel="noopener">Founder — ProfJero</a></li><li><a href="https://profjero.pages.dev/blog" target="_blank" rel="noopener">Blog</a></li></ul></div>
+        <div><h2>Contact</h2>
           <ul class="footer-contact">
             <li><i class="fa-solid fa-phone"></i> <a data-s="phone" data-s-href="tel:{phone}" href="tel:+${site.whatsapp}">${esc(site.phone)}</a></li>
             <li><i class="fa-brands fa-whatsapp"></i> <a data-s-href="https://wa.me/{whatsapp}" href="https://wa.me/${site.whatsapp}" target="_blank" rel="noopener">WhatsApp us</a></li>
@@ -521,7 +521,7 @@ function invoicePage() {
 <body data-page="invoice">
   <div class="page-wrap invoice-page">
   <header class="inv-bar no-print">
-    <a class="logo" href="/"><img class="logo-mark" src="/assets/img/brand/mark-192.png" alt="ProfJero Hub" width="36" height="36"><span class="logo-text">Prof<b>Jero</b> <em class="logo-hub">Hub</em></span></a>
+    <a class="logo" href="/"><img class="logo-mark" src="/assets/img/brand/mark-192.png" alt="" width="36" height="36"><span class="logo-text">Prof<b>Jero</b> <em class="logo-hub">Hub</em></span></a>
     <div class="inv-bar-actions" id="inv-actions" hidden>
       <button class="btn btn-primary btn-sm" type="button" id="inv-print"><i class="fa-solid fa-file-arrow-down"></i> Download PDF</button>
       <a class="btn btn-ghost btn-sm" href="/portal/#/invoices"><i class="fa-regular fa-user"></i> Client portal</a>

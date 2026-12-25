@@ -245,3 +245,6 @@
 .ck-human-inline { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; margin-top: 6px; min-height: 40px; padding: 0 16px; border: 1px solid var(--brand); border-radius: 99px; background: var(--surface); color: var(--brand); font: 600 .86rem/1 inherit; font-family: inherit; cursor: pointer; }
 .ck-human-inline:hover { background: var(--brand-50); }
 @container ck (max-width: 460px) { .ck-who strong { white-space: normal; line-height: 1.2; } .ck-who .ck-status { white-space: normal; line-height: 1.2; font-size: .7rem; } }
+.ck-unread span { color: color-mix(in srgb, var(--brand) 82%, #000); }
+[data-theme="dark"] .ck-unread span, [data-theme="dark"] .ck-human-btn { color: #A9C8FF; }
+[data-theme="dark"] .from-admin .ck-sender, [data-theme="dark"] .ck-badge.team { color: #A9C8FF; }

@@ -58,7 +58,8 @@ function authScreen(mode = "signin") {
       </ul>
     </div>
     <div class="portal-auth-card">
-      <div class="seg" role="tablist"><button type="button" data-mode="signin" class="${mode === "signin" ? "active" : ""}">Sign in</button><button type="button" data-mode="signup" class="${mode === "signup" ? "active" : ""}">Create account</button></div>
+      <h1 class="auth-h1">Client portal</h1>
+      <div class="seg" role="group" aria-label="Sign in or create an account"><button type="button" data-mode="signin" aria-pressed="${mode === "signin"}" class="${mode === "signin" ? "active" : ""}">Sign in</button><button type="button" data-mode="signup" aria-pressed="${mode === "signup"}" class="${mode === "signup" ? "active" : ""}">Create account</button></div>
       <button class="btn btn-google btn-block" type="button" id="p-google"><i class="fa-brands fa-google" style="color:#EA4335"></i> Continue with Google</button>
       <div class="divider">or with email</div>
       <form id="p-auth" method="post" novalidate>
@@ -346,12 +347,12 @@ function overview() {
       <a class="kpi" href="#/invoices" style="--c:#D97706"><i class="fa-solid fa-wallet"></i><small>Balance due</small><strong>${money(balance)}</strong></a>
     </div>
     <div class="pv-grid">
-      <div class="card"><div class="card-head"><h3>Next booking</h3><a class="small" href="#/bookings">All bookings</a></div>
+      <div class="card"><div class="card-head"><h2>Next booking</h2><a class="small" href="#/bookings">All bookings</a></div>
         ${upcoming[0] ? bookingCard(upcoming[0], true) : empty("fa-regular fa-calendar", "No upcoming bookings.", '<a class="btn btn-primary btn-sm" href="/booking/">Book a service</a>')}</div>
-      <div class="card"><div class="card-head"><h3>Active projects</h3><a class="small" href="#/projects">All projects</a></div>
+      <div class="card"><div class="card-head"><h2>Active projects</h2><a class="small" href="#/projects">All projects</a></div>
         ${active.slice(0, 3).map(p => `<a class="mini-proj" href="#/projects"><div><strong>${esc(p.title)}</strong><small>${esc(studioName(p))} · ${esc(p.nextStep || "In progress")}</small></div><div class="progress"><span style="width:${Number(p.progress) || 0}%"></span></div><b>${Number(p.progress) || 0}%</b></a>`).join("") || empty("fa-solid fa-bars-progress", "Projects we're working on for you will appear here.")}</div>
     </div>
-    <div class="card" style="margin-top:18px"><div class="card-head"><h3>Quick actions</h3></div>
+    <div class="card" style="margin-top:18px"><div class="card-head"><h2>Quick actions</h2></div>
       <div class="quick-actions">
         <a href="/booking/"><i class="fa-regular fa-calendar-plus"></i> Book a service</a>
         <button type="button" data-quote-choice><i class="fa-solid fa-file-invoice"></i> Request a quote</button>
@@ -365,7 +366,7 @@ function overview() {
 function bookingCard(b, compactView = false) {
   const canChange = ["pending", "confirmed"].includes(b.status);
   return `<article class="p-item" data-id="${esc(b.id)}" data-col="bookings">
-    <header><div><small>${esc(studioName(b))} · ${esc(b.ref || b.id)}</small><h3>${esc(b.service)}</h3>
+    <header><div><small>${esc(studioName(b))} · ${esc(b.ref || b.id)}</small><h2>${esc(b.service)}</h2>
       <p><i class="fa-regular fa-calendar"></i> ${formatDate(b.date, { weekday: "short", day: "numeric", month: "short", year: "numeric" })} · ${esc(b.time)} · ${b.mode === "remote" ? "Online" : "In person"}</p></div>
       <span class="status ${esc(b.status)}">${esc(STATUS[b.status]?.[0] || b.status)}</span></header>
     ${compactView ? "" : timeline("bookings", b.status)}
@@ -382,7 +383,7 @@ function renderBookings() {
 // ======================= ORDERS / QUOTES =======================
 function orderCard(o) {
   return `<article class="p-item" data-id="${esc(o.id)}" data-col="orders">
-    <header><div><small>${esc(o.category || "Quote")} · ${esc(o.ref || o.id)}</small><h3>${esc(orderTitle(o))}</h3>
+    <header><div><small>${esc(o.category || "Quote")} · ${esc(o.ref || o.id)}</small><h2>${esc(orderTitle(o))}</h2>
       <p>${esc(isDigital(o) ? [o.budget && o.budget !== "Not sure yet" && `budget: ${o.budget}`, o.timeline && `timeline: ${o.timeline.toLowerCase()}`, o.fileCount && `${o.fileCount} attachment${o.fileCount > 1 ? "s" : ""}`].filter(Boolean).join(" · ") : [o.method, o.colors && `${o.colors} colours`, o.deadline && `needed by ${formatDate(o.deadline)}`].filter(Boolean).join(" · ") || "Details to be confirmed")}</p></div>
       <span class="status ${esc(o.status)}">${esc(statusLabel(o))}</span></header>
     ${timeline("orders", o.status, isDigital(o))}
@@ -402,7 +403,7 @@ function renderOrders() {
 function invoiceCard(i) {
   const t = computeTotals(i), st = displayStatus(i), quote = i.kind === "quote";
   return `<article class="p-item inv-card">
-    <header><div><small>${quote ? "Quotation" : "Invoice"} · ${esc(i.number || "")}</small><h3>${esc(i.subject || (i.items || [])[0]?.description || "Invoice")}</h3>
+    <header><div><small>${quote ? "Quotation" : "Invoice"} · ${esc(i.number || "")}</small><h2>${esc(i.subject || (i.items || [])[0]?.description || "Invoice")}</h2>
       <p class="muted small">Issued ${fmtDay(i.issueDate)}${!quote && i.dueDate ? ` · due ${i.terms === "receipt" ? "on receipt" : fmtDay(i.dueDate)}` : ""}</p></div>
       <span class="inv-pill st-${st}">${STATUS_LABEL[st] || st}</span></header>
     <dl class="inv"><div><dt>Total</dt><dd>${gh(t.total)}</dd></div>${quote ? "" : `<div><dt>Paid</dt><dd>${gh(t.paid)}</dd></div><div><dt>Balance</dt><dd class="${t.balance > 0 ? "due" : "ok"}">${gh(t.balance)}</dd></div>`}</dl>
@@ -479,18 +480,18 @@ function renderProjects() {
     <div class="p-list">${data.projects.map(p => {
       const total = Number(p.invoice?.total || 0), paid = Number(p.invoice?.paid || 0);
       return `<article class="p-item project">
-        <header><div><small>${esc(studioName(p) || "Project")}${p.startDate ? ` · started ${formatDate(p.startDate)}` : ""}</small><h3>${esc(p.title)}</h3>${p.summary ? `<p>${esc(p.summary)}</p>` : ""}</div>
+        <header><div><small>${esc(studioName(p) || "Project")}${p.startDate ? ` · started ${formatDate(p.startDate)}` : ""}</small><h2>${esc(p.title)}</h2>${p.summary ? `<p>${esc(p.summary)}</p>` : ""}</div>
           <span class="status ${esc(p.status || "active")}">${esc(p.status || "active")}</span></header>
         <div class="progress-row"><div class="progress big"><span style="width:${Number(p.progress) || 0}%"></span></div><b>${Number(p.progress) || 0}%</b></div>
         ${p.nextStep ? `<p class="note"><i class="fa-solid fa-forward"></i> <b>Next step:</b> ${esc(p.nextStep)}${p.dueDate ? ` · due ${formatDate(p.dueDate)}` : ""}</p>` : ""}
         <div class="proj-grid">
-          ${(p.stages || []).length ? `<div><h4>Milestones</h4><ul class="stages">${p.stages.map(s => stageRow(p, s)).join("")}</ul></div>` : ""}
-          ${(p.files || []).length || safeUrl(p.demoUrl) ? `<div><h4>Files & links</h4><ul class="files">${safeUrl(p.demoUrl) ? `<li><a href="${esc(safeUrl(p.demoUrl))}" target="_blank" rel="noopener"><i class="fa-solid fa-display"></i> Preview / live demo</a></li>` : ""}${(p.files || []).map(f => `<li><a href="${esc(safeUrl(f.url))}" target="_blank" rel="noopener"><i class="fa-regular fa-file"></i> ${esc(f.name || "File")}</a></li>`).join("")}</ul></div>` : ""}
-          ${data.invoices.some(i => i.projectId === p.id) ? `<div><h4>Invoices</h4><ul class="files">${data.invoices.filter(i => i.projectId === p.id).map(i => `<li><a href="/invoice/?id=${encodeURIComponent(i.id)}" target="_blank" rel="noopener"><i class="fa-solid fa-file-invoice-dollar"></i> ${esc(i.number)} · ${gh(computeTotals(i).balance)} due</a></li>`).join("")}</ul></div>` : ""}
-          ${total ? `<div><h4>Invoice</h4><dl class="inv"><div><dt>Total</dt><dd>${money(total)}</dd></div><div><dt>Paid</dt><dd>${money(paid)}</dd></div><div><dt>Balance</dt><dd class="${total - paid > 0 ? "due" : "ok"}">${money(Math.max(0, total - paid))}</dd></div></dl>
+          ${(p.stages || []).length ? `<div><h3>Milestones</h3><ul class="stages">${p.stages.map(s => stageRow(p, s)).join("")}</ul></div>` : ""}
+          ${(p.files || []).length || safeUrl(p.demoUrl) ? `<div><h3>Files & links</h3><ul class="files">${safeUrl(p.demoUrl) ? `<li><a href="${esc(safeUrl(p.demoUrl))}" target="_blank" rel="noopener"><i class="fa-solid fa-display"></i> Preview / live demo</a></li>` : ""}${(p.files || []).map(f => `<li><a href="${esc(safeUrl(f.url))}" target="_blank" rel="noopener"><i class="fa-regular fa-file"></i> ${esc(f.name || "File")}</a></li>`).join("")}</ul></div>` : ""}
+          ${data.invoices.some(i => i.projectId === p.id) ? `<div><h3>Invoices</h3><ul class="files">${data.invoices.filter(i => i.projectId === p.id).map(i => `<li><a href="/invoice/?id=${encodeURIComponent(i.id)}" target="_blank" rel="noopener"><i class="fa-solid fa-file-invoice-dollar"></i> ${esc(i.number)} · ${gh(computeTotals(i).balance)} due</a></li>`).join("")}</ul></div>` : ""}
+          ${total ? `<div><h3>Invoice</h3><dl class="inv"><div><dt>Total</dt><dd>${money(total)}</dd></div><div><dt>Paid</dt><dd>${money(paid)}</dd></div><div><dt>Balance</dt><dd class="${total - paid > 0 ? "due" : "ok"}">${money(Math.max(0, total - paid))}</dd></div></dl>
             ${total - paid > 0 ? `<p class="small muted">Pay via Mobile Money or bank transfer — <a href="#/messages">ask us for payment details</a>.</p>` : '<p class="small" style="color:var(--green)"><i class="fa-solid fa-circle-check"></i> Fully paid — thank you!</p>'}</div>` : ""}
         </div>
-        ${(p.updates || []).length ? `<div><h4>Updates</h4><ul class="updates">${[...p.updates].reverse().slice(0, 6).map(u => `<li><time>${formatDate(u.date)}</time> ${esc(u.text)}</li>`).join("")}</ul></div>` : ""}
+        ${(p.updates || []).length ? `<div><h3>Updates</h3><ul class="updates">${[...p.updates].reverse().slice(0, 6).map(u => `<li><time>${formatDate(u.date)}</time> ${esc(u.text)}</li>`).join("")}</ul></div>` : ""}
       </article>`;
     }).join("") || empty("fa-solid fa-bars-progress", "No projects yet. When we start working on something for you, you'll follow its progress here.")}</div>`;
 }
