@@ -592,3 +592,4 @@ main.is-soon, .studio-card.is-soon, .wz-studio.is-soon { --ct: color-mix(in srgb
 [data-theme="dark"] .demo-bar .linklike { color: #A9C8FF; }
 [data-theme="dark"] .portal .inv-pill:is(.st-paid, .st-accepted) { color: #6EE7B7; }
 [data-theme="dark"] .portal .status:is(.completed, .delivered, .ready, .done) { color: #6EE7B7; }
+#portal-root { min-height: 100vh; }
