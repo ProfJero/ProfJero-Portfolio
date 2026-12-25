@@ -1,7 +1,7 @@
 // Water ripple effect for an element's CSS background image (WebGL).
 // Dependency-free port of jQuery Ripples v0.6.2 by Pim Schreurs (sirxemic), MIT licence:
 // https://github.com/sirxemic/jquery.ripples — rewritten without jQuery, with
-// pause-when-hidden, high-DPI rendering and optional ambient drops.
+// pause-when-hidden, high-DPI rendering, optional ambient drops and a low-cost overlay mode.
 
 const VERTEX = `attribute vec2 vertex;
 varying vec2 coord;
@@ -20,7 +20,7 @@ void main() {
 }`;
 
 const UPDATE = `precision highp float;
-uniform sampler2D texture; uniform vec2 delta;
+uniform sampler2D texture; uniform vec2 delta; uniform float damping;
 varying vec2 coord;
 void main() {
   vec4 info = texture2D(texture, coord);
@@ -28,7 +28,7 @@ void main() {
   float average = (texture2D(texture, coord - dx).r + texture2D(texture, coord - dy).r +
                    texture2D(texture, coord + dx).r + texture2D(texture, coord + dy).r) * 0.25;
   info.g += (average - info.r) * 2.0;
-  info.g *= 0.995;
+  info.g *= damping;
   info.r += info.g;
   gl_FragColor = info;
 }`;
@@ -58,6 +58,12 @@ void main() {
   float specular = pow(max(0.0, dot(offset, normalize(vec2(-0.6, 1.0)))), 4.0);
   gl_FragColor = texture2D(samplerBackground, backgroundCoord + offset * perturbance) + specular;
 }`;
+
+// Overlay mode: only disturbed water is drawn. Calm areas stay transparent, so the sharp
+// CSS photo underneath shows through and the canvas can use far fewer pixels.
+const RENDER_OVERLAY_F = RENDER_F.replace(/gl_FragColor = .*;/, `float a = smoothstep(0.004, 0.02, length(offset));
+  vec3 colour = min(texture2D(samplerBackground, backgroundCoord + offset * perturbance).rgb + specular, 1.0);
+  gl_FragColor = vec4(colour * a, a);`);
 
 let support; // cached capability probe
 function detectSupport() {
@@ -112,8 +118,14 @@ export class Ripples {
     this.crossOrigin = opts.crossOrigin ?? "anonymous";
     this.imageUrl = opts.imageUrl || null;
     this.ambient = opts.ambient ?? true;
+    this.damping = opts.damping ?? 0.995;
+    // Performance options: overlay (see above), pixelRatio = canvas pixels
+    // per CSS pixel, fps = frame cap, onSlow = called once if the first frames are too slow.
+    this.overlay = opts.overlay ?? false;
+    this.fps = opts.fps ?? 0;
+    this.onSlow = opts.onSlow || null;
     this.textureDelta = new Float32Array([1 / this.resolution, 1 / this.resolution]);
-    this.dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    this.dpr = opts.pixelRatio ?? Math.min(window.devicePixelRatio || 1, 1.5);
 
     const canvas = (this.canvas = document.createElement("canvas"));
     Object.assign(canvas.style, { position: "absolute", inset: "0", width: "100%", height: "100%", zIndex: "-1", pointerEvents: "none" });
@@ -158,8 +170,33 @@ export class Ripples {
     this.visible = true; this.running = true; this.destroyed = false; this.onScreen = true;
     this.lastInteraction = 0;
     this.bind();
-    const loop = () => { if (this.destroyed) return; this.step(); this.raf = requestAnimationFrame(loop); };
+    this.resume();
+  }
+
+  // The loop stops completely while the hero is off screen or the tab is hidden.
+  resume() {
+    if (this.destroyed || this.raf || !this.onScreen || document.hidden) return;
+    this.lastFrame = 0; this.gaps = [];
+    const loop = now => {
+      this.raf = requestAnimationFrame(loop);
+      const gap = this.fps ? 1000 / this.fps : 0, since = now - this.lastFrame;
+      if (since < gap - 2) return;
+      if (this.lastFrame && this.onSlow && this.backgroundWidth) this.checkSpeed(since, gap);
+      if (this.destroyed) return;
+      this.lastFrame = gap && since < gap * 2 ? this.lastFrame + gap : now;
+      this.step();
+    };
     this.raf = requestAnimationFrame(loop);
+  }
+  pause() { cancelAnimationFrame(this.raf); this.raf = 0; }
+
+  // Judges the first frames once: if most take over twice as long as they should, give up.
+  checkSpeed(since, gap) {
+    this.gaps.push(since);
+    if (this.gaps.length < 24) return;
+    const typical = this.gaps.sort((a, b) => a - b)[12], slow = this.onSlow;
+    this.onSlow = null;
+    if (typical > (gap || 1000 / 60) * 2) slow(typical);
   }
 
   program(vs, fs) {
@@ -188,7 +225,8 @@ export class Ripples {
     this.dropProgram = this.program(VERTEX, DROP);
     this.updateProgram = this.program(VERTEX, UPDATE);
     gl.uniform2fv(this.updateProgram.locations.delta, this.textureDelta);
-    this.renderProgram = this.program(RENDER_V, RENDER_F);
+    gl.uniform1f(this.updateProgram.locations.damping, this.damping);
+    this.renderProgram = this.program(RENDER_V, this.overlay ? RENDER_OVERLAY_F : RENDER_F);
     gl.uniform2fv(this.renderProgram.locations.delta, this.textureDelta);
   }
 
@@ -207,10 +245,13 @@ export class Ripples {
       touchstart: e => { for (const t of e.changedTouches) at(t); }
     };
     for (const [ev, fn] of Object.entries(this.handlers)) el.addEventListener(ev, fn, { passive: true });
-    this.onResize = () => this.updateSize();
+    this.onResize = () => { this.updateSize(); this.boundsReady = false; };
+    this.onVisibility = () => document.hidden ? this.pause() : this.resume();
+    document.addEventListener("visibilitychange", this.onVisibility);
+    if (this.overlay && "ResizeObserver" in window) { this.ro = new ResizeObserver(this.onResize); this.ro.observe(el); }
     addEventListener("resize", this.onResize);
     if ("IntersectionObserver" in window) {
-      this.io = new IntersectionObserver(([en]) => { this.onScreen = en.isIntersecting; });
+      this.io = new IntersectionObserver(([en]) => { this.onScreen = en.isIntersecting; this.onScreen ? this.resume() : this.pause(); });
       this.io.observe(el);
     }
     if (this.ambient) {
@@ -237,7 +278,8 @@ export class Ripples {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
       this.backgroundWidth = img.width; this.backgroundHeight = img.height;
-      this.hideCssBackground();
+      this.boundsReady = false;
+      if (!this.overlay) this.hideCssBackground();
       this.el.classList.add("ripples-ready");
     };
     img.onerror = () => this.setTransparentTexture();
@@ -265,7 +307,8 @@ export class Ripples {
 
   step() {
     if (!this.visible || !this.onScreen || document.hidden || !this.backgroundWidth) return;
-    this.computeTextureBoundaries();
+    // In overlay mode the photo's position only changes with the hero's size.
+    if (!this.overlay || !this.boundsReady) { this.computeTextureBoundaries(); this.boundsReady = true; }
     if (this.running) this.update();
     this.render();
   }
@@ -283,7 +326,7 @@ export class Ripples {
     const gl = this.gl, p = this.renderProgram;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-    gl.enable(gl.BLEND);
+    if (!this.overlay) gl.enable(gl.BLEND);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.useProgram(p.id);
     this.bindTex(this.backgroundTexture, 0);
@@ -365,17 +408,18 @@ export class Ripples {
     if (w !== this.canvas.width || h !== this.canvas.height) { this.canvas.width = w; this.canvas.height = h; }
   }
 
-  setImage(url) { this.imageUrl = url; this.restoreCssBackground(); this.loadImage(); }
+  setImage(url) { this.imageUrl = url; if (!this.overlay) this.restoreCssBackground(); this.loadImage(); }
 
   destroy() {
     this.destroyed = true;
-    cancelAnimationFrame(this.raf);
+    this.pause();
     clearInterval(this.ambientTimer);
-    this.io?.disconnect();
+    this.io?.disconnect(); this.ro?.disconnect();
+    document.removeEventListener("visibilitychange", this.onVisibility);
     removeEventListener("resize", this.onResize);
     for (const [ev, fn] of Object.entries(this.handlers || {})) this.el.removeEventListener(ev, fn);
     this.canvas.remove();
-    this.restoreCssBackground();
+    if (!this.overlay) this.restoreCssBackground();
     this.el.classList.remove("has-ripples", "ripples-ready");
     this.gl.getExtension("WEBGL_lose_context")?.loseContext();
   }

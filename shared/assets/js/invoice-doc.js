@@ -14,9 +14,15 @@ export const INVOICE_DEFAULTS = {
   tin: "", vatNumber: "", defaultTax: "none", accent: "#0A60EE", template: "modern", invoicePrefix: "INV", quotePrefix: "QT",
   defaultTerms: "net14", defaultNotes: "Thank you for choosing ProfJero. We appreciate your business!",
   defaultTermsText: "50% deposit is required to start work; the balance is due on delivery. Prices are in Ghana cedis (GH₵).",
-  payment: { momo: [{ network: "MTN Mobile Money", number: "055 136 5207", name: "Benjamin Amoako" }], bankName: "", branch: "", accountName: "", accountNumber: "", paystackLink: "" },
+  payment: { momo: [{ network: "MTN Mobile Money", number: "055 136 5207", name: "Digital Bridge Initiative" }], bankName: "", branch: "", accountName: "", accountNumber: "", paystackLink: "" },
   signatureName: "Benjamin Amoako", signatureTitle: "Founder, ProfJero", signatureImage: "", footer: "Thank you for your business! Questions? WhatsApp +233 53 120 7256."
 };
+
+/** "MTN Mobile Money on 055 136 5207 (Account Name)" for the first MoMo account in `biz` (settings/invoice). */
+export function momoLine(biz = {}) {
+  const m = [...(biz.payment?.momo || []), ...INVOICE_DEFAULTS.payment.momo].find(x => x.number);
+  return `${m.network || "Mobile Money"} on ${m.number}${m.name ? ` (${m.name})` : ""}`;
+}
 
 export const TAX_PRESETS = {
   none: { label: "No tax (not VAT registered)", lines: [] },

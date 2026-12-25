@@ -120,22 +120,44 @@ function setHero(s) {
   state.waterSite = s.waterEffect !== false;
   updateWater();
 }
+// The photo is plain CSS and shows at once. The effect is only a layer on top of it: it
+// starts when the loaded page is idle, and "reduce motion", weak or slow devices keep the still photo.
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+const SLOW = "pj_water_slow";
+const slowBefore = () => { try { return sessionStorage.getItem(SLOW) === "1"; } catch { return false; } };
+const wantWater = () => state.waterSite !== false && look().ripples !== false && !still.matches;
+// Little memory, or no real graphics chip (the browser would have to draw the water on the CPU).
+const softwareOnly = () => {
+  const gl = document.createElement("canvas").getContext("webgl", { failIfMajorPerformanceCaveat: true });
+  gl?.getExtension("WEBGL_lose_context")?.loseContext();
+  return !gl;
+};
+const weakDevice = () => (navigator.deviceMemory || 8) <= 2 || slowBefore() || softwareOnly();
+const pageIdle = async () => {
+  if (document.readyState !== "complete") await new Promise(r => addEventListener("load", r, { once: true }));
+  await new Promise(r => "requestIdleCallback" in window ? requestIdleCallback(r, { timeout: 5000 }) : setTimeout(r, 1500));
+};
 async function updateWater() {
-  const want = state.waterSite !== false && look().ripples !== false && !matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (!want) { ripples?.destroy(); ripples = null; return; }
+  if (!wantWater()) { ripples?.destroy(); ripples = null; return; }
   if (ripples || rippleStarting) return;
   rippleStarting = true;
   try {
-    // Decorative and GPU-heavy, so let the page finish loading first.
-    if (document.readyState !== "complete") await new Promise(r => addEventListener("load", r, { once: true }));
-    const { Ripples, ripplesSupported } = await import("./ripples.js");
-    if (ripplesSupported()) {
-      const small = innerWidth < 700;
-      ripples = new Ripples($("#home"), { resolution: small ? 192 : 320, dropRadius: small ? 16 : 22, perturbance: 0.035 });
+    await pageIdle();
+    if (wantWater() && !weakDevice()) {
+      const { Ripples, ripplesSupported } = await import("./ripples.js");
+      // Desktop draws half the pixels each way. Phones: quarter of the screen's resolution, 30 fps and a 96-cell grid. Half the cells at half the
+      // frames keeps the waves moving at the same speed as the old 192 cells at 60 fps.
+      const lite = matchMedia("(max-width: 700px), (pointer: coarse)").matches;
+      if (ripplesSupported()) ripples = new Ripples($("#home"), {
+        overlay: true, perturbance: 0.035,
+        ...(lite ? { pixelRatio: Math.min(devicePixelRatio, 3) / 4, fps: 30, resolution: 96, damping: 0.99, dropRadius: 16 } : { pixelRatio: Math.min(devicePixelRatio, 1.5) / 2, fps: 60, resolution: 320, dropRadius: 22 }),
+        onSlow: () => { try { sessionStorage.setItem(SLOW, "1"); } catch { } ripples?.destroy(); ripples = null; }
+      });
     }
   } catch (e) { console.warn("Water effect unavailable:", e.message); }
   rippleStarting = false;
 }
+still.addEventListener?.("change", updateWater);
 addEventListener("pj:look", updateWater);
 function preselect(service) {
   const sel = $("#c-service");
