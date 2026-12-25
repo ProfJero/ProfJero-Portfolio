@@ -8,6 +8,7 @@
 // exception: they always come from CONTACT in config.js.
 import { CONTACT } from "./config.js";
 import { withContact } from "./contact.js";
+import { connectProject, jatTestimonial } from "./content-fixes.js";
 
 // Entry option shown first under Pricing → Websites until that tab is edited in the admin.
 export const LANDING_PLAN = {
@@ -54,12 +55,10 @@ const fixCategories = p => {
   return now && p.category === was ? { ...p, category: now.join(", "), categories: now } : p;
 };
 
-const clientName = t => String(t || "").replace(/\bGadgets? Hub\b/g, "JAT Gadgets");
-
 export function portfolioCollection(name, list = []) {
-  if (name === "projects") return list.map(fixCategories);
+  if (name === "projects") return list.map(p => connectProject(fixCategories(p)));
   if (name === "experience") return list.map(x => ({ ...x, text: reword(x.text) }));
-  if (name === "testimonials") return list.map(t => ({ ...t, role: clientName(t.role), text: clientName(t.text) }));
+  if (name === "testimonials") return list.map(jatTestimonial);
   if (name === "team") return list.map(m => m.id === "benjamin-amoako" ? { ...m, socials: { ...m.socials, email: CONTACT.email } } : m);
   return list;
 }

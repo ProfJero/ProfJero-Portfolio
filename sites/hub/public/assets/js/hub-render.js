@@ -1,35 +1,38 @@
 // ProfJero Hub renderers (pure string functions) — used by sites/hub/pages.mjs to
 // pre-render static HTML for search engines, and in the browser to show live data.
 import { contact } from "./contact.js";
+import { HUB_SLOGAN, PLATFORMS } from "./hub-defaults.js";
 import { esc, safeUrl, img, byOrder, yearsSince } from "./utils.js";
 import { renderProjects, renderProjectFilters, renderTestimonials, renderPostCard, renderFaqs, byNewest, cedis } from "./render.js";
 
 export const studioPath = s => `/${s.page || s.id}`;
 const accent = s => esc(s.color || "#0A60EE");
+export const SOON = '<span class="soon-badge">Coming soon</span>';
 const visible = list => (list || []).filter(x => x.active !== false && x.visible !== false).sort(byOrder);
 
 // ---------- Homepage ----------
 export function renderStudioCards(studios = []) {
   return visible(studios).map(s => `
-    <a class="studio-card reveal" href="${studioPath(s)}" style="--c:${accent(s)}">
+    <a class="studio-card reveal${s.soon ? " is-soon" : ""}" href="${studioPath(s)}" style="--c:${accent(s)}">
       <span class="studio-card-icon"><i class="${esc(s.icon)}"></i></span>
-      <span class="studio-card-mode">${esc(s.mode || "")}</span>
+      ${s.soon ? SOON : `<span class="studio-card-mode">${esc(s.mode || "")}</span>`}
       <h3>${esc(s.name)}</h3>
       <p class="studio-card-tag">${esc(s.headline || s.tagline || "")}</p>
       <p>${esc(s.description || "")}</p>
-      <ul>${(s.services || []).slice(0, 4).map(x => `<li><i class="fa-solid fa-check"></i> ${esc(x.title)}</li>`).join("")}</ul>
-      <span class="studio-card-cta">Explore ${esc(s.name)} <i class="fa-solid fa-arrow-right"></i></span>
+      ${s.soon ? '<p class="studio-card-plan">What we\'re planning to offer:</p>' : ""}<ul>${(s.services || []).slice(0, 4).map(x => `<li><i class="fa-${s.soon ? "regular fa-clock" : "solid fa-check"}"></i> ${esc(x.title)}</li>`).join("")}</ul>
+      <span class="studio-card-cta">${s.soon ? "See the plan and join the waitlist" : `Explore ${esc(s.name)}`} <i class="fa-solid fa-arrow-right"></i></span>
     </a>`).join("");
 }
 
 export function renderHubStats(site = {}, studios = []) {
+  const open = visible(studios).filter(s => !s.soon).length, soon = visible(studios).length - open;
   const stats = [
-    [visible(studios).length || 4, "Specialised studios"],
+    [open, "Studios open now", soon ? `<small>${soon} more coming soon</small>` : ""],
     [`${yearsSince(site.careerStart)}+`, "Years of experience"],
-    [`${site.projectsDone || 0}+`, "Projects delivered"],
+    [`${site.projectsDone || 0}+`, "Projects delivered", '<a href="https://profjero.pages.dev/#work" target="_blank" rel="noopener">See all work <i class="fa-solid fa-arrow-right"></i></a>'],
     [`${site.happyClients || 0}+`, "Happy clients"]
   ];
-  return stats.map(([v, l]) => `<div class="hub-stat reveal"><strong>${esc(v)}</strong><span>${esc(l)}</span></div>`).join("");
+  return stats.map(([v, l, extra = ""]) => `<div class="hub-stat reveal"><strong>${esc(v)}</strong><span>${esc(l)}</span>${extra}</div>`).join("");
 }
 
 export function renderValues(values = []) {
@@ -47,11 +50,11 @@ export function renderServices(s) {
   return (s.services || []).map(x => `
     <article class="svc-card reveal" style="--c:${accent(s)}">
       <div class="svc-top"><span class="svc-icon"><i class="${esc(x.icon || s.icon)}"></i></span>
-        <div class="svc-badges">${x.mode ? `<span><i class="fa-solid fa-location-dot"></i> ${esc(modeLabel[x.mode] || x.mode)}</span>` : ""}${x.duration ? `<span><i class="fa-regular fa-clock"></i> ${esc(x.duration)}</span>` : ""}</div></div>
+        <div class="svc-badges">${s.soon ? "<span>Planned</span>" : ""}${x.mode ? `<span><i class="fa-solid fa-location-dot"></i> ${esc(modeLabel[x.mode] || x.mode)}</span>` : ""}${x.duration ? `<span><i class="fa-regular fa-clock"></i> ${esc(x.duration)}</span>` : ""}</div></div>
       <h3>${esc(x.title)}</h3>
       <p>${esc(x.text || "")}</p>
       ${(x.features || []).length ? `<ul>${x.features.map(f => `<li><i class="fa-solid fa-check"></i> ${esc(f)}</li>`).join("")}</ul>` : ""}
-      <a class="svc-link" href="/booking/?studio=${encodeURIComponent(s.id)}&service=${encodeURIComponent(x.title)}">Book this service <i class="fa-solid fa-arrow-right"></i></a>
+      ${s.soon ? "" : `<a class="svc-link" href="/booking/?studio=${encodeURIComponent(s.id)}&service=${encodeURIComponent(x.title)}">Book this service <i class="fa-solid fa-arrow-right"></i></a>`}
     </article>`).join("");
 }
 
@@ -80,7 +83,7 @@ export const renderStudioFaqs = s => renderFaqs(s.faqs || []);
 
 export function renderOtherStudios(studios, current) {
   return visible(studios).filter(s => s.id !== current).map(s => `
-    <a class="mini-studio reveal" href="${studioPath(s)}" style="--c:${accent(s)}"><i class="${esc(s.icon)}"></i><div><strong>${esc(s.name)}</strong><span>${esc(s.headline || s.tagline || "")}</span></div><i class="fa-solid fa-arrow-right"></i></a>`).join("");
+    <a class="mini-studio reveal" href="${studioPath(s)}" style="--c:${accent(s)}"><i class="${esc(s.icon)}"></i><div><strong>${esc(s.name)}${s.soon ? ` ${SOON}` : ""}</strong><span>${esc(s.headline || s.tagline || "")}</span></div><i class="fa-solid fa-arrow-right"></i></a>`).join("");
 }
 
 // ---------- Products (Creative Studio) ----------
@@ -169,6 +172,35 @@ export function pageSections(page, studioId, { site, hub, studios, projects, tes
   ];
 }
 
+// ---------- Platforms ----------
+export function renderPlatforms(platforms) {
+  return platforms.map(p => `
+    <article class="platform-card reveal" style="--c:${esc(p.color)}">
+      <a class="platform-shot" href="${esc(p.url)}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true"><img src="${esc(p.image)}" alt="" width="960" height="600" loading="lazy" decoding="async"></a>
+      <div class="platform-body">
+        <p class="platform-tag"><i class="${esc(p.icon)}"></i> ${esc(p.tagline)}</p>
+        <h3>${esc(p.name)}</h3>
+        <p>${esc(p.text)}</p>
+        <div class="btn-row">${p.links.map(([label, url, icon], i) => `<a class="btn ${i ? "btn-outline" : "btn-primary"} btn-sm" href="${esc(url)}" target="_blank" rel="noopener"><i class="${esc(icon)}"></i> ${esc(label)}</a>`).join("")}</div>
+      </div>
+    </article>`).join("");
+}
+
+// ---------- Waitlist (studios that have not opened) ----------
+export function renderWaitlist(s) {
+  return `
+    <form class="waitlist-form" data-waitlist="${esc(s.name)}" novalidate>
+      <div class="form-grid">
+        <div class="field"><label for="wl-name">Full name <span class="req">*</span></label><input id="wl-name" name="name" autocomplete="name" maxlength="100" required placeholder="Your name"></div>
+        <div class="field"><label for="wl-phone">Phone / WhatsApp <span class="req">*</span></label><input id="wl-phone" name="phone" type="tel" autocomplete="tel" maxlength="30" required placeholder="+233 ..."></div>
+        <div class="field"><label for="wl-email">Email <span class="req">*</span></label><input id="wl-email" name="email" type="email" autocomplete="email" maxlength="150" required placeholder="you@example.com"></div>
+        <div class="field"><label for="wl-interest">What are you interested in?</label><select id="wl-interest" name="interest"><option>Everything ${esc(s.name)} plans to offer</option>${(s.services || []).map(x => `<option>${esc(x.title)}</option>`).join("")}</select></div>
+        <input class="hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+      </div>
+      <div class="form-foot"><small><i class="fa-solid fa-lock"></i> Free. We only use this to contact you about ${esc(s.name)}.</small><button class="btn btn-primary" type="submit"><i class="fa-regular fa-bell"></i> Join the waitlist</button></div>
+    </form>`;
+}
+
 // ---------- Structured data ----------
 export const HUB_ORG_ID = "https://profjerohub.pages.dev/#organization";
 
@@ -179,10 +211,11 @@ export function orgSchema(site = {}) {
     name: "ProfJero Hub",
     alternateName: ["ProfJero", "ProfJero Studios"],
     url: "https://profjerohub.pages.dev/",
-    logo: { "@type": "ImageObject", url: "https://profjerohub.pages.dev/assets/img/brand/icon-512.png", width: 512, height: 512 },
-    image: "https://profjerohub.pages.dev/assets/img/brand/og-hub.jpg",
-    slogan: "Unveiling the Extraordinary",
-    description: "ProfJero Hub is a group of four studios in Cape Coast, Ghana: Digital Studio (software, websites, apps), Creative Studio (product branding & design), Agro Studio (smart farming) and Nourish Studio (nutrition & wellness).",
+    logo: { "@type": "ImageObject", url: "https://profjerohub.pages.dev/assets/img/hub/logo-round-512.png", width: 512, height: 512 },
+    image: "https://profjerohub.pages.dev/assets/img/hub/og-profjero-hub.jpg",
+    slogan: HUB_SLOGAN,
+    description: "ProfJero Hub builds software, websites and apps (Digital Studio) and brands products (Creative Studio) from Cape Coast, Ghana. It also runs two platforms: ProfJero Connect and ProfJero EduPro.",
+    brand: PLATFORMS.map(p => ({ "@type": "Brand", name: p.name, url: p.url, description: p.text })),
     email: contact.email,
     telephone: "+" + contact.whatsapp,
     address: { "@type": "PostalAddress", addressLocality: "Cape Coast", addressRegion: "Central Region", addressCountry: "GH" },
@@ -200,8 +233,8 @@ export function studioSchema(s, site = {}) {
     name: `ProfJero ${s.name}`,
     url,
     description: s.seoDescription || s.description,
-    image: s.heroImage ? new URL(s.heroImage, "https://profjerohub.pages.dev").href : "https://profjerohub.pages.dev/assets/img/brand/og-hub.jpg",
-    logo: "https://profjerohub.pages.dev/assets/img/brand/icon-512.png",
+    image: "https://profjerohub.pages.dev/assets/img/hub/og-profjero-hub.jpg",
+    logo: "https://profjerohub.pages.dev/assets/img/hub/logo-round-512.png",
     parentOrganization: { "@id": HUB_ORG_ID },
     telephone: "+" + contact.whatsapp,
     email: contact.email,

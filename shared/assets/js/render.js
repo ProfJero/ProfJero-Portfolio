@@ -250,9 +250,9 @@ export function renderPostCard(post, { big = false } = {}) {
       <h3><a href="${postUrl(post)}">${esc(post.title)}</a></h3>
       <p>${esc(post.excerpt || "")}</p>
       <div class="post-stats" data-post-stats="${esc(post.slug || post.id)}">
-        <span title="Views"><i class="fa-regular fa-eye"></i> <b data-k="views">${compact(post.views)}</b></span>
-        <span title="Likes"><i class="fa-regular fa-heart"></i> <b data-k="likes">${compact(post.likes)}</b></span>
-        <span title="Comments"><i class="fa-regular fa-comment"></i> <b data-k="commentCount">${compact(post.commentCount)}</b></span>
+        ${[["Views", "eye", "views"], ["Likes", "heart", "likes"], ["Comments", "comment", "commentCount"]]
+          .filter(([, , k]) => SITE.id !== "hub" || Number(post[k]) > 0)   // the Hub hides counts of zero
+          .map(([label, icon, k]) => `<span title="${label}"><i class="fa-regular fa-${icon}"></i> <b data-k="${k}">${compact(post[k])}</b></span>`).join("\n        ")}
         <a class="read-more" href="${postUrl(post)}">Read <i class="fa-solid fa-arrow-right"></i></a>
       </div>
     </div>

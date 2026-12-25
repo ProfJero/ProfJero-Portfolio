@@ -48,7 +48,7 @@ addEventListener("pj:look", () => initWater(window.__pjWater !== false));
 export function setHeroImage(url, overlay) {
   const hero = $(".hero-water");
   if (!hero) return;
-  if (url && !/\/assets\/img\/people\/hero-bg\.webp$/.test(url)) {
+  if (url && !/\/assets\/img\/hub\/hero-wall\.webp$/.test(url)) {   // the built-in image is already in the CSS
     hero.style.setProperty("--hero-bg", `url("${img(url, 1920)}")`);
     hero.style.setProperty("--hero-bg-sm", `url("${img(url, 900)}")`);
     water.setImage(img(url, innerWidth < 700 ? 900 : 1920));
@@ -131,6 +131,40 @@ export function initWorkFilters(root = document) {
     $$("#work-filters .chip").forEach(c => c.classList.toggle("active", c === chip));
     const f = chip.dataset.filter;
     $$("#work-grid .project-card").forEach(card => card.classList.toggle("hide", f !== "*" && `studio:${card.dataset.studio}` !== f && card.dataset.cat !== f));
+  });
+}
+
+// ---------- Waitlist → messages (service: Waitlist), shown in the admin under Messages → Waitlist ----------
+export function initWaitlist() {
+  document.addEventListener("input", e => { if (e.target.closest(".waitlist-form")) e.target.closest(".field")?.classList.remove("invalid"); });
+  document.addEventListener("submit", async e => {
+    const form = e.target.closest(".waitlist-form");
+    if (!form) return;
+    e.preventDefault();
+    const fd = Object.fromEntries(new FormData(form)), studio = form.dataset.waitlist;
+    if (fd.website) return;
+    let ok = true;
+    for (const [name, test] of [["name", v => v.trim().length >= 2], ["phone", v => v.replace(/\D/g, "").length >= 9], ["email", isEmail]]) {
+      const valid = test(fd[name] || ""), input = form.elements[name];
+      input.closest(".field").classList.toggle("invalid", !valid); input.setAttribute("aria-invalid", !valid);
+      if (!valid && ok) { input.focus(); ok = false; }
+    }
+    if (!ok) return toast("Please add your name, a phone number and a valid email.", "error");
+    const btn = $("button[type=submit]", form), label = btn.innerHTML;
+    btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Joining…';
+    try {
+      const { db, collection, addDoc, serverTimestamp } = await firebase();
+      await addDoc(collection(db, "messages"), {
+        name: fd.name.trim().slice(0, 100), email: fd.email.trim().toLowerCase().slice(0, 150), phone: fd.phone.trim().slice(0, 30),
+        service: "Waitlist", studio, subject: `Waitlist: ${studio}`, message: `Interested in: ${fd.interest}`.slice(0, 500),
+        source: SITE.id, page: location.href.slice(0, 300), status: "new", createdAt: serverTimestamp()
+      });
+      form.outerHTML = `<div class="form-success" role="status"><i class="fa-solid fa-circle-check"></i><h3>You're on the list, ${esc(fd.name.trim().split(" ")[0])}!</h3><p style="color:var(--muted)">We'll contact you when ${esc(studio)} opens.</p></div>`;
+    } catch (err) {
+      console.error(err);
+      toast("Couldn't add you to the waitlist. Please try again or WhatsApp us.", "error", 6000);
+      btn.disabled = false; btn.innerHTML = label;
+    }
   });
 }
 

@@ -107,6 +107,10 @@ function compute() {
   }
   for (const m of data.messages) {
     const at = toDate(m.createdAt)?.getTime() || now;
+    if (m.service === "Waitlist") {   // shown as soon as someone joins, until it is read
+      add({ id: `wl-${m.id}`, level: "warning", icon: "fa-regular fa-bell", area: "messages", title: `${m.name} joined the ${m.studio || "studio"} waitlist`, detail: `${m.message || ""} · ${timeAgo(m.createdAt)}`, href: `#/messages/${m.id}`, at });
+      continue;
+    }
     if (now - at > t.messageReplyHours * H) add({ id: `ms-${m.id}`, level: "warning", icon: "fa-solid fa-inbox", area: "messages", title: `Unanswered message from ${m.name}`, detail: `${m.subject || m.service || "Enquiry"} · ${timeAgo(m.createdAt)}`, href: `#/messages/${m.id}`, at });
   }
   for (const r of data.reviews) {

@@ -4,6 +4,7 @@ import { DEFAULT_SETTINGS, DEFAULT_SKILLS, DEFAULT_STUDIOS, DEFAULT_PROJECTS, DE
 import { SITE } from "./config.js";
 import { portfolioSettings, portfolioCollection } from "./portfolio.js";
 import { withContact } from "./contact.js";
+import { hubSettings, hubCollection } from "./content-fixes.js";
 import { SEED_POSTS } from "./seed-posts.js";
 import { readingTime } from "./utils.js";
 
@@ -37,10 +38,10 @@ export function normalizePost(p, id) {
   return post;
 }
 
-// The portfolio shows a tidied view of the shared database (see portfolio.js); the Hub only takes
-// its contact details from config.js.
+// The portfolio shows a tidied view of the shared database (see portfolio.js); the Hub takes
+// its contact details from config.js and its new wording from content-fixes.js.
 const forSite = s => SITE.id === "portfolio" ? portfolioSettings(s) : withContact(s);
-const listFor = (name, list) => SITE.id === "portfolio" ? portfolioCollection(name, list) : list;
+const listFor = (name, list) => SITE.id === "portfolio" ? portfolioCollection(name, list) : hubCollection(name, list);
 
 export const seedPosts = () => SEED_POSTS.map(p => normalizePost({ ...p, _seed: true }, p.slug));
 
@@ -109,12 +110,13 @@ export async function trackVisit() {
   } catch { /* stats are best-effort */ }
 }
 
+const fixDoc = (path, d) => path === "settings/hub" ? hubSettings(d) : d;
 /** A single settings document (e.g. settings/hub) merged over defaults. */
 export async function loadDoc(path, defaults = {}) {
   try {
     const { db, doc, getDoc } = await firebase();
     const snap = await withTimeout(getDoc(doc(db, ...path.split("/"))));
-    return { ...defaults, ...(snap.exists() ? snap.data() : {}), _loaded: true };
+    return { ...defaults, ...fixDoc(path, snap.exists() ? snap.data() : {}), _loaded: true };
   } catch (e) {
     console.warn(`[${path}] using defaults:`, e.message);
     return { ...defaults, _loaded: true, _failed: true };

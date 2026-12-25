@@ -15,7 +15,7 @@ export async function render(view, { params }) {
     </div>
     <div class="inbox" id="inbox"><div class="inbox-list" id="m-list"></div><div class="inbox-detail" id="m-detail"></div></div>`;
 
-  const tabs = [["inbox", "Inbox", m => m.status !== "archived"], ["new", "Unread", m => m.status === "new"], ["replied", "Replied", m => m.status === "replied"], ["archived", "Archived", m => m.status === "archived"], ["all", "All", () => true]];
+  const tabs = [["inbox", "Inbox", m => m.status !== "archived"], ["new", "Unread", m => m.status === "new"], ["waitlist", "Waitlist", m => m.service === "Waitlist" && m.status !== "archived"], ["replied", "Replied", m => m.status === "replied"], ["archived", "Archived", m => m.status === "archived"], ["all", "All", () => true]];
   const match = m => !q || [m.name, m.email, m.message, m.subject, m.service, m.phone].join(" ").toLowerCase().includes(q);
 
   function paint() {

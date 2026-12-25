@@ -172,26 +172,16 @@ const BASE_STUDIOS = [
   {
     id: "nourish-studio", name: "Nourish Studio", order: 3, active: true,
     icon: "fa-solid fa-seedling", color: "#08BC6F",
-    tagline: "Nutrition & wellness",
-    description: "Evidence-based nutrition and wellness programmes for individuals and organisations.",
-    url: "https://profjerohub.pages.dev/nourish-studio",
-    services: [
-      { title: "Nutrition Consulting", text: "Personalised nutrition plans that support your health goals with evidence-based guidance." },
-      { title: "Wellness Programs", text: "Holistic programmes that improve mental and physical wellbeing for individuals and teams." },
-      { title: "Meal Planning", text: "Weekly meal plans tailored to your preferences and health objectives — eat better, save time." }
-    ]
+    tagline: "Healthy eating & wellness",
+    description: "Coming soon.",
+    url: "https://profjerohub.pages.dev/nourish-studio"
   },
   {
     id: "agro-studio", name: "Agro Studio", order: 4, active: true,
     icon: "fa-solid fa-tractor", color: "#D97706",
     tagline: "Smart farming & agri-tech",
-    description: "Technology and expert advice that help farms grow more with less.",
-    url: "https://profjerohub.pages.dev/agro-studio",
-    services: [
-      { title: "Smart Farming", text: "IoT and automation for efficient crop management, higher yields and less waste." },
-      { title: "Crop Consulting", text: "Expert advice on crop selection, soil health and sustainable farming practices." },
-      { title: "Agri-Tech Solutions", text: "From drone monitoring to data analytics — modern technology for traditional agriculture." }
-    ]
+    description: "Coming soon.",
+    url: "https://profjerohub.pages.dev/agro-studio"
   }
 ];
 

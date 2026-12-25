@@ -1,12 +1,14 @@
 // ProfJero Hub — booking wizard (writes to the shared "bookings" collection) and tracking.
-import { $, $$, esc, toast, bootCommon, makeRef, currentClient, refSuccess } from "./hub-common.js";
+import { $, $$, esc, toast, bootCommon, makeRef, currentClient, refSuccess, initWaitlist } from "./hub-common.js";
 import { waLink } from "./contact.js";
+import { renderWaitlist, mergeStudios } from "./hub-render.js";
 import { loadCollection, DEFAULTS, firebase } from "./store.js";
 import { isEmail, formatDate, timeAgo, toDate } from "./utils.js";
 import { SITE } from "./config.js";
 import { STATUS, timeline } from "./status.js";
 
 bootCommon();
+initWaitlist();
 const params = new URLSearchParams(location.search);
 let studios = DEFAULTS.studios;
 const sel = { studio: params.get("studio") || "", service: params.get("service") || params.get("package") || "", mode: "remote", date: "", time: "" };
@@ -20,6 +22,13 @@ const TIMES = ["08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "1
 function renderServices() {
   const s = studioOf();
   if (!s) return;
+  $("#wz-svc-title").textContent = s.soon ? `${s.name}: coming soon` : "Choose a service";
+  $("#wz-services").classList.toggle("is-waitlist", !!s.soon);
+  if (s.soon) {   // not open yet: nothing can be booked
+    sel.service = "";
+    $("#wz-services").innerHTML = `<p>${esc(s.name)} has not opened yet, so there is nothing to book. Join the waitlist and we'll contact you when it opens.</p>${renderWaitlist(s)}`;
+    return;
+  }
   const opts = [
     ...(s.services || []).map(x => ({ title: x.title, text: x.text, meta: [x.duration, x.mode].filter(Boolean).join(" · "), icon: x.icon || s.icon })),
     ...(s.packages || []).map(p => ({ title: p.name, text: p.tagline || "", meta: `${p.prefix ? p.prefix + " " : ""}${p.price}${p.period && p.period !== "one-off" ? " " + p.period : ""}`, icon: "fa-solid fa-box-open" })),
@@ -44,7 +53,7 @@ function renderTimes() {
 function canContinue(at = step) {
   const step = at;
   if (step === 1) return !!sel.studio;
-  if (step === 2) return !!sel.service;
+  if (step === 2) return !!sel.service && !studioOf()?.soon;
   if (step === 3) return !!sel.date && !!sel.time;
   if (step === 4) return $("#b-name").value.trim().length >= 2 && isEmail($("#b-email").value) && $("#b-phone").value.replace(/\D/g, "").length >= 9;
   return true;
@@ -96,6 +105,7 @@ function review() {
 }
 
 async function submit() {
+  if (studioOf()?.soon) return go(2);
   const btn = $("#wz-next");
   btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Booking…';
   const s = studioOf();
@@ -191,7 +201,7 @@ $("#track-form").addEventListener("submit", e => { e.preventDefault(); track($("
 
 // ---------------- Boot ----------------
 (async () => {
-  studios = (await loadCollection("studios")).map(s => ({ ...(DEFAULTS.studios.find(d => d.id === s.id) || {}), ...s })).filter(s => s.active !== false);
+  studios = mergeStudios(await loadCollection("studios"), DEFAULTS.studios).filter(s => s.active !== false);
   me = await currentClient();
   if (me) {
     $("#b-name").value = me.name; $("#b-email").value = me.email || ""; $("#b-phone").value = me.phone; $("#b-company").value = me.company;
@@ -199,9 +209,9 @@ $("#track-form").addEventListener("submit", e => { e.preventDefault(); track($("
   }
   const t = params.get("track");
   if (t) { $("#track-ref").value = t; track(t); }
-  if (sel.studio && studioOf()) {
+  if (step === 1 && sel.studio && sel.studio === params.get("studio") && studioOf()) {   // a direct link, unless the visitor has already started
     $$(".wz-studio").forEach(b => b.classList.toggle("selected", b.dataset.studio === sel.studio));
-    go(sel.service ? 3 : 2);
+    go(sel.service && !studioOf().soon ? 3 : 2);
     if (t) $("#track").scrollIntoView();
   }
 })();

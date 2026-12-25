@@ -3,6 +3,7 @@ import { $, $$, fb, esc, emptyState, confirmDialog, toast, openDialog } from "..
 import { renderFields, bindFields, readFields, validate } from "../forms.js";
 import { slugify, img, parseVideo, byOrder } from "/assets/js/utils.js";
 import { DEFAULTS } from "/assets/js/store.js";
+import { plannedStudio } from "/assets/js/content-fixes.js";
 import { projectCover } from "/assets/js/render.js";
 
 const CONFIG = {
@@ -38,7 +39,7 @@ const CONFIG = {
   },
   studios: {
     singular: "studio", idFrom: "name",
-    toForm: s => ({ ...(DEFAULTS.studios.find(d => d.id === s.id) || {}), ...s }),   // older records lack the Hub page fields
+    toForm: s => ({ ...(DEFAULTS.studios.find(d => d.id === s.id) || {}), ...plannedStudio(s) }),   // older records lack the Hub page fields
     intro: "Studios power the Services section of your portfolio <b>and</b> each studio page on ProfJero Hub (services, packages, FAQs, SEO). Booking options come from the services and packages here.",
     fields: [
       { key: "name", label: "Studio name", type: "text", required: true },
@@ -46,12 +47,13 @@ const CONFIG = {
       { key: "headline", label: "Page headline (Hub)", type: "text", full: true },
       { key: "intro", label: "Hero intro (Hub)", type: "textarea", full: true, rows: 3 },
       { key: "description", label: "Short description", type: "textarea", full: true, rows: 2 },
-      { key: "mode", label: "Delivery mode", type: "select", options: ["Mostly remote", "Hybrid", "Mostly in-person"] },
+      { key: "mode", label: "Delivery mode", type: "select", options: [["", "Not shown"], "Mostly remote", "Hybrid", "Mostly in-person"] },
       { key: "url", label: "Studio page link", type: "url", help: "e.g. https://profjerohub.pages.dev/creative-studio" },
       { key: "icon", label: "Icon (Font Awesome class)", type: "icon", help: 'Browse icons at <a href="https://fontawesome.com/search?o=r&m=free" target="_blank" rel="noopener">fontawesome.com</a>' },
       { key: "color", label: "Accent colour", type: "color" },
       { key: "heroImage", label: "Hub page hero photo (optional)", type: "image", full: true, help: "With a photo, the studio hero gets the water ripple effect." },
       { key: "active", label: "Visible on websites", type: "toggle", default: true },
+      { key: "soon", label: "Coming soon (badge and waitlist, no booking)", type: "toggle", default: false, help: "Before you switch this off, the studio's Hub page needs a site update to bring back booking and prices." },
       { key: "services", label: "Services", type: "list", full: true, itemLabel: "Service", fields: [
         { key: "title", label: "Service", type: "text" }, { key: "icon", label: "Icon", type: "icon" },
         { key: "text", label: "Description", type: "textarea", full: true, rows: 2 },

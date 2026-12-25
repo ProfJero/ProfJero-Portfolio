@@ -80,18 +80,7 @@
   .pricing:has(> :nth-child(4)) .price-card { padding-inline: 20px; }
 }
 
-/* ---------- Phones and tablets: nothing floats over the content ----------
-   WhatsApp sits in the sticky header and the appearance settings in the menu. */
-.icon-btn.nav-wa, .nav-appearance { display: none; }
-.nav-wa { color: #0B7A3E; font-size: 1.25rem; }
-:root[data-theme="dark"] .nav-wa { color: #25D366; }
-@media (max-width: 1040px) {
-  .icon-btn.nav-wa { display: inline-grid; }
-  .nav-appearance { display: block; }
-  .nav-appearance button { width: 100%; display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--text-2); font: inherit; font-weight: 500; text-align: left; }
-  .wa-float, .cz-toggle, .to-top { display: none !important; }
-  .site-footer { padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
-}
+/* ---------- Narrow header ---------- */
 @media (max-width: 380px) {
   .nav { gap: 8px; }
   .nav-actions { gap: 6px; }

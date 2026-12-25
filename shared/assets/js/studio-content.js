@@ -252,231 +252,72 @@ export const STUDIO_DETAILS = {
     cta: { title: "Ready to put your brand on something people keep?", text: "Pick products from our catalogue or describe your idea. We will send a quote and mockup, usually within one working day." }
   },
 
+  // `soon: true` marks a studio that has not opened yet: every page shows a "Coming soon" badge and a
+  // waitlist instead of booking, prices and offers. Switch it off here or in the admin (Studios) at launch.
   "agro-studio": {
-    headline: "Cultivating Excellence, Harvesting Success",
-    intro: "ProfJero Agro Studio brings practical technology and sound farm management to Ghanaian farmers, from smallholders to growing commercial farms. We combine on-farm visits with digital tools such as soil and moisture sensors, irrigation automation and simple farm record apps, so you can make better decisions with less guesswork. We also train farmers and young people who want to start or grow an agribusiness.",
-    mode: "Mostly in-person",
-    seoTitle: "ProfJero Agro Studio | Smart Farming & Agri-Tech in Ghana",
-    seoDescription: "Smart farming, irrigation automation, soil health advice, farm record apps and agribusiness training for farmers in Cape Coast and the Central Region of Ghana.",
-    keywords: "smart farming Ghana, agri-tech Ghana, irrigation automation, soil testing Central Region, farm management app, poultry advisory Ghana, farm consulting Cape Coast, agribusiness training, farm records, ProfJero Agro",
+    soon: true,
+    headline: "Technology for better farming",
+    intro: "Agro Studio has not opened yet. We are planning practical technology and training for farmers in Ghana, from sensors and irrigation to simple farm records. Join the waitlist and we will tell you when it opens.",
+    description: "Coming soon: practical technology, records and training for farmers.",
+    mode: "",
+    seoTitle: "ProfJero Agro Studio (Coming Soon) | Smart Farming in Ghana",
+    seoDescription: "ProfJero Agro Studio is coming soon. See what we are planning for farmers in Ghana, from smart farming tools to training, and join the waitlist.",
+    keywords: "ProfJero Agro Studio, smart farming Ghana, agri-tech Ghana, coming soon, waitlist",
     services: [
-      {
-        title: "Smart Farming & IoT Sensors",
-        text: "Soil moisture, temperature and humidity sensors that send readings to your phone, helping you water and manage crops based on data rather than guesswork.",
-        icon: "fa-solid fa-microchip",
-        features: ["Soil moisture and weather monitoring", "Readings on a simple phone dashboard", "Alerts for dry soil or extreme heat", "Solar-powered options for remote plots"],
-        duration: "1–3 weeks",
-        mode: "in-person"
-      },
-      {
-        title: "Irrigation Design & Automation",
-        text: "Drip and sprinkler irrigation planning, with optional timers or sensor-based controllers that save water, fuel and labour.",
-        icon: "fa-solid fa-droplet",
-        features: ["Site survey and water source assessment", "Drip or sprinkler layout design", "Timer and sensor-controlled valves", "Setup support and farmer training"],
-        duration: "1–4 weeks",
-        mode: "in-person"
-      },
-      {
-        title: "Crop Consulting & Soil Health",
-        text: "Field visits to assess your soil, crops and practices, with practical recommendations on soil fertility, planting, spacing and pest and disease management.",
-        icon: "fa-solid fa-seedling",
-        features: ["Soil sampling and referral to accredited labs", "Fertiliser and organic matter recommendations", "Integrated pest management advice", "Written visit report with action plan"],
-        duration: "1–2 weeks per visit cycle",
-        mode: "hybrid"
-      },
-      {
-        title: "Farm Management Records & Apps",
-        text: "Simple digital systems to track inputs, labour, sales, livestock and costs so you know what is profitable and can present proper records to buyers or lenders.",
-        icon: "fa-solid fa-clipboard-list",
-        features: ["Input, expense and sales tracking", "Livestock and flock records", "Season and profit reports", "Works on a basic Android phone"],
-        duration: "2–6 weeks",
-        mode: "hybrid"
-      },
-      {
-        title: "Poultry & Livestock Advisory",
-        text: "Practical guidance on housing, feeding, biosecurity, record keeping and production planning for poultry, goats, sheep and pigs, working alongside veterinary professionals for animal health.",
-        icon: "fa-solid fa-egg",
-        features: ["Pen and housing layout advice", "Feeding and production schedules", "Biosecurity checklists", "Referral to licensed vets for health issues"],
-        duration: "Ongoing or per visit",
-        mode: "hybrid"
-      },
-      {
-        title: "Farm-to-Market Digital Presence",
-        text: "Help farms and agribusinesses reach buyers directly with a simple website, WhatsApp catalogue, product labels and social media setup.",
-        icon: "fa-solid fa-store",
-        features: ["WhatsApp Business catalogue setup", "Simple farm website or product page", "Product photos and label design", "Order and delivery workflow"],
-        duration: "1–3 weeks",
-        mode: "remote"
-      },
-      {
-        title: "Farmer & Youth Agribusiness Training",
-        text: "Hands-on workshops for farmer groups, cooperatives, schools and young people on modern farming practices, record keeping and using technology in agriculture.",
-        icon: "fa-solid fa-users",
-        features: ["Smart farming and irrigation basics", "Farm record keeping and costing", "Agribusiness planning and marketing", "Delivered in English or Fante/Twi support"],
-        duration: "1 day – 6 weeks",
-        mode: "in-person"
-      }
+      { title: "Smart farming sensors", text: "We plan to offer soil and weather sensors that send readings to a phone, to help farmers decide when to water.", icon: "fa-solid fa-microchip" },
+      { title: "Irrigation planning", text: "We plan to help design drip and sprinkler layouts, with timers or sensor control where they make sense.", icon: "fa-solid fa-droplet" },
+      { title: "Crop and soil guidance", text: "We plan to arrange soil sampling with accredited labs and turn the results into clear next steps.", icon: "fa-solid fa-seedling" },
+      { title: "Farm records and apps", text: "We plan to build simple tools for tracking inputs, labour, sales and costs on a basic Android phone.", icon: "fa-solid fa-clipboard-list" },
+      { title: "Farm-to-market online presence", text: "We plan to help farms reach buyers with a simple website, a WhatsApp catalogue and product labels.", icon: "fa-solid fa-store" },
+      { title: "Farmer and youth training", text: "We plan to run hands-on workshops for farmer groups, schools and young people.", icon: "fa-solid fa-users" }
     ],
     highlights: [
-      { icon: "fa-solid fa-tractor", title: "Practical, On-Farm Advice", text: "We visit your farm and recommend changes that fit your land, budget and labour, not generic textbook answers." },
-      { icon: "fa-solid fa-microchip", title: "Technology That Fits", text: "Affordable sensors, phone apps and automation chosen for local conditions, power and network coverage." },
-      { icon: "fa-solid fa-chart-column", title: "Records That Pay Off", text: "Better records help you track profit, plan seasons and present your farm professionally to buyers and lenders." },
-      { icon: "fa-solid fa-handshake", title: "Partnering With Experts", text: "We work alongside accredited soil labs, extension officers and licensed vets where specialist input is needed." }
+      { icon: "fa-solid fa-tractor", title: "Practical first", text: "The plan is to recommend changes that fit the land, budget and labour a farm already has." },
+      { icon: "fa-solid fa-mobile-screen", title: "Technology that fits", text: "We are looking at affordable tools chosen for local power and network conditions." },
+      { icon: "fa-solid fa-handshake", title: "Working with experts", text: "We intend to work with soil labs, extension officers and licensed vets where specialist input is needed." }
     ],
-    process: [
-      { title: "Initial Conversation", text: "Tell us about your farm, crops or animals, location and challenges by phone or WhatsApp." },
-      { title: "Farm Visit & Assessment", text: "We visit the site to assess soil, water, layout, practices and existing records." },
-      { title: "Recommendations & Quote", text: "You receive a practical action plan with costed options, from quick wins to longer-term upgrades." },
-      { title: "Implementation", text: "We install equipment, set up records or apps and train you and your workers on site." },
-      { title: "Follow-Up & Remote Advisory", text: "Ongoing check-ins by phone, WhatsApp or follow-up visits to review results through the season." }
-    ],
-    packages: [
-      {
-        name: "Farm Assessment Visit",
-        tagline: "A clear starting point for your farm",
-        prefix: "From",
-        price: "GH₵ 800",
-        period: "per visit",
-        features: ["On-site visit within Cape Coast area", "Soil, water and practice assessment", "Soil sample collection for lab referral", "Written report with action plan", "Transport outside Cape Coast quoted separately"],
-        featured: false
-      },
-      {
-        name: "Smart Farm Starter Kit",
-        tagline: "Sensor monitoring and basic irrigation automation",
-        prefix: "From",
-        price: "GH₵ 6,500",
-        period: "one-off",
-        features: ["Soil moisture and weather sensors", "Phone dashboard and alerts", "Timer or sensor-controlled irrigation valve", "Installation and training", "3 months of remote support"],
-        featured: true
-      },
-      {
-        name: "Seasonal Advisory Plan",
-        tagline: "Ongoing guidance through the growing season",
-        prefix: "From",
-        price: "GH₵ 1,200",
-        period: "/month",
-        features: ["Monthly farm visit", "Unlimited WhatsApp advisory", "Digital farm records setup", "Seasonal planning and review", "Minimum 3-month commitment"],
-        featured: false
-      }
-    ],
+    process: [],
+    packages: [],
     faqs: [
-      { q: "Which areas do you cover for farm visits?", a: "We regularly visit farms in Cape Coast and the wider Central Region. Visits further away are possible, with transport and accommodation costs quoted in advance. Remote advisory is available anywhere in Ghana." },
-      { q: "Is smart farming technology affordable for small farmers?", a: "It can be. We start with the simplest tools that solve your biggest problem, such as a single moisture sensor or an irrigation timer, and only recommend upgrades when they make financial sense." },
-      { q: "Do the sensors need internet?", a: "Most setups use mobile data through a small SIM-based gateway or Wi-Fi. Where coverage is weak, we can use devices that store readings locally and sync when a connection is available." },
-      { q: "Do you do soil testing yourselves?", a: "We collect samples and send them to accredited soil laboratories, then interpret the results and turn them into practical fertiliser and soil-management recommendations for you." },
-      { q: "Can you treat sick animals?", a: "No. We provide management and production advice for poultry and livestock. For diagnosis and treatment we refer you to a licensed veterinarian." },
-      { q: "Do you train groups and schools?", a: "Yes. We run workshops for farmer groups, cooperatives, schools, churches and youth programmes. Content and duration are tailored to the group." }
+      { q: "Is Agro Studio open?", a: "Not yet. We are still planning it, so there is nothing to book at the moment. Join the waitlist and we will contact you when it opens." },
+      { q: "When will it open?", a: "We have not set a date. People on the waitlist will hear first." },
+      { q: "What will it cost?", a: "Prices are not set yet. Joining the waitlist is free and does not commit you to anything." },
+      { q: "Can you build a website or app for my farm now?", a: "Yes. Digital Studio is open now and builds websites, apps and record systems for any business, farms included." }
     ],
-    cta: { title: "Ready to farm smarter?", text: "Book a farm assessment or ask a question on WhatsApp. We will help you find the most practical next step for your farm." }
+    cta: { title: "Be the first to know", text: "Join the Agro Studio waitlist and tell us what would help your farm most." }
   },
 
   "nourish-studio": {
-    headline: "Wholesome Nourishment, Healthy Living",
-    intro: "ProfJero Nourish Studio helps individuals, families, workplaces and communities eat better with practical, evidence-based nutrition guidance built around Ghanaian foods and everyday budgets. From personal meal plans and healthy meal prep to workplace wellness programmes and nutrition talks for schools and churches, we make healthy eating simple and sustainable. Our guidance supports, and never replaces, care from your doctor.",
-    mode: "Hybrid",
-    seoTitle: "ProfJero Nourish Studio | Nutrition & Wellness in Ghana",
-    seoDescription: "Evidence-based nutrition guidance, meal plans with Ghanaian foods, healthy meal prep and workplace wellness programmes in Cape Coast and online across Ghana.",
-    keywords: "nutrition consultant Ghana, meal planning Ghana, healthy Ghanaian meals, workplace wellness Ghana, meal prep Cape Coast, nutrition education schools, healthy eating Ghana, wellness programme, ProfJero Nourish",
+    soon: true,
+    headline: "Healthy eating with local foods",
+    intro: "Nourish Studio has not opened yet. We are planning practical support for healthier eating, built around Ghanaian foods and everyday budgets. Join the waitlist and we will tell you when it opens.",
+    description: "Coming soon: practical healthy-eating support built around Ghanaian foods.",
+    mode: "",
+    seoTitle: "ProfJero Nourish Studio (Coming Soon) | Healthy Eating in Ghana",
+    seoDescription: "ProfJero Nourish Studio is coming soon. See what we are planning for healthier eating with Ghanaian foods, and join the waitlist.",
+    keywords: "ProfJero Nourish Studio, healthy eating Ghana, meal planning Ghana, coming soon, waitlist",
     services: [
-      {
-        title: "Personal Nutrition Consultation",
-        text: "A one-on-one session to review your eating habits, goals and lifestyle, followed by practical recommendations you can start using straight away.",
-        icon: "fa-solid fa-user-doctor",
-        features: ["Eating habits and lifestyle review", "Realistic goal setting", "Practical food swaps using local foods", "In person or by video call"],
-        duration: "60–90 minutes",
-        mode: "hybrid"
-      },
-      {
-        title: "Personalised Meal Plans",
-        text: "Weekly meal plans built around Ghanaian staples, your schedule, budget and preferences, with shopping lists and simple recipes.",
-        icon: "fa-solid fa-utensils",
-        features: ["Plans based on familiar local foods", "Weekly shopping lists", "Portion guidance", "Options for busy professionals and students"],
-        duration: "1–4 weeks",
-        mode: "remote"
-      },
-      {
-        title: "Family Nutrition Coaching",
-        text: "Guidance for parents and households on balanced family meals, children's lunch boxes and feeding the whole family well on a budget.",
-        icon: "fa-solid fa-people-roof",
-        features: ["Family meal planning", "Healthy lunch box ideas", "Budget-friendly shopping tips", "Follow-up check-ins"],
-        duration: "4–8 weeks",
-        mode: "hybrid"
-      },
-      {
-        title: "Workplace Wellness Programmes",
-        text: "Talks, workshops and challenges that help staff build healthier eating and lifestyle habits, delivered at your workplace or online.",
-        icon: "fa-solid fa-briefcase",
-        features: ["Lunchtime nutrition talks", "Healthy eating challenges", "Canteen and snack recommendations", "Wellness resources for staff"],
-        duration: "1 day – 3 months",
-        mode: "hybrid"
-      },
-      {
-        title: "Healthy Meal Prep & Food Products",
-        text: "Freshly prepared balanced meals and healthy snack options for individuals, offices and events in the Cape Coast area.",
-        icon: "fa-solid fa-bowl-food",
-        features: ["Weekly balanced meal packs", "Office lunch and event catering", "Healthy snacks and drinks", "Clear ingredient information"],
-        duration: "Weekly or per order",
-        mode: "in-person"
-      },
-      {
-        title: "Nutrition Education for Schools & Churches",
-        text: "Engaging, age-appropriate nutrition talks and workshops for students, parents, youth groups and congregations.",
-        icon: "fa-solid fa-school",
-        features: ["Talks for students and PTAs", "Church and community health days", "Printable handouts and posters", "Cooking demonstrations on request"],
-        duration: "1–3 hours per session",
-        mode: "in-person"
-      }
+      { title: "Healthy-eating sessions", text: "We plan to offer one-on-one sessions on eating habits and goals, with simple swaps using local foods.", icon: "fa-solid fa-user-group" },
+      { title: "Meal plans", text: "We plan to create weekly meal plans around Ghanaian staples, with shopping lists and simple recipes.", icon: "fa-solid fa-utensils" },
+      { title: "Family meal support", text: "We plan to help households with balanced family meals and lunch boxes on a budget.", icon: "fa-solid fa-people-roof" },
+      { title: "Workplace wellness", text: "We plan to run talks and workshops that help staff build healthier habits.", icon: "fa-solid fa-briefcase" },
+      { title: "Meal prep and healthy snacks", text: "We plan to prepare balanced meal packs and snacks in the Cape Coast area.", icon: "fa-solid fa-bowl-food" },
+      { title: "Talks for schools and churches", text: "We plan to offer age-appropriate nutrition talks for students, parents and congregations.", icon: "fa-solid fa-school" }
     ],
     highlights: [
-      { icon: "fa-solid fa-book-open", title: "Evidence-Based Guidance", text: "Advice grounded in recognised nutrition guidelines, explained in plain, practical language." },
-      { icon: "fa-solid fa-wheat-awn", title: "Built Around Local Foods", text: "Kenkey, banku, kontomire, beans, fish and fruits: healthy eating with the foods you already know and can afford." },
-      { icon: "fa-solid fa-scale-balanced", title: "Realistic, Not Extreme", text: "No crash diets or miracle products. Small, sustainable changes that fit real life." },
-      { icon: "fa-solid fa-user-doctor", title: "Works With Your Doctor", text: "We support medical care, never replace it, and refer you to a doctor for any medical condition." }
+      { icon: "fa-solid fa-wheat-awn", title: "Built around local foods", text: "The plan is to start from kenkey, banku, kontomire, beans, fish and fruit, not imported diets." },
+      { icon: "fa-solid fa-scale-balanced", title: "Realistic, not extreme", text: "No crash diets or miracle products. We are planning small changes that fit real life." },
+      { icon: "fa-solid fa-user-doctor", title: "Alongside your doctor", text: "Nourish Studio will not diagnose or treat medical conditions. Please see your doctor for those." }
     ],
-    process: [
-      { title: "Book a Session", text: "Reach out by phone, WhatsApp or the booking form to choose a consultation, programme or meal prep order." },
-      { title: "Understand Your Needs", text: "We discuss your goals, routine, food preferences, budget and any advice you have from your doctor." },
-      { title: "Your Plan", text: "You receive a practical meal plan, programme outline or menu tailored to you, your family or your team." },
-      { title: "Support & Follow-Up", text: "Regular check-ins help you stay on track and adjust the plan as your needs change." }
-    ],
-    packages: [
-      {
-        name: "Nutrition Starter",
-        tagline: "One consultation and a practical plan to get going",
-        prefix: "From",
-        price: "GH₵ 350",
-        period: "one-off",
-        features: ["60-minute consultation (in person or online)", "1-week meal plan with local foods", "Shopping list", "1 follow-up WhatsApp check-in"],
-        featured: false
-      },
-      {
-        name: "Healthy Habits Programme",
-        tagline: "Four weeks of guided support",
-        prefix: "From",
-        price: "GH₵ 1,200",
-        period: "4 weeks",
-        features: ["Initial consultation", "4 weekly meal plans and shopping lists", "Weekly progress check-ins", "Recipe and meal prep guide", "WhatsApp support during the programme"],
-        featured: true
-      },
-      {
-        name: "Workplace Wellness",
-        tagline: "For offices, schools and organisations",
-        prefix: "From",
-        price: "GH₵ 2,500",
-        period: "per session",
-        features: ["On-site or online nutrition talk", "Q&A for staff", "Printable wellness resources", "Healthy snack and canteen tips", "Multi-session programmes available"],
-        featured: false
-      }
-    ],
+    process: [],
+    packages: [],
     faqs: [
-      { q: "Can you help me manage a medical condition like diabetes or hypertension?", a: "We can share general healthy-eating guidance, but we do not diagnose or treat medical conditions. If you have a medical condition, please see your doctor first, and we will gladly work alongside the advice they give you." },
-      { q: "Do your meal plans use Ghanaian foods?", a: "Yes. Our plans are built around familiar, affordable local foods, with portion and preparation tips that make everyday meals more balanced." },
-      { q: "Can I do consultations online?", a: "Yes. Consultations, meal plans and follow-ups can be done by video call and WhatsApp anywhere in Ghana or abroad. Meal prep and in-person workshops are available in the Cape Coast area." },
-      { q: "Do you sell weight-loss supplements or detox products?", a: "No. We focus on food, habits and lifestyle. We do not promote miracle products or extreme diets." },
-      { q: "Do you cater for events and offices?", a: "Yes. We prepare healthy meal packs and light catering for offices, meetings and small events in and around Cape Coast. Please order a few days in advance." },
-      { q: "How much does a workplace programme cost?", a: "A single on-site nutrition talk starts from GH₵ 2,500. Multi-session programmes are quoted based on staff numbers, location and the activities you choose." }
+      { q: "Is Nourish Studio open?", a: "Not yet. We are still planning it, so there is nothing to book or order at the moment. Join the waitlist and we will contact you when it opens." },
+      { q: "When will it open?", a: "We have not set a date. People on the waitlist will hear first." },
+      { q: "What will it cost?", a: "Prices are not set yet. Joining the waitlist is free and does not commit you to anything." },
+      { q: "Will you treat medical conditions?", a: "No. Nourish Studio will share general healthy-eating support only. For any medical condition, please see your doctor." }
     ],
-    cta: { title: "Start eating better this week", text: "Book a consultation, order healthy meal packs or invite us to your workplace, school or church." }
+    cta: { title: "Be the first to know", text: "Join the Nourish Studio waitlist and tell us what you would like help with." }
   }
 };
 

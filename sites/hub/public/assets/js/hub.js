@@ -1,6 +1,6 @@
 // ProfJero Hub — homepage, studio pages and work page. The server already sends them with
 // live data (functions/_lib/page.js); this refreshes it from Firestore and runs the page.
-import { $, $$, reveal, bootCommon, initWater, setHeroImage, initProjectModals, initWorkFilters, initContactForm, initQuotes } from "./hub-common.js";
+import { $, $$, reveal, bootCommon, initWater, setHeroImage, initProjectModals, initWorkFilters, initContactForm, initWaitlist, initQuotes } from "./hub-common.js";
 import { loadCollection, loadPosts, DEFAULTS } from "./store.js";
 import * as R from "./hub-render.js";
 import { PRODUCT_CATEGORIES } from "./defaults.js";
@@ -14,6 +14,7 @@ const state = { projects: sent ? JSON.parse(sent.textContent) : [], products: DE
 initProjectModals(() => state.projects);
 initWorkFilters();
 initContactForm();
+initWaitlist();
 initQuotes(() => state.products);
 
 /** Replace a container's HTML only when it changed, keeping revealed content visible. */
@@ -72,7 +73,7 @@ function paint(data, failed) {
       $$("[data-sf]").forEach(el => { const v = get(s, el.dataset.sf); if (typeof v === "string" && v) el.textContent = v; });
       if (s.heroImage) setHeroImage(s.heroImage);
     }
-    if (!keep("projects")) $("#work").hidden = !R.studioProjects(projects, studioId).length;
+    if (!keep("projects") && $("#work")) $("#work").hidden = !R.studioProjects(projects, studioId).length;
     if ($("#product-grid")) { pcat = "*"; filterProducts(); }
     window.__pjWater = true;
     initWater(true);

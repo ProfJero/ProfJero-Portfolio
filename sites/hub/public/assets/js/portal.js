@@ -16,6 +16,7 @@ initPWA({
   onIOSHelp: () => openModal("Install the ProfJero app", `<p>On iPhone or iPad, open this page in <b>Safari</b>, tap <b>Share</b> <i class="fa-solid fa-arrow-up-from-bracket"></i>, then <b>Add to Home Screen</b>. The portal then opens like an app, straight to your bookings, quotes and messages.</p>`, { wide: false, pad: true })
 });
 
+import { DEFAULT_STUDIOS } from "./defaults.js";
 const STUDIO_NAMES = { "digital-studio": "Digital Studio", "creative-studio": "Creative Studio", "nourish-studio": "Nourish Studio", "agro-studio": "Agro Studio" };
 const studioName = x => x.studioName || STUDIO_NAMES[x.studio] || x.studio || "";
 
@@ -413,7 +414,7 @@ function renderReview() {
       <div class="form-grid">
         <div class="field"><label for="rv-name">Name to show</label><input id="rv-name" maxlength="80" value="${esc(r?.name || profile.name || user.displayName || "")}" ${verified ? "" : "disabled"}></div>
         <div class="field"><label for="rv-role">Role & organisation <small class="muted">(optional)</small></label><input id="rv-role" maxlength="100" placeholder="e.g. Director, Bright Future School" value="${esc(role)}" ${verified ? "" : "disabled"}></div>
-        <div class="field"><label for="rv-studio">Which studio did you work with?</label><select id="rv-studio" ${verified ? "" : "disabled"}><option value="">Choose (optional)</option>${Object.entries(STUDIO_NAMES).map(([k, v]) => `<option value="${k}"${r?.studio === k ? " selected" : ""}>${v}</option>`).join("")}</select></div>
+        <div class="field"><label for="rv-studio">Which studio did you work with?</label><select id="rv-studio" ${verified ? "" : "disabled"}><option value="">Choose (optional)</option>${Object.entries(STUDIO_NAMES).filter(([k]) => r?.studio === k || !DEFAULT_STUDIOS.find(s => s.id === k)?.soon).map(([k, v]) => `<option value="${k}"${r?.studio === k ? " selected" : ""}>${v}</option>`).join("")}</select></div>
         <div class="field full"><label>Your photo <small class="muted">(optional — testimonials with a face are trusted more)</small></label>
           <div class="photo-pick sm" id="rv-photo-box"></div></div>
         <div class="field full"><label for="rv-text">Your testimonial</label><textarea id="rv-text" rows="6" minlength="20" maxlength="700" placeholder="What did we do for you, and what difference did it make?" ${verified ? "" : "disabled"}>${esc(r?.text || "")}</textarea><small class="muted" id="rv-count"></small></div>

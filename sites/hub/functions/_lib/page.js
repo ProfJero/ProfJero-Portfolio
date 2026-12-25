@@ -7,6 +7,7 @@ import * as R from "../../dist/assets/js/hub-render.js";
 import { DEFAULT_SETTINGS, DEFAULT_STUDIOS, DEFAULT_TESTIMONIALS, DEFAULT_PRODUCTS, PRODUCT_CATEGORIES } from "../../dist/assets/js/defaults.js";
 import { HUB_SETTINGS } from "../../dist/assets/js/hub-defaults.js";
 import { withContact } from "../../dist/assets/js/contact.js";
+import { hubSettings, hubCollection } from "../../dist/assets/js/content-fixes.js";
 import { img, readingTime } from "../../dist/assets/js/utils.js";
 
 const FRESH = 120e3;       // read the database at most this often
@@ -42,7 +43,7 @@ const json = v => JSON.stringify(v).replace(/</g, "\\u003c");
 
 function heroStyle(url, overlay) {
   const out = [];
-  if (url && !/\/assets\/img\/people\/hero-bg\.webp$/.test(url)) out.push(`--hero-bg:url('${img(url, 1920)}')`, `--hero-bg-sm:url('${img(url, 900)}')`);
+  if (url && !/\/assets\/img\/hub\/hero-wall\.webp$/.test(url)) out.push(`--hero-bg:url('${img(url, 1920)}')`, `--hero-bg-sm:url('${img(url, 900)}')`);
   if (overlay !== undefined) out.push(`--hero-overlay:${Math.min(1, Math.max(0, Number(overlay) / 100))}`);
   return out.join(";");
 }
@@ -67,10 +68,10 @@ export const hubPage = page => async context => {
     const got = Object.fromEntries(await Promise.all(names.map(async n => [n, await load[n]()])));
     // null: not used on this page, or nothing saved yet, so the defaults are right. undefined: not loaded in time.
     const have = new Set(names.filter(n => got[n] !== undefined && (n !== "projects" || got[n]?.length)));
-    const list = (n, fallback) => got[n]?.length ? got[n] : [...fallback];
+    const list = (n, fallback) => hubCollection(n, got[n]?.length ? got[n] : [...fallback]);
 
     const site = withContact({ ...DEFAULT_SETTINGS, ...got.site, socials: { ...DEFAULT_SETTINGS.socials, ...got.site?.socials } });
-    const hub = { ...HUB_SETTINGS, ...got.hub };
+    const hub = { ...HUB_SETTINGS, ...hubSettings(got.hub) };
     const studios = R.mergeStudios(list("studios", DEFAULT_STUDIOS), DEFAULT_STUDIOS);
     const projects = list("projects", []);
     const posts = (got.posts || []).filter(p => !p.sites || p.sites.includes("hub"))

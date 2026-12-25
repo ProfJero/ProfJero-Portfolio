@@ -901,3 +901,16 @@ dialog.nudge > * { animation: nudge .32s var(--ease); }
 .price .price-was { display: block; margin-bottom: 3px; color: var(--muted); font-size: .86rem; font-weight: 500; text-decoration: line-through; }
 .price .price-sale { display: inline-block; color: var(--text); font-size: 1.14em; font-weight: 900; }
 .price .price-discount { display: inline-flex; margin-left: 7px; padding: 3px 7px; border-radius: 999px; background: color-mix(in srgb, var(--green) 12%, transparent); color: var(--green); font-size: .62rem; font-weight: 850; letter-spacing: .06em; vertical-align: middle; }
+
+/* ---------- Phones and tablets: nothing floats over the content ----------
+   WhatsApp sits in the sticky header and the appearance settings in the menu. */
+.icon-btn.nav-wa, .nav-appearance { display: none; }
+.nav-wa { color: #0B7A3E; font-size: 1.25rem; }
+:root[data-theme="dark"] .nav-wa { color: #25D366; }
+@media (max-width: 1040px) {
+  .icon-btn.nav-wa { display: inline-grid; }
+  .nav-appearance { display: block; }
+  .nav-appearance button { width: 100%; display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--text-2); font: inherit; font-weight: 500; text-align: left; }
+  .wa-float, .cz-toggle, .to-top { display: none !important; }
+  .site-footer { padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
+}

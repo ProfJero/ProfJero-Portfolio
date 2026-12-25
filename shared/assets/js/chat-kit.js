@@ -8,6 +8,7 @@
 //       threads/{uid}/messages/{id} { from, text, name, createdAt, attachment, replyTo, reactions, editedAt, deleted }
 //       threads/{uid}/files/{id}    { data (compressed data URL), mime, name, size, by }
 import { esc, toDate } from "./utils.js";
+import { hubSettings, connectProject, plannedStudio } from "./content-fixes.js";
 import { CHAT_API_URL } from "./config.js";
 import { formatChat, plainText, hasFormatting, CHAT_COLORS } from "./chat-format.js";
 
@@ -339,7 +340,7 @@ export function mountChat(root, opts) {
       ]);
       const data = snap => snap?.docs?.map(d => ({ id: d.id, ...d.data() })) || [];
       const safe = value => JSON.stringify(value, (k, v) => /password|secret|token|apiKey|email|phone|uid|credential/i.test(k) ? undefined : v).slice(0, 10000);
-      const context = ["Portfolio settings and pricing: " + safe(site?.data?.() || {}), "Hub information: " + safe(hub?.data?.() || {}), "Projects: " + safe(data(projects).map(p => ({title:p.title,category:p.category,categories:p.categories,summary:p.summary,description:p.description,status:p.status,tech:p.tech}))), "Products: " + safe(data(products).filter(p => p.visible !== false).map(p => ({name:p.name,category:p.category,description:p.description,priceFrom:p.priceFrom,originalPrice:p.originalPrice,salePrice:p.salePrice,unit:p.unit,minQty:p.minQty,leadTime:p.leadTime}))), "Studios: " + safe(data(studios).map(s => ({name:s.name,description:s.description,services:s.services,packages:s.packages,faqs:s.faqs})))].join("\\n");
+      const context = ["Portfolio settings and pricing: " + safe(site?.data?.() || {}), "Hub information: " + safe(hubSettings(hub?.data?.() || {})), "Projects: " + safe(data(projects).map(connectProject).map(p => ({title:p.title,category:p.category,categories:p.categories,summary:p.summary,description:p.description,status:p.status,tech:p.tech}))), "Products: " + safe(data(products).filter(p => p.visible !== false).map(p => ({name:p.name,category:p.category,description:p.description,priceFrom:p.priceFrom,originalPrice:p.originalPrice,salePrice:p.salePrice,unit:p.unit,minQty:p.minQty,leadTime:p.leadTime}))), "Studios: " + safe(data(studios).map(plannedStudio).map(s => ({name:s.name,status:s.soon ? "Coming soon: not open yet, no bookings or prices; visitors can only join the waitlist" : "Open",description:s.description,services:s.services,packages:s.packages,faqs:s.faqs})))].join("\\n");
       const history = msgs.filter(m => !m.deleted && m.text && ["client", "ai", "admin"].includes(m.from) && !(m.from === "client" && m.text === userText)).slice(-8).map(m => ({role: m.from === "client" ? "user" : "assistant", content: plainText(m.text).slice(0, 1000)}));
       const response = await fetch(AI_CHAT_ENDPOINT, {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify({message: plainText(userText), context, history})});
       const result = await response.json().catch(() => ({}));

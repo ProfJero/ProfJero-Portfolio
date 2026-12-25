@@ -2,6 +2,7 @@
 import { $, fb, toast } from "../core.js";
 import { renderFields, bindFields, readFields } from "../forms.js";
 import { HUB_SETTINGS } from "/assets/js/hub-defaults.js";
+import { hubSettings } from "/assets/js/content-fixes.js";
 
 const FIELDS = [
   { key: "heroEyebrow", label: "Hero eyebrow", type: "text", full: true },
@@ -22,7 +23,7 @@ const FIELDS = [
 
 export async function render(view) {
   const snap = await fb.getDoc(fb.doc(fb.db, "settings", "hub"));
-  const s = { ...HUB_SETTINGS, ...(snap.exists() ? snap.data() : {}) };
+  const s = { ...HUB_SETTINGS, ...hubSettings(snap.exists() ? snap.data() : {}) };
   view.innerHTML = `
     <div class="callout" style="margin-bottom:18px"><i class="fa-solid fa-cubes"></i><div>Content for the <a href="https://profjerohub.pages.dev/" target="_blank" rel="noopener">ProfJero Hub homepage</a>. Studios, services, packages and products are edited in <a href="#/studios">Studios</a> and <a href="#/products">Products</a>; contact details and socials come from <a href="#/profile/contact">Profile & site</a>.</div></div>
     <form class="card" id="hub-form" data-scope novalidate>${renderFields(FIELDS, s)}
