@@ -109,7 +109,7 @@ function header(active = "") {
       <div class="nav-actions">
         <a class="icon-btn nav-wa" href="https://wa.me/${site.whatsapp}" target="_blank" rel="noopener" aria-label="Chat on WhatsApp"><i class="fa-brands fa-whatsapp"></i></a>
         <button class="icon-btn theme-toggle" type="button" aria-label="Toggle dark mode"><i class="fa-solid fa-moon"></i><i class="fa-solid fa-sun"></i></button>
-        <a class="btn btn-ghost btn-sm btn-portal" href="/portal/"><i class="fa-regular fa-circle-user"></i> <span>Client portal</span></a>
+        <a class="btn btn-ghost btn-sm btn-portal" href="/portal/" aria-label="Client portal"><i class="fa-regular fa-circle-user"></i> <span>Client portal</span></a>
         <a class="btn btn-primary btn-sm btn-hire" href="/booking/">Book now <i class="fa-solid fa-arrow-right"></i></a>
         <button class="icon-btn nav-toggle" type="button" aria-label="Open menu" aria-expanded="false"><i class="fa-solid fa-bars"></i></button>
       </div>
@@ -128,11 +128,11 @@ function footer(scripts = ["/assets/js/hub.js"]) {
           <p><strong>${HUB_SLOGAN}</strong><br>Software, branding and digital platforms from Cape Coast, Ghana.</p>
           <div class="socials" data-socials>${renderSocials(site.socials)}</div>
         </div>
-        <div><h4>Studios</h4><ul>${studios.map(s => `<li><a href="${R.studioPath(s)}">${esc(s.name)}</a>${s.soon ? ` ${R.SOON}` : ""}</li>`).join("")}</ul></div>
-        <div><h4>Platforms</h4><ul>${PLATFORMS.map(p => `<li><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.name)}</a></li>`).join("")}</ul>
-          <h4 class="footer-sub">Partner</h4><ul><li><a href="${esc(PARTNER.url)}" target="_blank" rel="noopener">${esc(PARTNER.name)}</a></li></ul></div>
-        <div><h4>Hub</h4><ul><li><a href="/#about">About</a></li><li><a href="/work">Work &amp; demos</a></li><li><a href="/booking/">Book a service</a></li><li><a href="/booking/#track">Track a booking</a></li><li><a href="/portal/">Client portal</a></li><li><a href="https://profjero.pages.dev/" target="_blank" rel="noopener">Founder — ProfJero</a></li><li><a href="https://profjero.pages.dev/blog" target="_blank" rel="noopener">Blog</a></li></ul></div>
-        <div><h4>Contact</h4>
+        <div><h3>Studios</h3><ul>${studios.map(s => `<li><a href="${R.studioPath(s)}">${esc(s.name)}</a>${s.soon ? ` ${R.SOON}` : ""}</li>`).join("")}</ul></div>
+        <div><h3>Platforms</h3><ul>${PLATFORMS.map(p => `<li><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.name)}</a></li>`).join("")}</ul>
+          <h3 class="footer-sub">Partner</h3><ul><li><a href="${esc(PARTNER.url)}" target="_blank" rel="noopener">${esc(PARTNER.name)}</a></li></ul></div>
+        <div><h3>Hub</h3><ul><li><a href="/#about">About</a></li><li><a href="/work">Work &amp; demos</a></li><li><a href="/booking/">Book a service</a></li><li><a href="/booking/#track">Track a booking</a></li><li><a href="/portal/">Client portal</a></li><li><a href="https://profjero.pages.dev/" target="_blank" rel="noopener">Founder — ProfJero</a></li><li><a href="https://profjero.pages.dev/blog" target="_blank" rel="noopener">Blog</a></li></ul></div>
+        <div><h3>Contact</h3>
           <ul class="footer-contact">
             <li><i class="fa-solid fa-phone"></i> <a data-s="phone" data-s-href="tel:{phone}" href="tel:+${site.whatsapp}">${esc(site.phone)}</a></li>
             <li><i class="fa-brands fa-whatsapp"></i> <a data-s-href="https://wa.me/{whatsapp}" href="https://wa.me/${site.whatsapp}" target="_blank" rel="noopener">WhatsApp us</a></li>
@@ -149,7 +149,7 @@ function footer(scripts = ["/assets/js/hub.js"]) {
     </div>
   </footer>
   </div>
-  <a class="wa-float" href="https://wa.me/${site.whatsapp}" target="_blank" rel="noopener" aria-label="Chat on WhatsApp"><i class="fa-brands fa-whatsapp"></i></a>
+  <aside aria-label="Quick contact"><a class="wa-float" href="https://wa.me/${site.whatsapp}" target="_blank" rel="noopener" aria-label="Chat on WhatsApp"><i class="fa-brands fa-whatsapp"></i></a></aside>
   <button class="to-top" type="button" aria-label="Back to top"><i class="fa-solid fa-arrow-up"></i></button>
   <dialog class="modal" id="modal" aria-labelledby="modal-title">
     <div class="modal-box">
@@ -289,7 +289,7 @@ function homePage() {
     ${section("how", "How it works", "fa-solid fa-route", "Simple from first click to final delivery", "", `<ol class="process" id="steps-list">${R.renderSteps(hub.steps)}</ol>
         <div class="portal-banner reveal"><div><h3><i class="fa-regular fa-circle-user"></i> Track everything in your client portal</h3><p>See bookings, approve quotes, follow project progress, download files and chat with the team — all in one place.</p></div><a class="btn btn-white" href="/portal/">Open client portal <i class="fa-solid fa-arrow-right"></i></a></div>`)}
 
-    ${section("testimonials", "Testimonials", "fa-solid fa-heart", "What clients say", "", `<div class="testimonials" id="testimonial-list" data-carousel aria-roledescription="carousel" aria-label="Client testimonials">${R.renderTestimonials(DEFAULT_TESTIMONIALS)}</div>
+    ${section("testimonials", "Testimonials", "fa-solid fa-heart", "What clients say", "", `<div class="testimonials" id="testimonial-list" data-carousel role="group" tabindex="0" aria-roledescription="carousel" aria-label="Client testimonials">${R.renderTestimonials(DEFAULT_TESTIMONIALS)}</div>
         <p class="partner-line"><img src="${esc(PARTNER.logo)}" alt="" width="44" height="44" loading="lazy"><span><small>Partner</small><a href="${esc(PARTNER.url)}" target="_blank" rel="noopener">${esc(PARTNER.name)}</a></span></p>`, "section-alt")}
 
     ${section("blog", "Insights", "fa-solid fa-pen-nib", "From the ProfJero blog", "Guides on technology, business and growth — written by our founder.", `<div class="post-grid" id="latest-posts">${[...posts].sort(R.byNewest).slice(0, 3).map(p => R.renderPostCard(p)).join("")}</div>
@@ -404,7 +404,7 @@ function studioPage(s) {
           <div><h2 data-sf="cta.title">${esc(s.cta?.title || `Ready to start with ${s.name}?`)}</h2><p data-sf="cta.text">${esc(s.cta?.text || "Book online or chat with us on WhatsApp.")}</p></div>
           <div class="btn-row"><a class="btn btn-white" href="/booking/?studio=${esc(s.id)}"><i class="fa-regular fa-calendar-check"></i> Book now</a><a class="btn btn-outline-white" href="https://wa.me/${site.whatsapp}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> WhatsApp</a></div>
         </div>
-        <h3 class="other-title">Explore our other studios</h3>
+        <h2 class="other-title">Explore our other studios</h2>
         <div class="mini-studios" id="other-studios">${R.renderOtherStudios(studios, s.id)}</div>
       </div>
     </section>
@@ -428,6 +428,7 @@ function workPage() {
       <p>Systems, websites and dashboards with live demos and video walkthroughs — plus branding and design projects from our studios.</p>
     </div></section>
     <section class="section" style="padding-top:10px"><div class="container">
+      <h2 class="sr-only">Projects</h2>
       <div class="chips" id="work-filters"></div>
       <div class="project-grid" id="work-grid">${WORK_NOTE}</div>
     </div></section>
@@ -460,7 +461,7 @@ function bookingPage() {
     <section class="section" style="padding-top:10px" id="book">
       <div class="container">
         <div class="wizard" id="wizard">
-          <ol class="wz-steps" aria-label="Booking steps">
+          <ol class="wz-steps" tabindex="0" aria-label="Booking steps">
             <li class="active" data-step-label="1"><span>1</span> Studio</li><li data-step-label="2"><span>2</span> Service</li><li data-step-label="3"><span>3</span> Schedule</li><li data-step-label="4"><span>4</span> Your details</li><li data-step-label="5"><span>5</span> Confirm</li>
           </ol>
           <div class="wz-body">

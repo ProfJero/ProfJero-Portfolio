@@ -67,12 +67,12 @@
 .studio-card-icon { width: 58px; height: 58px; border-radius: 16px; display: grid; place-items: center; font-size: 1.5rem; color: #fff; background: var(--c); box-shadow: 0 12px 26px -12px var(--c); position: relative; z-index: 1; }
 .studio-card-mode { position: absolute; top: 26px; right: 22px; z-index: 1; font-size: .72rem; font-weight: 700; padding: 4px 10px; border-radius: 99px; background: color-mix(in srgb, var(--c) 12%, var(--surface)); color: var(--c); }
 .studio-card h3 { margin: 18px 0 2px; font-size: 1.3rem; position: relative; z-index: 1; }
-.studio-card-tag { color: var(--c); font-weight: 600; font-size: .9rem; margin-bottom: 10px; }
+.studio-card-tag { color: var(--ct, var(--c)); font-weight: 600; font-size: .9rem; margin-bottom: 10px; }
 .studio-card p { color: var(--muted); font-size: .93rem; position: relative; z-index: 1; }
 .studio-card ul { list-style: none; padding: 0; margin: 0 0 18px; display: grid; gap: 7px; flex: 1; position: relative; z-index: 1; }
 .studio-card li { font-size: .88rem; color: var(--text-2); display: flex; gap: 8px; }
 .studio-card li i { color: var(--c); margin-top: 4px; font-size: .75rem; }
-.studio-card-cta { font-weight: 700; font-size: .9rem; color: var(--c); display: inline-flex; gap: 8px; align-items: center; position: relative; z-index: 1; }
+.studio-card-cta { font-weight: 700; font-size: .9rem; color: var(--ct, var(--c)); display: inline-flex; gap: 8px; align-items: center; position: relative; z-index: 1; }
 .studio-card:hover .studio-card-cta i { transform: translateX(4px); }
 .studio-card-cta i { transition: transform .2s; }
 
@@ -132,7 +132,7 @@
 .studio-hero-icon { position: absolute; right: 2%; top: 50%; transform: translateY(-50%) rotate(-8deg); font-size: clamp(8rem, 18vw, 15rem); color: rgba(255, 255, 255, .12); z-index: -1; animation: float 8s ease-in-out infinite; }
 .btn-accent { background: var(--c); box-shadow: 0 10px 30px -8px var(--c); }
 .btn-accent:hover { background: color-mix(in srgb, var(--c) 85%, #000); }
-main[data-studio] .eyebrow { color: var(--c); background: color-mix(in srgb, var(--c) 10%, var(--surface)); border-color: color-mix(in srgb, var(--c) 25%, transparent); }
+main[data-studio] .eyebrow { color: var(--ct, var(--c)); background: color-mix(in srgb, var(--c) 10%, var(--surface)); border-color: color-mix(in srgb, var(--c) 25%, transparent); }
 main[data-studio] .grad-text { background: linear-gradient(100deg, var(--c) 10%, color-mix(in srgb, var(--c) 50%, var(--brand-2)) 60%, var(--green)); -webkit-background-clip: text; background-clip: text; }
 
 .svc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 18px; }
@@ -149,8 +149,8 @@ main[data-studio] .grad-text { background: linear-gradient(100deg, var(--c) 10%,
 .svc-card ul { list-style: none; padding: 0; margin: 0 0 16px; display: grid; gap: 6px; align-content: start; flex: 1; }
 .svc-card li { font-size: .86rem; color: var(--text-2); display: flex; gap: 8px; }
 .svc-card li i { color: var(--c); margin-top: 4px; font-size: .72rem; }
-.svc-link { font-weight: 700; font-size: .88rem; color: var(--c); display: inline-flex; gap: 8px; align-items: center; }
-.svc-link:hover { color: var(--c); }
+.svc-link { font-weight: 700; font-size: .88rem; color: var(--ct, var(--c)); display: inline-flex; gap: 8px; align-items: center; }
+.svc-link:hover { color: var(--ct, var(--c)); }
 /* These headings almost exactly filled the 720px box, so tiny font differences could flip them to two lines. */
 #why .section-head h2 { text-wrap: balance; }
 @media (min-width: 860px) { #why .section-head h2 { margin-inline: -36px; } }
@@ -210,7 +210,7 @@ main[data-studio] .process { grid-template-columns: repeat(auto-fit, minmax(min(
 .wz-studio > i { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; font-size: 1.2rem; color: #fff; background: var(--c); margin-bottom: 6px; }
 .wz-studio strong { font-size: 1.05rem; }
 .wz-studio span { color: var(--muted); font-size: .86rem; }
-.wz-studio em { font-style: normal; font-size: .74rem; font-weight: 700; color: var(--c); }
+.wz-studio em { font-style: normal; font-size: .74rem; font-weight: 700; color: var(--ct, var(--c)); }
 .wz-studio:hover, .wz-studio.selected { border-color: var(--c); box-shadow: 0 10px 26px -14px var(--c); transform: translateY(-2px); }
 .wz-services { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 10px; }
 .wz-service { display: flex; gap: 14px; align-items: flex-start; text-align: left; padding: 14px 16px; border-radius: var(--radius-sm); border: 1.5px solid var(--line); background: var(--surface); transition: .15s; }
@@ -218,7 +218,7 @@ main[data-studio] .process { grid-template-columns: repeat(auto-fit, minmax(min(
 .wz-service div { flex: 1; min-width: 0; }
 .wz-service strong { display: block; font-size: .95rem; }
 .wz-service span { display: block; color: var(--muted); font-size: .82rem; line-height: 1.45; }
-.wz-service em { font-style: normal; font-size: .75rem; font-weight: 700; color: var(--c); }
+.wz-service em { font-style: normal; font-size: .75rem; font-weight: 700; color: var(--ct, var(--c)); }
 .wz-check { color: var(--line-2); margin-top: 2px; }
 .wz-service:hover { border-color: var(--c); }
 .wz-service.selected { border-color: var(--c); background: color-mix(in srgb, var(--c) 6%, var(--surface)); }
@@ -527,3 +527,10 @@ a.kpi:hover { border-color: var(--c); color: var(--text); transform: translateY(
 .about-brand .eyebrow { margin: 0; }
 .about-brand img { width: 132px; height: auto; flex: none; }
 @media (min-width: 1100px) { .footer-grid { grid-template-columns: 1.35fr 1.15fr 1fr .9fr 1.35fr; gap: 30px; } }
+
+/* ---------- Readable accent text: studio colours adjusted to at least 4.5:1 ---------- */
+main.is-soon, .studio-card.is-soon, .wz-studio.is-soon { --ct: color-mix(in srgb, var(--c) 60%, #000); }
+:root[data-theme="dark"] :is(main[data-studio], .studio-card, .wz-studio, .wz-service) { --ct: color-mix(in srgb, var(--c) 52%, #fff); }
+:root[data-theme="dark"] .btn-primary, :root[data-theme="dark"] .exp-badge { background: var(--brand-base); }
+.site-footer h3 { color: #fff; font-size: 1rem; margin-bottom: 16px; }
+.site-footer h3.footer-sub { margin-top: 22px; }
