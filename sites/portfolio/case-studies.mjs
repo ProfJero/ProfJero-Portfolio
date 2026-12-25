@@ -1,43 +1,68 @@
 // Case studies: one entry here = one card on the homepage + one page at
 // /case-studies/<slug>. To fill a gap, replace the [placeholder: …] text.
 //
-// While an entry still contains a [placeholder], its page tells search engines not
-// to index it and stays out of sitemap.xml and llms.txt; both switch on by themselves
-// once the last placeholder is gone.
+// While an entry still contains a [placeholder] it is hidden completely: no card, no
+// page, not in sitemap.xml or llms.txt. It appears by itself on the next deploy once
+// the last placeholder is gone.
 //
-// Screenshots: put the image in public/assets/img/case-studies/ and set `src`.
-// An entry without `src` shows a dashed placeholder box with its caption.
+// Text: a string is a paragraph, a nested list is a bullet list, **bold** is bold.
+// `tags`, `facts`, `challenges` and `learned` are optional.
+//
+// Screenshots: put the image in public/assets/img/case-studies/ and add it to `shots`.
 import { esc } from "../../shared/assets/js/utils.js";
 
 const IMG = "/assets/img/case-studies/";
 
 export const CASE_STUDIES = [
   {
-    slug: "profjero-connect", title: "ProfJero Connect", kind: "SMS, data bundles and result checkers",
-    summary: "A bulk SMS, data bundle and result checker platform with automatic payment confirmation, provider failover and an SMS API for developers.",
+    slug: "profjero-connect", title: "ProfJero Connect", kind: "Bulk SMS, data bundles and result checkers for Ghana",
+    summary: "A payments-first platform where customers buy data, send bulk SMS and get BECE/WASSCE result checker PINs in seconds, with three data providers behind it and automatic failover when one goes down.",
+    tags: ["Web App", "Payments", "Cloudflare Workers", "Firebase", "Paystack"],
     url: "https://profjeroconnect.pages.dev", cover: IMG + "connect-home.webp",
+    facts: [["Client", "ProfJero Digital Studio (my own product)"], ["Role", "Founder, product designer and full-stack developer"], ["Timeline", "2026 – present"]],
     problem: [
-      "Schools, churches and small businesses in Ghana need to reach people by SMS, buy data and get exam result checkers. ProfJero Connect brings the three together in one place, paid for with Mobile Money or card.",
-      "[placeholder: who asked for this or what you saw that made you build it, and how people were doing it before]"
+      "In Ghana, small businesses, churches and schools need cheap, reliable ways to reach people: bulk SMS for announcements, and data bundles for staff and customers. Existing options often meant:",
+      ["unclear pricing and hidden fees;", "payments that went through while the order never arrived, with no easy refund;", "depending on a single data supplier, so when it went down, sales stopped;", "no simple way for developers to send SMS from their own apps."],
+      "I wanted one platform where a customer pays with Mobile Money and gets what they paid for within minutes, or gets their money back automatically."
     ],
     built: [
-      "Bulk SMS from a customer's own sender name, with personalised and scheduled messages",
-      "Data bundles for MTN, Telecel and AirtelTigo, and BECE/WASSCE result checkers",
-      "Paystack payments that are confirmed automatically",
-      "Three data providers with automatic failover and a smart routing design, so an order does not depend on a single provider",
-      "A refund and hold system for orders that cannot be delivered",
-      "An admin dashboard with yearly reports",
-      "An SMS API so developers can send messages from their own systems"
+      { title: "For customers", items: [
+        "Data bundles for MTN and other networks, paid by Mobile Money or card through Paystack.",
+        "Bulk SMS with custom sender IDs, contact groups, scheduled campaigns and delivery reports.",
+        "BECE and WASSCE result checker PINs, delivered instantly by SMS and stored securely in the customer's account.",
+        "An SMS API so developers can send messages from their own systems, with API keys and documentation.",
+        "A clean dashboard with wallet, order history, notifications and light/dark mode."
+      ] },
+      { title: "Behind the scenes", items: [
+        "**Multi-provider routing:** orders go to one of three wholesale data providers. If one refuses an order or goes offline, the next takes over automatically, with a limit of two providers per order, so a customer is never charged twice.",
+        "**Safety guards per provider:** rate limits, a circuit breaker that pauses a failing provider, and a full log of every request.",
+        "**Number pre-check:** MTN numbers are checked before payment, so customers can't pay for a number that can't receive data.",
+        "**Hold instead of refund:** if delivery fails, the order is held and retried, and refunded automatically after 24 hours if it still can't be delivered.",
+        "**Payment confirmation that can't be missed:** the platform confirms payment three independent ways (Paystack's webhook, the checkout page's own check, and a scheduled background check), and each order can be claimed only once, so nothing is delivered twice.",
+        "**An admin dashboard covering every service:** sales, profit and success rate by service; a “Needs action” list; provider wallet balances; yearly reports with Excel and PDF export; and alerts that stay visible until the problem is fixed.",
+        "**Encrypted checker PINs** (AES-GCM) and secrets stored only in Cloudflare's secret store."
+      ] }
     ],
-    tech: ["Cloudflare Workers", "Cloudflare Pages", "Firebase", "TypeScript", "Hono", "React", "Paystack"],
-    results: [
-      "Live and open to the public, with published prices and API documentation.",
-      "[placeholder: numbers you can prove, such as messages sent, orders delivered, customers or delivery rate]"
+    challenges: [
+      ["Payments confirmed too slowly", "Paystack's webhook waited 9.4 seconds for the order to reach the provider before replying, which risked timeouts and duplicate notifications. I changed it to record the payment and reply at once (about 1 second), then process the order in the background, with a scheduled job as a backup."],
+      ["Staying inside free-plan limits", "Cloudflare's free plan allows 50 outside requests per run. A payment that hit a refusing provider used 46. I merged database steps, removed repeated reads and queued admin emails for later, bringing the worst case down to 34, with a permanent test that fails if it ever goes above 35."],
+      ["A database outage, fixed in a day", "One morning the platform used up Firestore's free daily quota and went offline until the reset. By tracing every read, I found the causes: an admin notification bell rebuilding from whole collections every minute, and a statistics job rereading 30 days of orders every 15 minutes. After caching, smarter scheduling and pausing refreshes when nobody is looking, daily usage dropped to about 15% of the free quota. The platform now warns at 70% and protects payments and deliveries automatically at 85%."],
+      ["A supplier locking the account", "An early retry bug resent orders a supplier had already rejected, and the supplier locked the account for spam. I made rejections final, added rate limits and a circuit breaker per provider, and built the multi-provider routing so sales continue even when one supplier is down."]
     ],
+    tech: ["React", "TypeScript", "Cloudflare Pages", "Cloudflare Workers", "Cloudflare KV", "Firebase Auth", "Firestore", "Paystack (Mobile Money and card)", "SMS gateway", "Wholesale data provider APIs"],
+    results: [[
+      "Payments confirm automatically, usually within seconds, with no manual checking needed.",
+      "Payment webhook reply time: 9.4 s → about 1 s.",
+      "Worst-case requests per payment: 46 → 34 (limit 50).",
+      "Database usage: from exceeding the free quota to about 15% of it.",
+      "Three data providers with automatic failover, so one supplier's outage doesn't stop sales.",
+      "Lighthouse scores for the home page: 100 for accessibility, and 100 on desktop and 97 on mobile for performance."
+    ]],
+    learned: "Building a payments platform taught me to design for failure first: every outside service will eventually be slow, down or wrong, so every step needs a backup, a limit and a log. It also taught me to measure before optimising. The biggest savings came from finding the real cause in the numbers, not from guessing.",
     shots: [
       { src: IMG + "connect-home.webp", caption: "Homepage with instant data purchase" },
-      { src: IMG + "connect-api.webp", caption: "SMS API documentation for developers" },
-      { caption: "[placeholder: screenshot of the admin dashboard and yearly report, with customer details hidden]" }
+      { src: IMG + "connect-data.webp", caption: "Buying a data bundle" },
+      { src: IMG + "connect-api.webp", caption: "SMS API documentation for developers" }
     ]
   },
   {
@@ -96,15 +121,21 @@ export const CASE_STUDIES = [
 export const isDraft = c => JSON.stringify(c).includes("[placeholder");
 export const publishedCaseStudies = () => CASE_STUDIES.filter(c => !isDraft(c));
 
-const text = t => esc(t).replace(/\[placeholder[^\]]*\]/g, m => `<mark class="ph">${m}</mark>`);
+const text = t => esc(t).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+const list = items => `<ul>${items.map(i => `<li>${text(i)}</li>`).join("")}</ul>`;
+const blocks = arr => arr.map(b => Array.isArray(b) ? list(b) : `<p>${text(b)}</p>`).join("");
+const tags = arr => `<div class="tags">${arr.map(t => `<span>${esc(t)}</span>`).join("")}</div>`;
+// "What I built" is either one list or titled groups of lists.
+const built = arr => typeof arr[0] === "string" ? list(arr) : arr.map(g => `<h3>${esc(g.title)}</h3>${list(g.items)}`).join("");
 
-export const renderCaseCards = () => CASE_STUDIES.map(c => `
+export const renderCaseCards = () => publishedCaseStudies().map(c => `
           <article class="case-card reveal">
             <img src="${c.cover}" alt="${esc(c.title)} website" width="1280" height="800" loading="lazy" decoding="async">
             <div class="case-body">
               <span class="case-kind">${esc(c.kind)}</span>
               <h3>${esc(c.title)}</h3>
               <p>${esc(c.summary)}</p>
+              ${c.tags ? tags(c.tags) : ""}
               <a class="service-link" href="/case-studies/${c.slug}">Read the case study<span class="sr-only">: ${esc(c.title)}</span> <i class="fa-solid fa-arrow-right"></i></a>
             </div>
           </article>`).join("");
@@ -120,12 +151,15 @@ export const renderCasePage = c => `<main id="main">
       </div>
     </section>
     <div class="container case-page case-sections">
-      <section><h2>The problem</h2>${c.problem.map(p => `<p>${text(p)}</p>`).join("")}</section>
-      <section><h2>What I built</h2><ul>${c.built.map(p => `<li>${text(p)}</li>`).join("")}</ul></section>
-      <section><h2>Technology</h2><div class="tags">${c.tech.map(t => `<span>${text(t)}</span>`).join("")}</div></section>
-      <section><h2>Results</h2>${c.results.map(p => `<p>${text(p)}</p>`).join("")}</section>
+      ${c.facts ? `<section><h2>Overview</h2><dl class="case-facts">${c.facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></section>` : ""}
+      <section><h2>The problem</h2>${blocks(c.problem)}</section>
+      <section><h2>What I built</h2>${built(c.built)}</section>
+      <section><h2>Technology</h2>${tags(c.tech)}</section>
+      ${c.challenges ? `<section><h2>Challenges and how I solved them</h2>${c.challenges.map(([t, d]) => `<h3>${esc(t)}</h3><p>${text(d)}</p>`).join("")}</section>` : ""}
+      <section><h2>Results</h2>${blocks(c.results)}</section>
+      ${c.learned ? `<section><h2>What I learned</h2><p>${text(c.learned)}</p></section>` : ""}
       <section><h2>Screenshots</h2><div class="case-shots">${c.shots.map(s => `
-        <figure>${s.src ? `<a href="${s.src}" target="_blank" rel="noopener"><img src="${s.src}" alt="${esc(c.title)}: ${esc(s.caption)}" width="1280" height="800" loading="lazy" decoding="async"></a><figcaption>${esc(s.caption)}</figcaption>` : `<div class="ph-box">${text(s.caption)}</div>`}</figure>`).join("")}</div></section>
+        <figure><a href="${s.src}" target="_blank" rel="noopener"><img src="${s.src}" alt="${esc(c.title)}: ${esc(s.caption)}" width="1280" height="800" loading="lazy" decoding="async"></a><figcaption>${esc(s.caption)}</figcaption></figure>`).join("")}</div></section>
       <div class="cta-band">
         <div><h2>Need something like this?</h2><p>Tell me what you want to build and I'll reply with a clear scope and quote.</p></div>
         <a class="btn btn-white" href="/#contact">Start a project <i class="fa-solid fa-arrow-right"></i></a>

@@ -3,7 +3,7 @@
 // readable HTML, and writes static fallbacks for the feeds. Live Firestore content
 // replaces it at runtime (browser) and at the edge (Pages Functions).
 import { readFile, writeFile, mkdir } from "node:fs/promises";
-import { CASE_STUDIES, isDraft, renderCaseCards, renderCasePage } from "./case-studies.mjs";
+import { publishedCaseStudies, renderCaseCards, renderCasePage } from "./case-studies.mjs";
 
 export default async function prerender(dist) {
   const mod = p => import(new URL(`assets/js/${p}`, dist));
@@ -24,7 +24,7 @@ export default async function prerender(dist) {
   const home = await readFile(new URL("index.html", dist), "utf8");
   let out = fillMarkers(home, homeSections({
     settings, skills: D.DEFAULT_SKILLS, studios: D.DEFAULT_STUDIOS, projects: D.DEFAULT_PROJECTS,
-    testimonials: D.DEFAULT_TESTIMONIALS, experience: D.DEFAULT_EXPERIENCE, posts, team: P.portfolioCollection("team", D.DEFAULT_TEAM)
+    testimonials: D.DEFAULT_TESTIMONIALS, experience: P.portfolioCollection("experience", D.DEFAULT_EXPERIENCE), posts, team: P.portfolioCollection("team", D.DEFAULT_TEAM)
   }));
   out = out.replace(/(<script type="application\/ld\+json" id="faq-schema">)[\s\S]*?(<\/script>)/, `$1${faqSchema(settings.faqs)}$2`);
   await writeFile(new URL("index.html", dist), out);
@@ -35,7 +35,7 @@ export default async function prerender(dist) {
   // Case study pages reuse the blog page's <head>, header and footer.
   const shell = await readFile(new URL("blog.html", dist), "utf8");
   await mkdir(new URL("case-studies/", dist), { recursive: true });
-  for (const c of CASE_STUDIES) {
+  for (const c of publishedCaseStudies()) {
     const url = `${SITE.url}/case-studies/${c.slug}`, title = `${c.title} case study | ProfJero`, image = SITE.url + c.cover;
     const schema = { "@context": "https://schema.org", "@type": "Article", headline: `${c.title} case study`, description: c.summary, url, image, author: { "@type": "Person", "@id": `${SITE.url}/#person`, name: "Benjamin Amoako" } };
     const page = shell
@@ -44,7 +44,6 @@ export default async function prerender(dist) {
       .replace(/(<meta (?:property="og:title"|name="twitter:title") content=")[^"]*/g, (_, a) => a + esc(title))
       .replace(/(<meta (?:property="og:image"|name="twitter:image") content=")[^"]*/g, (_, a) => a + image)
       .replace(/(<link rel="canonical" href="|<meta property="og:url" content=")[^"]*/g, (_, a) => a + url)
-      .replace(/(<meta name="robots" content=")[^"]*/, (m, a) => isDraft(c) ? `${a}noindex, follow` : m)
       .replace(/(<script type="application\/ld\+json">)[\s\S]*?(<\/script>)/, (_, a, b) => a + JSON.stringify(schema).replace(/</g, "\\u003c") + b)
       .replace(/<main id="main">[\s\S]*<\/main>/, () => renderCasePage(c))
       .replace("/assets/js/blog.js", "/assets/js/page.js");

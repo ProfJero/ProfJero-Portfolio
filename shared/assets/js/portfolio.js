@@ -22,6 +22,15 @@ export const LANDING_PLAN = {
 const withLandingPlan = groups => (groups || []).map(g =>
   g.name === "Websites" && !(g.plans || []).some(p => /landing|one-page/i.test(p.name)) ? { ...g, plans: [LANDING_PLAN, ...(g.plans || [])] } : g);
 
+// Lines that described the individual studios → wording about ProfJero Hub as a whole.
+const REWORDED = [
+  ["the Founder of ProfJero Hub, where our studios combine technology, creativity, nutrition and agriculture to create impact.", "the Founder of ProfJero Hub, which brings skilled people together to solve practical problems for businesses and communities."],
+  ["Leading Digital, Creative, Nourish and Agro studios that deliver software, design, wellness and agri-tech solutions.", "Leading ProfJero Hub, from strategy and client work to the software behind it."],
+  ["Full-stack development, IT training and creative studios from Cape Coast to the world.", "Full-stack development and IT training from Cape Coast to the world. Part of ProfJero Hub."],
+  ["The team behind the studios", "The team behind ProfJero Hub"]
+];
+const reword = t => REWORDED.reduce((out, [was, now]) => out.replace(was, now), String(t || ""));
+
 const OLD_FAQ = "A landing page usually takes 1–2 weeks.", NEW_FAQ = "A landing page usually takes 3–7 days.";
 
 export function portfolioSettings(s) {
@@ -29,6 +38,9 @@ export function portfolioSettings(s) {
     ...s, ...contact,
     socials: { ...s.socials, whatsapp: `https://wa.me/${digits}` },
     education: s.education === "BSc. Information Technology" ? "BEd. Information Technology" : s.education,
+    about: Array.isArray(s.about) ? s.about.map(reword) : reword(s.about),
+    footerText: reword(s.footerText),
+    teamTitle: reword(s.teamTitle),
     pricingGroups: withLandingPlan(s.pricingGroups),
     faqs: (s.faqs || []).map(f => ({ ...f, a: String(f.a || "").replace(OLD_FAQ, NEW_FAQ) }))
   };
@@ -52,6 +64,7 @@ const clientName = t => String(t || "").replace(/\bGadgets? Hub\b/g, "JAT Gadget
 
 export function portfolioCollection(name, list = []) {
   if (name === "projects") return list.map(fixCategories);
+  if (name === "experience") return list.map(x => ({ ...x, text: reword(x.text) }));
   if (name === "testimonials") return list.map(t => ({ ...t, role: clientName(t.role), text: clientName(t.text) }));
   if (name === "team") return list.map(m => m.id === "benjamin-amoako" ? { ...m, socials: { ...m.socials, email: CONTACT.email } } : m);
   return list;

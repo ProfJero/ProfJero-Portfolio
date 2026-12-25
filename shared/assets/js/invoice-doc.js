@@ -14,7 +14,7 @@ export const INVOICE_DEFAULTS = {
   tin: "", vatNumber: "", defaultTax: "none", accent: "#0A60EE", template: "modern", invoicePrefix: "INV", quotePrefix: "QT",
   defaultTerms: "net14", defaultNotes: "Thank you for choosing ProfJero. We appreciate your business!",
   defaultTermsText: "50% deposit is required to start work; the balance is due on delivery. Prices are in Ghana cedis (GH₵).",
-  payment: { momo: [{ network: "MTN Mobile Money", number: "053 120 7256", name: "Benjamin Amoako" }], bankName: "", branch: "", accountName: "", accountNumber: "", paystackLink: "" },
+  payment: { momo: [{ network: "MTN Mobile Money", number: "055 136 5207", name: "Benjamin Amoako" }], bankName: "", branch: "", accountName: "", accountNumber: "", paystackLink: "" },
   signatureName: "Benjamin Amoako", signatureTitle: "Founder, ProfJero", signatureImage: "", footer: "Thank you for your business! Questions? WhatsApp +233 53 120 7256."
 };
 

@@ -8,7 +8,7 @@ import { plainText } from "/assets/js/chat-format.js";
 const LABELS = { new: ["New", "#2563EB"], open: ["Open", "#0D9488"], pending: ["Waiting on client", "#D97706"], resolved: ["Resolved", "#64748B"] };
 const DEFAULT_QR = [
   { key: "hi", text: "Hello! Thanks for reaching out to ProfJero. How can we help you today?" },
-  { key: "pay", text: "You can pay by MTN Mobile Money on 053 120 7256 (Benjamin Amoako) or by bank transfer. Please use your invoice number as the reference." },
+  { key: "pay", text: "You can pay by MTN Mobile Money on 055 136 5207 (Benjamin Amoako) or by bank transfer. Please use your invoice number as the reference." },
   { key: "quote", text: "Thanks! We'll prepare a quotation and send it to you within 24 hours." },
   { key: "thanks", text: "Thank you! We've received it and will get back to you shortly." },
   { key: "hours", text: "We're available Monday to Saturday, 7am to 8pm. We'll reply as soon as we can." }
