@@ -191,6 +191,10 @@ export function mountChat(root, opts) {
       </div>
     </div>`;
   };
+  // After you send something the log follows the conversation (your message, "typing…", the reply) until you scroll it yourself.
+  let follow = false;
+  const toBottom = () => { log.scrollTop = log.scrollHeight; };
+  for (const ev of ["wheel", "touchmove"]) log.addEventListener(ev, () => { follow = false; }, { passive: true });
   // A "typing…" bubble at the end of the conversation (the team member, or the assistant preparing a reply).
   function paintTyping() {
     const peerTyping = Date.now() - ms(thread?.[`${peerSide}Typing`]) < TYPING_MS;
@@ -199,12 +203,12 @@ export function mountChat(root, opts) {
     if (!who) { el?.remove(); return; }
     if (el?.dataset.who === who) return;
     el?.remove();
-    const near = log.scrollHeight - log.scrollTop - log.clientHeight < 120;
+    const near = follow || log.scrollHeight - log.scrollTop - log.clientHeight < 120;
     log.insertAdjacentHTML("beforeend", `<div class="ck-msg in them from-${who} first last ck-typing-row" data-who="${who}" aria-label="${esc(nameOf(who))} is typing"><span class="ck-mav">${avatarOf({ from: who })}</span><div class="ck-stack"><div class="ck-b">${who === "ai" ? `<span class="ck-sender ai">${esc(AI_NAME)}</span>` : ""}<span class="ck-dots"><i></i><i></i><i></i></span></div></div></div>`);
-    if (near) log.scrollTop = log.scrollHeight;
+    if (near) toBottom();
   }
   function paint() {
-    const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+    const atBottom = follow || log.scrollHeight - log.scrollTop - log.clientHeight < 80;
     if (firstPaint) {
       const read = myRead();
       unreadFrom = msgs.find(m => m.from === peerSide && ms(m.createdAt) > read)?.id || null;
@@ -226,7 +230,7 @@ export function mountChat(root, opts) {
       const u = unreadFrom && log.querySelector(".ck-unread");
       u ? u.scrollIntoView({ block: "center" }) : (log.scrollTop = log.scrollHeight);
       firstPaint = false;
-    } else if (atBottom) log.scrollTop = log.scrollHeight;
+    } else if (atBottom) toBottom();
     paintStatus();
   }
   function paintStatus() {
@@ -261,7 +265,7 @@ export function mountChat(root, opts) {
     msgs = snap.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }), _pending: d.metadata.hasPendingWrites }));
     const added = snap.docChanges().filter(c => c.type === "added" && !c.doc.metadata.hasPendingWrites).map(c => c.doc.data());
     const incoming = before && added.some(m => m.from === peerSide);
-    const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+    const nearBottom = follow || log.scrollHeight - log.scrollTop - log.clientHeight < 80;
     paint();
     if (incoming) {
       if (!nearBottom) { newBelow += added.filter(m => m.from === peerSide).length; showJump(); }
@@ -352,6 +356,7 @@ export function mountChat(root, opts) {
     if (attachment) msg.attachment = attachment;
     if (replyTo) msg.replyTo = { id: replyTo.id, text: plainText(replyTo.text || "").slice(0, 140), from: replyTo.from };
     clearReply();
+    follow = true;
     const preview = plainText(text) || (attachment?.type === "audio" ? "🎤 Voice note" : attachment?.type === "image" ? "📷 Photo" : `📄 ${attachment?.name || "Document"}`);
     try {
       if (me === "client" && !thread) await fb.setDoc(tRef, { uid: threadId, unreadAdmin: 0, unreadClient: 0, ...(opts.threadDefaults || {}) });
@@ -360,7 +365,7 @@ export function mountChat(root, opts) {
       if (me === "client") patch.unreadAdmin = fb.increment(1); else { patch.unreadClient = fb.increment(1); patch.unreadAdmin = 0; }
       await fb.updateDoc(tRef, patch);
       unreadFrom = null;
-      log.scrollTop = log.scrollHeight;
+      toBottom();
       if (me === "client" && text && !thread?.handoffRequested) requestAiReply(text);
     } catch (e) { toast("Message not sent: " + (e.message || e), "error"); if (text) ta.value = text; }
   }
