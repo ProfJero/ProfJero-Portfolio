@@ -129,8 +129,12 @@ const wantWater = () => state.waterSite !== false && look().ripples !== false &&
 // Little memory, or no real graphics chip (the browser would have to draw the water on the CPU).
 const softwareOnly = () => {
   const gl = document.createElement("canvas").getContext("webgl", { failIfMajorPerformanceCaveat: true });
-  gl?.getExtension("WEBGL_lose_context")?.loseContext();
-  return !gl;
+  if (!gl) return true;
+  // Some browsers ignore that flag, so check the driver's name as well.
+  const info = gl.getExtension("WEBGL_debug_renderer_info");
+  const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  gl.getExtension("WEBGL_lose_context")?.loseContext();
+  return /swiftshader|llvmpipe|software|basic render/i.test(name);
 };
 const weakDevice = () => (navigator.deviceMemory || 8) <= 2 || slowBefore() || softwareOnly();
 const pageIdle = async () => {

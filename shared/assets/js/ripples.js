@@ -190,13 +190,13 @@ export class Ripples {
   }
   pause() { cancelAnimationFrame(this.raf); this.raf = 0; }
 
-  // Judges the first frames once: if most take over twice as long as they should, give up.
+  // Judges the first frames once: if most take over 2.5 times as long as they should, give up.
   checkSpeed(since, gap) {
     this.gaps.push(since);
     if (this.gaps.length < 24) return;
     const typical = this.gaps.sort((a, b) => a - b)[12], slow = this.onSlow;
     this.onSlow = null;
-    if (typical > (gap || 1000 / 60) * 2) slow(typical);
+    if (typical > (gap || 1000 / 60) * 2.5) slow(typical);
   }
 
   program(vs, fs) {
