@@ -169,9 +169,9 @@ export const CASE_STUDIES = [
     ],
     tech: ["HTML5", "CSS3", "JavaScript", "Bootstrap", "jQuery", "Firebase Firestore", "React (DBI Learn)", "Supabase (DBI Learn)", "Cloudflare Pages"],
     results: [
-      "“ProfJero played a key role in building Digital Bridge Initiative's official website, assessment platform and admin portal. His ability to translate our ideas into functional, user-friendly systems greatly improved how we manage training, learners, assessments and administration.” — Digital Bridge Initiative",
+      "[placeholder: quote from a named DBI colleague or partner. The page stays hidden until it is here.]",
       [
-        "The organisation reports 80+ students trained in IT skills, 8+ mentors and volunteers, and 6+ rural communities served. [placeholder: confirm these three figures are current, then delete this note]",
+        "The organisation reports 80+ students trained in IT skills, 8+ mentors and volunteers, and 6+ rural communities served.",
         "Partnerships with schools, the Ghana Education Service and Molex Foundation Africa, and sponsorship from Golden Apple Barbering Studio (GABS)."
       ]
     ],
