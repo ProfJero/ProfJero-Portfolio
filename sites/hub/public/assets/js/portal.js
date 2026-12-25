@@ -2,6 +2,7 @@
 // messages and profile. Data lives in the shared Firestore project; the admin
 // manages the other side from the portfolio dashboard.
 import { $, $$, esc, toast, bootCommon, openModal, closeModal } from "./hub-common.js";
+import { waLink } from "./contact.js";
 import { firebase } from "./store.js";
 import { formatDate, timeAgo, toDate, compact, safeUrl, isEmail, initials, hueFrom } from "./utils.js";
 import { STATUS, timeline } from "./status.js";
@@ -295,7 +296,7 @@ function overview() {
         <a href="/creative-studio#products"><i class="fa-solid fa-gift"></i> Branded products</a>
         <a href="#/messages"><i class="fa-regular fa-comments"></i> Message the team</a>
         <a href="#/review"><i class="fa-regular fa-star"></i> ${data.review ? "Your testimonial" : "Write a testimonial"}</a>
-        <a href="https://wa.me/233531207256" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> WhatsApp</a>
+        <a href="${waLink}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> WhatsApp</a>
       </div></div>`;
 }
 

@@ -7,12 +7,7 @@
 // edit made later in the admin dashboard always wins. Contact details are the
 // exception: they always come from CONTACT in config.js.
 import { CONTACT } from "./config.js";
-
-const digits = CONTACT.phone.replace(/\D/g, "");
-export const contact = { email: CONTACT.email, phone: CONTACT.phone, whatsapp: digits };
-
-/** Fills {{email}}, {{phone}} and {{whatsapp}} in the site's HTML at build time. */
-export const fillContact = html => html.replace(/\{\{(email|phone|whatsapp)\}\}/g, (_, k) => contact[k]);
+import { withContact } from "./contact.js";
 
 // Entry option shown first under Pricing → Websites until that tab is edited in the admin.
 export const LANDING_PLAN = {
@@ -35,8 +30,7 @@ const OLD_FAQ = "A landing page usually takes 1–2 weeks.", NEW_FAQ = "A landin
 
 export function portfolioSettings(s) {
   return {
-    ...s, ...contact,
-    socials: { ...s.socials, whatsapp: `https://wa.me/${digits}` },
+    ...withContact(s),
     education: s.education === "BSc. Information Technology" ? "BEd. Information Technology" : s.education,
     about: Array.isArray(s.about) ? s.about.map(reword) : reword(s.about),
     footerText: reword(s.footerText),

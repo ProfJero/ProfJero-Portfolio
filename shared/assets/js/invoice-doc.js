@@ -7,15 +7,16 @@
 // the COVID-19 levy is abolished) → 20% on top. Rates are stored on each invoice so
 // old invoices keep showing what was charged at the time.
 import { esc, safeUrl } from "./utils.js";
+import { contact, updateContact } from "./contact.js";
 
 /** Business details used until the admin saves their own (Invoices → Business details). */
 export const INVOICE_DEFAULTS = {
-  businessName: "ProfJero", address: "Cape Coast, Central Region, Ghana", phone: "+233 53 120 7256", email: "profjero947@gmail.com", website: "profjero.pages.dev",
+  businessName: "ProfJero", address: "Cape Coast, Central Region, Ghana", phone: contact.phone, email: contact.email, website: "profjero.pages.dev",
   tin: "", vatNumber: "", defaultTax: "none", accent: "#0A60EE", template: "modern", invoicePrefix: "INV", quotePrefix: "QT",
   defaultTerms: "net14", defaultNotes: "Thank you for choosing ProfJero. We appreciate your business!",
   defaultTermsText: "50% deposit is required to start work; the balance is due on delivery. Prices are in Ghana cedis (GH₵).",
   payment: { momo: [{ network: "MTN Mobile Money", number: "055 136 5207", name: "Digital Bridge Initiative" }], bankName: "", branch: "", accountName: "", accountNumber: "", paystackLink: "" },
-  signatureName: "Benjamin Amoako", signatureTitle: "Founder, ProfJero", signatureImage: "", footer: "Thank you for your business! Questions? WhatsApp +233 53 120 7256."
+  signatureName: "Benjamin Amoako", signatureTitle: "Founder, ProfJero", signatureImage: "", footer: `Thank you for your business! Questions? WhatsApp ${contact.phone}.`
 };
 
 /** "MTN Mobile Money on 055 136 5207 (Account Name)" for the first MoMo account in `biz` (settings/invoice). */
@@ -77,6 +78,7 @@ const nl2br = s => esc(s || "").replace(/\n/g, "<br>");
 /** Full A4 document. `biz` = settings/invoice (your business details & payment info). */
 export function renderInvoiceDoc(inv, bizIn = {}, { origin = "" } = {}) {
   const biz = { ...INVOICE_DEFAULTS, ...bizIn, payment: { ...INVOICE_DEFAULTS.payment, ...(bizIn.payment || {}) } };
+  for (const k of ["phone", "email", "footer", "defaultNotes", "defaultTermsText"]) biz[k] = updateContact(biz[k]);
   const t = computeTotals(inv);
   const quote = inv.kind === "quote";
   const st = displayStatus(inv);

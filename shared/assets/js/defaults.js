@@ -2,6 +2,8 @@
 // Firestore data when available. The admin dashboard can import all of it into
 // Firestore in one click (Settings → Import default content).
 
+import { CONTACT } from "./config.js";
+import { contact, waLink } from "./contact.js";
 import { STUDIO_DETAILS, PRODUCTS, PRODUCT_CATEGORIES } from "./studio-content.js";
 
 export const DEFAULT_SETTINGS = {
@@ -31,14 +33,12 @@ export const DEFAULT_SETTINGS = {
     "On the front end I craft accessible, responsive interfaces. On the back end I design databases, authentication, REST APIs and serverless functions with Node.js, PHP, Firebase and SQL — so you get one person who understands the whole system end to end.",
     "I am the Co-Founder and Executive Director of Digital Bridge Initiative and the Founder of ProfJero Hub, where our studios combine technology, creativity, nutrition and agriculture to create impact. I love teaching, and I'm always open to collaborations that move people and businesses forward."
   ],
-  email: "profjero947@gmail.com",
-  phone: "+233 53 120 7256",
-  whatsapp: "233531207256",
+  ...contact,
   location: "Cape Coast, Ghana",
   education: "BEd. Information Technology",
   languages: "English, Twi, Fante",
   socials: {
-    whatsapp: "https://wa.me/233531207256",
+    whatsapp: waLink,
     facebook: "https://www.facebook.com/profile.php?id=61585853362550",
     tiktok: "https://www.tiktok.com/@profjero",
     youtube: "",
@@ -317,7 +317,7 @@ export const DEFAULT_EXPERIENCE = [
 export const DEFAULT_TEAM = [
   { id: "benjamin-amoako", name: "Benjamin Amoako", role: "Founder & Lead Full-Stack Developer", studio: "Digital Studio", order: 1, visible: true,
     photo: "/assets/img/team/benjamin-amoako.webp", bio: "Builds custom software, digital platforms and admin systems for real-world applications.",
-    socials: { linkedin: "", github: "", x: "", email: "profjero947@gmail.com" } },
+    socials: { linkedin: "", github: "", x: "", email: CONTACT.email } },
   { id: "abel-eduah", name: "Abel Eduah", role: "Graphic & UI/UX Designer", studio: "Creative Studio", order: 2, visible: true,
     photo: "/assets/img/team/abel-eduah.webp", bio: "Designs visually appealing graphics, user interfaces and branding materials.",
     socials: { linkedin: "", github: "", x: "", email: "" } },

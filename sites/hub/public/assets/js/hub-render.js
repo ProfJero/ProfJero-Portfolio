@@ -1,5 +1,6 @@
 // ProfJero Hub renderers (pure string functions) — used by sites/hub/pages.mjs to
 // pre-render static HTML for search engines, and in the browser to show live data.
+import { contact } from "./contact.js";
 import { esc, safeUrl, img, byOrder, yearsSince } from "./utils.js";
 import { renderProjects, renderProjectFilters, renderTestimonials, renderPostCard, renderFaqs, byNewest, cedis } from "./render.js";
 
@@ -121,6 +122,53 @@ export function renderStudioFilters(projects = [], studios = []) {
     .concat(visible(studios).filter(s => ids.includes(s.id)).map(s => `<button class="chip" data-filter="studio:${esc(s.id)}">${esc(s.name)} <span>${projects.filter(p => p.studio === s.id).length}</span></button>`)).join("");
 }
 
+/** Live studio records may predate the rich page fields: fill gaps from the defaults. */
+export const mergeStudios = (live, defaults) => live.map(s => ({ ...(defaults.find(d => d.id === s.id) || {}), ...s }));
+
+/**
+ * Every section of a page that is filled from the database, as [element id, data it needs, html].
+ * The server (functions/_lib/page.js) and the browser (hub.js) both draw from this list.
+ */
+export function pageSections(page, studioId, { site, hub, studios, projects, testimonials, products, posts, categories }) {
+  const shown = list => list.filter(x => x.visible !== false).sort(byOrder);
+  if (page === "home") {
+    const featured = projects.filter(p => p.featured || p.studio === "creative-studio").sort(byOrder).slice(0, 6);
+    return [
+      ["studios-grid", ["studios"], renderStudioCards(studios)],
+      ["hub-stats", ["site", "studios"], renderHubStats(site, studios)],
+      hub.about?.length && ["hub-about", ["hub"], hub.about.map(p => `<p>${esc(p)}</p>`).join("")],
+      ["values-list", ["hub"], renderValues(hub.values || [])],
+      ["steps-list", ["hub"], renderSteps(hub.steps || [])],
+      ["work-filters", ["projects", "studios"], renderStudioFilters(featured, studios)],
+      ["work-grid", ["projects"], renderProjects(featured)],
+      ["product-grid", ["products"], renderProducts(shown(products).filter(p => p.featured).slice(0, 6))],
+      ["testimonial-list", ["testimonials"], renderTestimonials(testimonials)],
+      posts.length && ["latest-posts", ["posts"], [...posts].sort(byNewest).slice(0, 3).map(p => renderPostCard(p)).join("")],
+      ["faq-list", ["hub"], renderStudioFaqs({ faqs: hub.faqs || [] })]
+    ].filter(Boolean);
+  }
+  if (page === "work") {
+    const all = [...projects].sort(byOrder);
+    return [["work-filters", ["projects", "studios"], renderStudioFilters(all, studios)], ["work-grid", ["projects"], renderProjects(all)]];
+  }
+  const s = studios.find(x => x.id === studioId);
+  return [
+    ...(s ? [
+      ["services-grid", ["studios"], renderServices(s)],
+      ["highlights", ["studios"], renderHighlights(s)],
+      ["package-grid", ["studios"], renderPackages(s)],
+      ["process-list", ["studios"], renderStudioProcess(s)],
+      ["faq-list", ["studios"], renderStudioFaqs(s)],
+      ["other-studios", ["studios"], renderOtherStudios(studios, s.id)]
+    ] : []),
+    ["work-grid", ["projects"], renderProjects(studioProjects(projects, studioId).sort(byOrder))],
+    ...(studioId === "creative-studio" ? [
+      ["product-filters", ["products"], renderProductFilters(shown(products), categories)],
+      ["product-grid", ["products"], renderProducts(products)]
+    ] : [])
+  ];
+}
+
 // ---------- Structured data ----------
 export const HUB_ORG_ID = "https://profjerohub.pages.dev/#organization";
 
@@ -135,12 +183,12 @@ export function orgSchema(site = {}) {
     image: "https://profjerohub.pages.dev/assets/img/brand/og-hub.jpg",
     slogan: "Unveiling the Extraordinary",
     description: "ProfJero Hub is a group of four studios in Cape Coast, Ghana: Digital Studio (software, websites, apps), Creative Studio (product branding & design), Agro Studio (smart farming) and Nourish Studio (nutrition & wellness).",
-    email: site.email || "profjero947@gmail.com",
-    telephone: "+" + String(site.whatsapp || "233531207256").replace(/\D/g, ""),
+    email: contact.email,
+    telephone: "+" + contact.whatsapp,
     address: { "@type": "PostalAddress", addressLocality: "Cape Coast", addressRegion: "Central Region", addressCountry: "GH" },
     founder: { "@type": "Person", "@id": "https://profjero.pages.dev/#person", name: "Benjamin Amoako", alternateName: "ProfJero", url: "https://profjero.pages.dev/", image: "https://profjero.pages.dev/assets/img/people/benjamin-amoako.webp" },
     sameAs: Object.values(site.socials || {}).filter(u => /^https?:/.test(u || "")).concat(["https://profjero.pages.dev/"]),
-    contactPoint: [{ "@type": "ContactPoint", contactType: "customer service", telephone: "+233531207256", email: site.email || "profjero947@gmail.com", areaServed: ["GH", "Worldwide"], availableLanguage: ["English"] }]
+    contactPoint: [{ "@type": "ContactPoint", contactType: "customer service", telephone: "+" + contact.whatsapp, email: contact.email, areaServed: ["GH", "Worldwide"], availableLanguage: ["English"] }]
   };
 }
 
@@ -155,8 +203,8 @@ export function studioSchema(s, site = {}) {
     image: s.heroImage ? new URL(s.heroImage, "https://profjerohub.pages.dev").href : "https://profjerohub.pages.dev/assets/img/brand/og-hub.jpg",
     logo: "https://profjerohub.pages.dev/assets/img/brand/icon-512.png",
     parentOrganization: { "@id": HUB_ORG_ID },
-    telephone: "+233531207256",
-    email: site.email || "profjero947@gmail.com",
+    telephone: "+" + contact.whatsapp,
+    email: contact.email,
     address: { "@type": "PostalAddress", addressLocality: "Cape Coast", addressRegion: "Central Region", addressCountry: "GH" },
     areaServed: ["Ghana", "Worldwide"],
     priceRange: (s.packages || []).length ? `${s.packages[0].price}+` : undefined,

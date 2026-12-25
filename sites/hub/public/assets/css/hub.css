@@ -441,3 +441,4 @@ a.kpi:hover { border-color: var(--c); color: var(--text); transform: translateY(
 .product-facts dd .price-was { display: inline-block; color: var(--muted); font-size: .82rem; text-decoration: line-through; margin-right: 5px; }
 .product-facts dd .price-sale { display: inline-block; color: var(--text); font-size: 1.05rem; font-weight: 850; }
 .product-facts dd .price-discount { display: block; margin-top: 3px; color: var(--green, #0f8b58); font-size: .65rem; font-weight: 800; letter-spacing: .07em; }
+.work-note { grid-column: 1 / -1; margin: 0; }

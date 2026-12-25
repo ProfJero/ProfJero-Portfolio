@@ -3,6 +3,7 @@
 import { DEFAULT_SETTINGS, DEFAULT_SKILLS, DEFAULT_STUDIOS, DEFAULT_PROJECTS, DEFAULT_TESTIMONIALS, DEFAULT_EXPERIENCE, DEFAULT_TEAM, DEFAULT_PRODUCTS } from "./defaults.js";
 import { SITE } from "./config.js";
 import { portfolioSettings, portfolioCollection } from "./portfolio.js";
+import { withContact } from "./contact.js";
 import { SEED_POSTS } from "./seed-posts.js";
 import { readingTime } from "./utils.js";
 
@@ -36,8 +37,9 @@ export function normalizePost(p, id) {
   return post;
 }
 
-// The portfolio shows a tidied view of the shared database (see portfolio.js); the Hub shows it as is.
-const forSite = s => SITE.id === "portfolio" ? portfolioSettings(s) : s;
+// The portfolio shows a tidied view of the shared database (see portfolio.js); the Hub only takes
+// its contact details from config.js.
+const forSite = s => SITE.id === "portfolio" ? portfolioSettings(s) : withContact(s);
 const listFor = (name, list) => SITE.id === "portfolio" ? portfolioCollection(name, list) : list;
 
 export const seedPosts = () => SEED_POSTS.map(p => normalizePost({ ...p, _seed: true }, p.slug));
@@ -115,6 +117,6 @@ export async function loadDoc(path, defaults = {}) {
     return { ...defaults, ...(snap.exists() ? snap.data() : {}), _loaded: true };
   } catch (e) {
     console.warn(`[${path}] using defaults:`, e.message);
-    return { ...defaults, _loaded: true };
+    return { ...defaults, _loaded: true, _failed: true };
   }
 }

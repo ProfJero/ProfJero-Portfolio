@@ -15,7 +15,7 @@ const { renderSocials } = await mod("render.js");
 const R = await mod("hub-render.js");
 
 const URL_BASE = "https://profjerohub.pages.dev";
-const site = DEFAULT_SETTINGS;
+const site = DEFAULT_SETTINGS; // contact details come from CONTACT in config.js
 const hub = HUB_SETTINGS;
 const studios = [...DEFAULT_STUDIOS].sort(byOrder);
 const posts = SEED_POSTS.map(p => ({ ...p, id: p.slug, views: 0, likes: 0, commentCount: 0, readingTime: readingTime(p.content) }))
@@ -123,8 +123,8 @@ function footer(scripts = ["/assets/js/hub.js"]) {
         <div><h4>Hub</h4><ul><li><a href="/#about">About</a></li><li><a href="/work">Work &amp; demos</a></li><li><a href="/booking/">Book a service</a></li><li><a href="/booking/#track">Track a booking</a></li><li><a href="/portal/">Client portal</a></li><li><a href="https://profjero.pages.dev/" target="_blank" rel="noopener">Founder — ProfJero</a></li><li><a href="https://profjero.pages.dev/blog" target="_blank" rel="noopener">Blog</a></li></ul></div>
         <div><h4>Contact</h4>
           <ul class="footer-contact">
-            <li><i class="fa-solid fa-phone"></i> <a data-s="phone" data-s-href="tel:{phone}" href="tel:+233531207256">${esc(site.phone)}</a></li>
-            <li><i class="fa-brands fa-whatsapp"></i> <a data-s-href="https://wa.me/{whatsapp}" href="https://wa.me/233531207256" target="_blank" rel="noopener">WhatsApp us</a></li>
+            <li><i class="fa-solid fa-phone"></i> <a data-s="phone" data-s-href="tel:{phone}" href="tel:+${site.whatsapp}">${esc(site.phone)}</a></li>
+            <li><i class="fa-brands fa-whatsapp"></i> <a data-s-href="https://wa.me/{whatsapp}" href="https://wa.me/${site.whatsapp}" target="_blank" rel="noopener">WhatsApp us</a></li>
             <li><i class="fa-solid fa-envelope"></i> <a data-s="email" data-s-href="mailto:{email}" href="mailto:${esc(site.email)}">${esc(site.email)}</a></li>
             <li><i class="fa-solid fa-location-dot"></i> <span data-s="location">${esc(site.location)}</span></li>
             <li><i class="fa-regular fa-clock"></i> Mon – Sat · 7:00 AM – 8:00 PM</li>
@@ -139,7 +139,7 @@ function footer(scripts = ["/assets/js/hub.js"]) {
     </div>
   </footer>
   </div>
-  <a class="wa-float" href="https://wa.me/233531207256" target="_blank" rel="noopener" aria-label="Chat on WhatsApp"><i class="fa-brands fa-whatsapp"></i></a>
+  <a class="wa-float" href="https://wa.me/${site.whatsapp}" target="_blank" rel="noopener" aria-label="Chat on WhatsApp"><i class="fa-brands fa-whatsapp"></i></a>
   <button class="to-top" type="button" aria-label="Back to top"><i class="fa-solid fa-arrow-up"></i></button>
   <dialog class="modal" id="modal" aria-labelledby="modal-title">
     <div class="modal-box">
@@ -152,6 +152,9 @@ function footer(scripts = ["/assets/js/hub.js"]) {
 </html>
 `;
 }
+
+// Real projects are filled in by functions/_lib/page.js. This only shows if the database was out of reach.
+const WORK_NOTE = '<p class="empty work-note">Loading our projects…</p>';
 
 const section = (id, eyebrow, icon, title, intro, body, cls = "") => `
     <section class="section${cls ? " " + cls : ""}" id="${id}">
@@ -172,8 +175,8 @@ function contactSection(preset = "", cls = "section-alt") {
             <h3>Reach the Hub</h3>
             <p>Questions, quotes or partnerships — we're happy to help.</p>
             <ul class="contact-list">
-              <li><i class="fa-solid fa-phone"></i><div><small>Phone</small><a data-s="phone" data-s-href="tel:{phone}" href="tel:+233531207256">${esc(site.phone)}</a></div></li>
-              <li><i class="fa-brands fa-whatsapp"></i><div><small>WhatsApp</small><a data-s-href="https://wa.me/{whatsapp}" href="https://wa.me/233531207256" target="_blank" rel="noopener">Chat with us</a></div></li>
+              <li><i class="fa-solid fa-phone"></i><div><small>Phone</small><a data-s="phone" data-s-href="tel:{phone}" href="tel:+${site.whatsapp}">${esc(site.phone)}</a></div></li>
+              <li><i class="fa-brands fa-whatsapp"></i><div><small>WhatsApp</small><a data-s-href="https://wa.me/{whatsapp}" href="https://wa.me/${site.whatsapp}" target="_blank" rel="noopener">Chat with us</a></div></li>
               <li><i class="fa-solid fa-envelope"></i><div><small>Email</small><a data-s="email" data-s-href="mailto:{email}" href="mailto:${esc(site.email)}">${esc(site.email)}</a></div></li>
               <li><i class="fa-solid fa-location-dot"></i><div><small>Location</small><span>Cape Coast, Ghana · serving clients nationwide &amp; online</span></div></li>
             </ul>
@@ -198,7 +201,6 @@ function contactSection(preset = "", cls = "section-alt") {
 
 // ======================= HOME =======================
 function homePage() {
-  const featured = DEFAULT_PROJECTS.filter(p => p.featured || p.studio === "creative-studio").slice(0, 6);
   const topProducts = DEFAULT_PRODUCTS.filter(p => p.featured).slice(0, 6);
   const schema = [R.faqSchemaObj(hub.faqs), { "@type": "ItemList", name: "ProfJero Hub studios", itemListElement: studios.map((s, i) => ({ "@type": "ListItem", position: i + 1, url: URL_BASE + R.studioPath(s), name: s.name })) }];
   return head({
@@ -260,8 +262,8 @@ function homePage() {
     ${section("values", "Why ProfJero Hub", "fa-solid fa-award", "What you can expect from us", "", `<div class="values-grid" id="values-list">${R.renderValues(hub.values)}</div>`)}
 
     ${section("work", "Work &amp; demos", "fa-solid fa-display", 'Real projects you can <span class="grad-text">try live</span>', "Open a live demo, watch a video walkthrough, or browse our branding work.", `
-        <div class="chips" id="work-filters">${R.renderStudioFilters(featured, studios)}</div>
-        <div class="project-grid" id="work-grid">${R.renderProjects(featured)}</div>
+        <div class="chips" id="work-filters"></div>
+        <div class="project-grid" id="work-grid">${WORK_NOTE}</div>
         <div class="center-cta"><a class="btn btn-outline" href="/work">See all work &amp; demos <i class="fa-solid fa-arrow-right"></i></a></div>`, "section-alt")}
 
     ${section("products", "Product branding", "fa-solid fa-gift", "Branded products for your business &amp; events", "Watches, mugs, apparel, awards, frames and more — custom branded by our Creative Studio. Request a quote in seconds.", `
@@ -289,7 +291,6 @@ const STUDIO_HERO = {
 };
 
 function studioPage(s) {
-  const projects = R.studioProjects(DEFAULT_PROJECTS, s.id);
   const isCreative = s.id === "creative-studio";
   const heroImg = s.heroImage || STUDIO_HERO[s.id] || "";
   const path = R.studioPath(s);
@@ -323,10 +324,10 @@ function studioPage(s) {
 
     ${section("why", "Why choose us", "fa-solid fa-award", `Why clients choose ${esc(s.name)}`, "", `<div class="hl-grid" id="highlights">${R.renderHighlights(s)}</div>`, isCreative ? "" : "section-alt")}
 
-    <section class="section${isCreative ? " section-alt" : ""}" id="work"${projects.length ? "" : " hidden"}>
+    <section class="section${isCreative ? " section-alt" : ""}" id="work" hidden>
       <div class="container">
         <div class="section-head"><span class="eyebrow"><i class="fa-solid fa-display"></i> Work &amp; demos</span><h2>Recent ${esc(s.name)} work</h2><p>Try live demos, watch video walkthroughs or view the details.</p></div>
-        <div class="project-grid" id="work-grid">${R.renderProjects(projects)}</div>
+        <div class="project-grid" id="work-grid">${WORK_NOTE}</div>
         <div class="center-cta"><a class="btn btn-outline" href="/work">All work &amp; demos <i class="fa-solid fa-arrow-right"></i></a></div>
       </div>
     </section>
@@ -346,7 +347,7 @@ function studioPage(s) {
       <div class="container">
         <div class="cta-band studio-cta reveal" style="--c:${esc(s.color)}">
           <div><h2 data-sf="cta.title">${esc(s.cta?.title || `Ready to start with ${s.name}?`)}</h2><p data-sf="cta.text">${esc(s.cta?.text || "Book online or chat with us on WhatsApp.")}</p></div>
-          <div class="btn-row"><a class="btn btn-white" href="/booking/?studio=${esc(s.id)}"><i class="fa-regular fa-calendar-check"></i> Book now</a><a class="btn btn-outline-white" href="https://wa.me/233531207256" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> WhatsApp</a></div>
+          <div class="btn-row"><a class="btn btn-white" href="/booking/?studio=${esc(s.id)}"><i class="fa-regular fa-calendar-check"></i> Book now</a><a class="btn btn-outline-white" href="https://wa.me/${site.whatsapp}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> WhatsApp</a></div>
         </div>
         <h3 class="other-title">Explore our other studios</h3>
         <div class="mini-studios" id="other-studios">${R.renderOtherStudios(studios, s.id)}</div>
@@ -359,7 +360,6 @@ function studioPage(s) {
 
 // ======================= WORK =======================
 function workPage() {
-  const all = [...DEFAULT_PROJECTS].sort(byOrder);
   return head({
     title: "Work & Live Demos — ProfJero Hub Projects",
     desc: "Explore ProfJero Hub projects: web apps, dashboards and business systems with live demos and video walkthroughs, plus product branding and design work.",
@@ -373,8 +373,8 @@ function workPage() {
       <p>Systems, websites and dashboards with live demos and video walkthroughs — plus branding and design projects from our studios.</p>
     </div></section>
     <section class="section" style="padding-top:10px"><div class="container">
-      <div class="chips" id="work-filters">${R.renderStudioFilters(all, studios)}</div>
-      <div class="project-grid" id="work-grid">${R.renderProjects(all)}</div>
+      <div class="chips" id="work-filters"></div>
+      <div class="project-grid" id="work-grid">${WORK_NOTE}</div>
     </div></section>
   </main>` + footer();
 }

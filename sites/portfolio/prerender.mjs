@@ -7,8 +7,8 @@ import { publishedCaseStudies, renderCaseCards, renderCasePage } from "./case-st
 
 export default async function prerender(dist) {
   const mod = p => import(new URL(`assets/js/${p}`, dist));
-  const [{ homeSections, fillMarkers, faqSchema, renderPostCard, byNewest, renderFooterServices }, D, { SEED_POSTS }, { readingTime }, P, { esc }, { SITE }] =
-    await Promise.all([mod("render.js"), mod("defaults.js"), mod("seed-posts.js"), mod("utils.js"), mod("portfolio.js"), mod("utils.js"), mod("config.js")]);
+  const [{ homeSections, fillMarkers, faqSchema, renderPostCard, byNewest, renderFooterServices }, D, { SEED_POSTS }, { readingTime, esc }, P, C, { SITE }] =
+    await Promise.all([mod("render.js"), mod("defaults.js"), mod("seed-posts.js"), mod("utils.js"), mod("portfolio.js"), mod("contact.js"), mod("config.js")]);
   const posts = SEED_POSTS.map(p => ({ ...p, id: p.slug, views: 0, likes: 0, commentCount: 0, readingTime: readingTime(p.content) }));
 
   // {{email}}, {{phone}} and {{whatsapp}} come from CONTACT in shared/assets/js/config.js.
@@ -16,7 +16,7 @@ export default async function prerender(dist) {
   for (const f of ["index", "blog", "post", "profile"]) {
     const file = new URL(`${f}.html`, dist);
     // The small portfolio stylesheet is inlined so it adds no render-blocking request.
-    const html = P.fillContact(await readFile(file, "utf8")).replace('<link rel="stylesheet" href="/assets/css/portfolio.css">', () => `<style>${css}</style>`);
+    const html = C.fillContact(await readFile(file, "utf8")).replace('<link rel="stylesheet" href="/assets/css/portfolio.css">', () => `<style>${css}</style>`);
     await writeFile(file, fillMarkers(html, { "footer-services": renderFooterServices(D.DEFAULT_STUDIOS), "case-studies": renderCaseCards() }));
   }
   const settings = P.portfolioSettings(D.DEFAULT_SETTINGS);

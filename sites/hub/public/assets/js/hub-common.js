@@ -1,6 +1,7 @@
 // Shared browser behaviour for every ProfJero Hub page.
 import { $, $$, initCommon, applySettings, toast, reveal, guardModal } from "./ui.js";
 import { look } from "./appearance.js";
+import { waLink } from "./contact.js";
 import { createWater } from "./water.js";
 import { loadSettings, loadDoc, firebase } from "./store.js";
 import { esc, safeUrl, parseVideo, isEmail, img } from "./utils.js";
@@ -18,7 +19,7 @@ export async function bootCommon() {
   const [site, hub] = await Promise.all([loadSettings(), loadDoc("settings/hub", HUB_SETTINGS)]);
   applySettings(site);
   if (hub.announcement) applySettings({ ...site, announcement: hub.announcement });
-  $$("[data-h]").forEach(el => { const v = hub[el.dataset.h]; if (typeof v === "string" && v) el.textContent = v; });
+  if (!hub._failed) $$("[data-h]").forEach(el => { const v = hub[el.dataset.h]; if (typeof v === "string" && v) el.textContent = v; });
   return { site, hub };
 }
 
@@ -158,7 +159,7 @@ export function initContactForm() {
         studio: (fd.studio || "").slice(0, 80), subject: (fd.subject || "").trim().slice(0, 150), message: fd.message.trim().slice(0, 5000),
         source: SITE.id, page: location.href.slice(0, 300), status: "new", createdAt: serverTimestamp()
       });
-      form.parentElement.innerHTML = `<div class="form-success"><i class="fa-solid fa-circle-check"></i><h3>Thank you, ${esc(fd.name.split(" ")[0])}!</h3><p style="color:var(--muted)">Your message reached the ProfJero Hub team. We'll reply to <b>${esc(fd.email)}</b> within 24 hours.</p><a class="btn btn-primary" href="https://wa.me/233531207256" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> Chat on WhatsApp</a></div>`;
+      form.parentElement.innerHTML = `<div class="form-success"><i class="fa-solid fa-circle-check"></i><h3>Thank you, ${esc(fd.name.split(" ")[0])}!</h3><p style="color:var(--muted)">Your message reached the ProfJero Hub team. We'll reply to <b>${esc(fd.email)}</b> within 24 hours.</p><a class="btn btn-primary" href="${waLink}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> Chat on WhatsApp</a></div>`;
     } catch (err) {
       console.error(err);
       toast("Couldn't send your message. Please try again or WhatsApp us.", "error", 6000);
@@ -238,7 +239,7 @@ export function refSuccess(ref, title, text, waText) {
     <p style="color:var(--muted)">${text}</p>
     <div class="btn-row" style="justify-content:center">
       <a class="btn btn-primary" href="/booking/?track=${encodeURIComponent(ref)}#track"><i class="fa-solid fa-magnifying-glass"></i> Track status</a>
-      <a class="btn btn-ghost" href="https://wa.me/233531207256?text=${encodeURIComponent(waText)}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> Send on WhatsApp</a>
+      <a class="btn btn-ghost" href="${waLink}?text=${encodeURIComponent(waText)}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> Send on WhatsApp</a>
       <a class="btn btn-ghost" href="/portal/"><i class="fa-regular fa-circle-user"></i> Client portal</a>
     </div></div>`;
 }
