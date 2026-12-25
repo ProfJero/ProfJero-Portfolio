@@ -61,6 +61,7 @@ for (const [name, reply] of [
   ["an unlisted price", "Sure, that would be GH₵ 500."],
   ["an unlisted price in words", "It costs 3000 cedis."],
   ["an invented discount", "I can give you a 20% discount."],
+  ["a hint at offers", "Sign in to the portal to see offers available to you."],
   ["a deadline", "Yes, we can finish it by tomorrow."],
   ["a confirmed booking", "Your booking has been confirmed."],
   ["a confirmed payment", "We have received your payment, thank you."],

@@ -11,6 +11,7 @@ const PROMISES = [
   /\b(?:i|we)(?:'ve| have|'ll| will| can)?\s+(?:just |now |already )?(?:confirm(?:ed)?|book(?:ed)?|reserv(?:e|ed)|cancel(?:led)?|reschedul(?:e|ed)|refund(?:ed)?|receiv(?:e|ed)|process(?:ed)?)\s+(?:your|the|a|you|it)\b/i,
   /\byour (?:booking|appointment|payment|order|refund|invoice|quote)\b[^.?!]{0,30}\b(?:is|has been|was|are)\s+(?:now |been |successfully )*(?:confirmed|booked|received|approved|paid|cancelled|processed|accepted)\b/i,
   /\b(?:guaranteed?|promise you)\b/i,
+  /\b(?:discounts?|special offers?|offers available)\b/i,
   /\b(?:yes|sure|of course|certainly|absolutely)\b[^.?!]{0,60}\b(?:by tomorrow|tonight|by (?:mon|tues|wednes|thurs|fri|satur|sun)day|discount|for free)\b/i,
   /\b(?:we|i) (?:can|will|could)\b(?! ?not| only)[^.?!]{0,60}\b(?:by tomorrow|by (?:mon|tues|wednes|thurs|fri|satur|sun)day|tonight|discount)\b/i
 ];
@@ -30,6 +31,7 @@ export function check(answer, facts, question = "") {
 
   // Every price reads "from …".
   text = text.replace(/(GH\s?₵|GHS|₵)\s*\d/gi, (m, _c, at) => /\b(?:from|starting at|starts? at|between)\s*\**\s*$/i.test(text.slice(Math.max(0, at - 16), at)) ? m : `from ${m}`);
+  text = text.replace(/([a-z,] )Tap (?=\*\*Talk to a person)/g, "$1tap ");
   const wants = /\b(?:exact|quote|quotation|how much (?:will|would) (?:it|my|that) cost|discount|human|real person|someone|speak to|talk to)\b/i.test(question);
   const unsure = /\b(?:don(?:'|’)?t (?:know|have)|not sure|can(?:'|’)?t (?:confirm|see|say|promise|give)|written quote)\b/i.test(text);
   const handoff = wants || unsure || /talk to a person/i.test(text);
