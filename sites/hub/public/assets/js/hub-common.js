@@ -1,6 +1,7 @@
 // Shared browser behaviour for every ProfJero Hub page.
 import { $, $$, initCommon, applySettings, toast, reveal, guardModal } from "./ui.js";
 import { look } from "./appearance.js";
+import { createWater } from "./water.js";
 import { loadSettings, loadDoc, firebase } from "./store.js";
 import { esc, safeUrl, parseVideo, isEmail, img } from "./utils.js";
 import { renderMarkdown } from "./markdown.js";
@@ -38,17 +39,9 @@ export function makeRef(prefix = "B") {
 }
 
 // ---------- Water ripple on photo heroes ----------
-let ripples = null;
-export async function initWater(enabled = true) {
-  const hero = $(".hero-water");
-  const want = hero && enabled && look().ripples !== false && !matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (!want) { ripples?.destroy(); ripples = null; return; }
-  if (ripples) return;
-  try {
-    const { Ripples, ripplesSupported } = await import("./ripples.js");
-    if (ripplesSupported()) ripples = new Ripples(hero, { resolution: innerWidth < 700 ? 192 : 320, dropRadius: innerWidth < 700 ? 16 : 22, perturbance: 0.035 });
-  } catch (e) { console.warn("Water effect unavailable:", e.message); }
-}
+let waterOn = false;
+const water = createWater($(".hero-water"), () => waterOn && look().ripples !== false);
+export function initWater(enabled = true) { waterOn = enabled !== false; return water.update(); }
 addEventListener("pj:look", () => initWater(window.__pjWater !== false));
 
 export function setHeroImage(url, overlay) {
@@ -57,7 +50,7 @@ export function setHeroImage(url, overlay) {
   if (url && !/\/assets\/img\/people\/hero-bg\.webp$/.test(url)) {
     hero.style.setProperty("--hero-bg", `url("${img(url, 1920)}")`);
     hero.style.setProperty("--hero-bg-sm", `url("${img(url, 900)}")`);
-    ripples?.setImage(img(url, innerWidth < 700 ? 900 : 1920));
+    water.setImage(img(url, innerWidth < 700 ? 900 : 1920));
   }
   if (overlay !== undefined) hero.style.setProperty("--hero-overlay", Math.min(1, Math.max(0, Number(overlay) / 100)));
 }
