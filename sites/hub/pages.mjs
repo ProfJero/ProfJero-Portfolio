@@ -21,8 +21,6 @@ const studios = [...DEFAULT_STUDIOS].sort(byOrder);
 const posts = SEED_POSTS.map(p => ({ ...p, id: p.slug, views: 0, likes: 0, commentCount: 0, readingTime: readingTime(p.content) }))
   .filter(p => !p.sites || p.sites.includes("hub"));
 const openStudios = studios.filter(s => !s.soon);
-// Slots waiting for photos from ProfJero: shown on preview deployments only, never on the live site.
-const PREVIEW = process.env.PLACEHOLDERS === "1" || (!!process.env.CF_PAGES_BRANCH && process.env.CF_PAGES_BRANCH !== "main");
 const TODAY = new Date().toISOString().slice(0, 10);
 
 const THEME_SCRIPT = `<script>try{var d=document.documentElement,j=function(k){return JSON.parse(localStorage.getItem(k)||"{}")||{}},o=Object.assign({},j("pj_site_look"),j("pj_prefs")),m=o.mode||localStorage.getItem("pj_theme")||"system";if(m!=="light"&&m!=="dark")m=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";d.dataset.theme=m;if(/^#[0-9a-f]{6}$/i.test(o.color||""))d.style.setProperty("--brand-base",o.color);if(o.layout==="boxed")d.dataset.layout="boxed";if(o.bg)d.dataset.bg=o.bg;if(o.overlay)d.dataset.overlay="1"}catch(e){}</script>`;
@@ -235,13 +233,10 @@ function homePage() {
           <div class="hero-studio-pills">${studios.map(s => `<a href="${R.studioPath(s)}" style="--c:${esc(s.color)}"><i class="${esc(s.icon)}"></i> ${esc(s.name)}${s.soon ? ` ${R.SOON}` : ""}</a>`).join("")}</div>
         </div>
         <div class="hero-visual hub-collage" role="group" aria-label="Examples of our work">
-          <figure class="col-laptop"><img src="/assets/img/hub/laptop-dashboard.webp" alt="School management dashboard built by Digital Studio, shown with sample data" width="960" height="600" decoding="async"></figure>
+          <figure class="col-laptop"><img src="/assets/img/hub/connect-admin.webp" alt="ProfJero Connect admin dashboard with sample figures in Ghana cedis" width="1100" height="688" decoding="async"></figure>
           <figure class="col-phone"><img src="/assets/img/hub/phone-connect.webp" alt="ProfJero Connect home page on a phone" width="390" height="844" decoding="async"></figure>
           <figure class="col-product"><img src="/assets/img/hub/products-dna.webp" alt="DNA brand identity on a T-shirt, cap, mug and stationery" width="480" height="390" decoding="async"></figure>
-          ${PREVIEW ? '<div class="col-slot">[placeholder] Your photo: real branded products you delivered</div>' : '<figure class="col-slot-photo"><img src="/assets/img/hub/products-sanfas.webp" alt="Sanfas uniforms, caps, bag and mug" width="480" height="390" decoding="async"></figure>'}
-          <div class="float-card fc-1" aria-hidden="true"><i class="fa-solid fa-laptop-code"></i><div>Digital Studio<small>Software &amp; websites</small></div></div>
-          <div class="float-card fc-2" aria-hidden="true" style="--fc:#7C3AED"><i class="fa-solid fa-palette"></i><div>Creative Studio<small>Product branding</small></div></div>
-          <div class="float-card fc-3" aria-hidden="true"><i class="fa-regular fa-clock"></i><div>Agro &amp; Nourish<small>Coming soon</small></div></div>
+          <figure class="col-product col-product-2"><img src="/assets/img/hub/products-sanfas.webp" alt="Sanfas uniforms, caps, bag and mug" width="480" height="390" decoding="async"></figure>
         </div>
       </div>
       <a class="scroll-cue" href="#studios" aria-label="Scroll to studios"><span></span></a>

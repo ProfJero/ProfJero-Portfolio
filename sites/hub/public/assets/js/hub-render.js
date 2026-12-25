@@ -32,7 +32,7 @@ export function renderHubStats(site = {}, studios = []) {
     [`${site.projectsDone || 0}+`, "Projects delivered", '<a href="https://profjero.pages.dev/#work" target="_blank" rel="noopener">See all work <i class="fa-solid fa-arrow-right"></i></a>'],
     [`${site.happyClients || 0}+`, "Happy clients"]
   ];
-  return stats.map(([v, l, extra = ""]) => `<div class="hub-stat reveal"><strong>${esc(v)}</strong><span>${esc(l)}</span>${extra}</div>`).join("");
+  return stats.map(([v, l, extra = ""]) => `<div class="hub-stat"><strong>${esc(v)}</strong><span>${esc(l)}</span>${extra}</div>`).join("");
 }
 
 export function renderValues(values = []) {
