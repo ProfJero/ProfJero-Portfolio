@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker from "./index.js";
+import { handle, daily } from "./index.js";
 import { dueNotices, reminder, ghanaNumber, isoDay } from "./messages.js";
 
 const today = isoDay(), plus = n => isoDay(Date.now() + n * 864e5);
@@ -10,15 +10,16 @@ class FakeDb {
   async query(c, where, { limit = 999 } = {}) { return Object.entries(this.docs).filter(([p, v]) => p.startsWith(c + "/") && where.every(([f, , x]) => v[f] === x)).slice(0, limit).map(([p, v]) => ({ id: p.split("/").pop(), ...v })); }
   async create(c, data, id) { if (this.docs[`${c}/${id}`]) throw Object.assign(new Error("exists"), { status: 409 }); this.docs[`${c}/${id}`] = { ...data, createdAt: new Date().toISOString() }; }
   async set(p, data) { Object.assign(this.docs[p], data); }
+  async commit(w) { for (const x of w) Object.assign(this.docs[x.path], x.data); }
 }
 const booking = o => ({ ref: "PJBTEST123", uid: "ama", service: "Website review call", date: plus(1), time: "10:00", status: "confirmed", phone: "024 000 0000", ...o });
 const invoice = o => ({ number: "INV-2026-0902", kind: "invoice", uid: "ama", status: "sent", issueDate: today, dueDate: plus(3), clientPhone: "0240000000", items: [{ description: "Website", qty: 1, rate: 4500 }], payments: [], ...o });
 function setup(docs, extra = {}) {
   const calls = [], DB = new FakeDb(docs);
-  const env = { DB, SMS_ENABLED: "1", SMS_SENDER: "PJ-Connect", CONNECT_URL: "https://connect.test", CONNECT_API_KEY: "secret",
+  const env = { DB, LIVE: true, CONNECT_URL: "https://connect.test", CONNECT_API_KEY: "secret",
     VERIFY: async t => { if (!t) throw new Error("no"); return { sub: t, email: t === "staff" ? "s@example.com" : `${t}@example.com`, email_verified: true }; },
     FETCH: async (url, init) => { calls.push({ url, init, body: JSON.parse(init.body) }); return new Response("{}", { status: 201 }); }, ...extra };
-  const event = (collection, id, as = "ama", origin = "https://profjerohub.pages.dev") => worker.fetch(new Request("https://w/events", { method: "POST", headers: { Origin: origin, authorization: as ? `Bearer ${as}` : "" }, body: JSON.stringify({ collection, id }) }), env);
+  const event = (collection, id, as = "ama", origin = "https://profjerohub.pages.dev") => handle(new Request("https://w/api/portal/events", { method: "POST", headers: { Origin: origin, authorization: as ? `Bearer ${as}` : "" }, body: JSON.stringify({ collection, id }) }), env, "events");
   return { calls, env, event, DB };
 }
 
@@ -69,7 +70,7 @@ test("only the client or staff can trigger it", async () => {
 });
 
 test("nothing is sent while switched off", async () => {
-  const s = setup({ "bookings/PJBTEST123": booking() }, { SMS_ENABLED: "0" });
+  const s = setup({ "bookings/PJBTEST123": booking() }, { CONNECT_API_KEY: "" });
   await s.event("bookings", "PJBTEST123"); assert.equal(s.calls.length, 0);
 });
 
@@ -77,9 +78,18 @@ test("daily reminders, once each, and a retry after a failure", async () => {
   let fail = true;
   const s = setup({ "bookings/PJBTEST123": booking(), "bookings/PJBLATER12": booking({ date: plus(2) }), "invoices/inv1": invoice(), "invoices/inv2": invoice({ payments: [{ amount: 4500 }] }) });
   const ok = s.env.FETCH; s.env.FETCH = async (...a) => { await ok(...a); return fail ? new Response("busy", { status: 503 }) : new Response("{}", { status: 201 }); };
-  await worker.scheduled({}, s.env);
-  const texts = new Set(s.calls.map(c => c.body.message)); assert.equal(texts.size, 2);
-  fail = false; await worker.scheduled({}, s.env); const n = s.calls.length; await worker.scheduled({}, s.env);
+  const at = h => Object.assign(s.env, { NOW: Date.parse(`${today}T${h}:00:00Z`) });
+  assert.equal((await daily(at("08"))).ok, false); assert.equal(s.calls.length, 0);
+  await daily(at("09")); const texts = new Set(s.calls.map(c => c.body.message)); assert.equal(texts.size, 2);
+  assert.equal((await daily(at("09"))).ok, false);
+  fail = false; await daily(at("10")); const n = s.calls.length; assert.equal(n, 4); await daily(at("11"));
   assert.equal(s.calls.length, n);
   assert.equal(new Set(s.calls.map(c => c.init.headers["Idempotency-Key"])).size, 2);
+});
+
+test("a preview only reads preview records and only texts the test number", async () => {
+  const s = setup({ "bookings/PJBTEST123": booking(), "preview_bookings/PJBTEST124": booking({ ref: "PJBTEST124" }) }, { LIVE: false, SMS_TEST_TO: "0551365207" });
+  const from = "https://x.profjerohub.pages.dev";
+  assert.equal((await s.event("bookings", "PJBTEST123", "ama", from)).status, 404);
+  await s.event("bookings", "PJBTEST124", "ama", from); assert.deepEqual(s.calls.map(c => c.body.recipients[0]), ["233551365207"]);
 });

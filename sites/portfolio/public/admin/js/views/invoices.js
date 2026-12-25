@@ -7,7 +7,7 @@
 import { $, $$, fb, esc, toast, confirmDialog, openDialog, emptyState, state, downloadCsv, can } from "../core.js";
 import { renderFields, bindFields, readFields } from "../forms.js";
 import { clientPickerHtml, readClientPicker, bindClientPickers } from "../clientpicker.js";
-import { renderInvoiceDoc, computeTotals, displayStatus, STATUS_LABEL, TAX_PRESETS, TERMS, PAY_METHODS, money, fmtDay, lineAmount, INVOICE_DEFAULTS as BIZ_DEFAULTS } from "/assets/js/invoice-doc.js";
+import { renderInvoiceDoc, computeTotals, displayStatus, STATUS_LABEL, TAX_PRESETS, TERMS, PAY_METHODS, money, fmtDay, lineAmount, INVOICE_DEFAULTS as BIZ_DEFAULTS, paidWith, ONLINE_FEE_PCT } from "/assets/js/invoice-doc.js";
 import { SITE } from "/assets/js/config.js";
 import { notifyClient } from "/assets/js/notify.js";
 import { DEFAULT_SETTINGS, DEFAULT_PRODUCTS, DEFAULT_STUDIOS } from "/assets/js/defaults.js";
@@ -177,7 +177,7 @@ async function editor(view, id, kind = "invoice") {
         <section class="card"><h3 class="sec-title"><span>4</span> Notes, terms &amp; look</h3>
           <div class="fields">
             <div class="f full"><label for="iv-notes">Note to client</label><textarea id="iv-notes" rows="2">${esc(inv.notes || "")}</textarea></div>
-            <div class="f full"><label for="iv-termsText">Terms &amp; conditions</label><textarea id="iv-termsText" rows="2">${esc(inv.termsText || "")}</textarea></div>
+            <div class="f full"><label for="iv-termsText">Terms &amp; conditions</label><textarea id="iv-termsText" rows="2">${esc(inv.termsText || "")}</textarea>${quote ? "" : `<span class="help">The ${ONLINE_FEE_PCT}% online payment fee is added to the terms automatically.</span>`}</div>
             ${quote ? "" : `<div class="f"><label class="switch"><input type="checkbox" id="iv-showpay" ${inv.showPayment !== false ? "checked" : ""}><span class="track"></span>Show payment details (MoMo, bank)</label></div>`}
             <div class="f"><label for="iv-evat">E-VAT invoice no. (optional)</label><input id="iv-evat" value="${esc(inv.einvoiceRef || "")}" placeholder="From GRA's E-VAT system"></div>
             <div class="f"><label for="iv-tpl">Design</label><select id="iv-tpl">${[["modern", "Modern"], ["classic", "Classic"], ["minimal", "Minimal"]].map(([k, l]) => `<option value="${k}"${(inv.template || "modern") === k ? " selected" : ""}>${l}</option>`).join("")}</select></div>
@@ -278,7 +278,13 @@ async function editor(view, id, kind = "invoice") {
       data.taxLines = cur.taxMode === "custom" ? (cur.customTaxRate ? [{ label: cur.customTaxLabel, rate: cur.customTaxRate }] : []) : (TAX_PRESETS[cur.taxMode]?.lines || []).map(([label, rate]) => ({ label, rate }));
       data.updatedAt = fb.serverTimestamp();
       if (!inv.id) Object.assign(data, { createdAt: fb.serverTimestamp(), createdBy: state.user.email, payments: [], viewCount: 0 });
-      await fb.setDoc(fb.doc(fb.db, "invoices", docId), data, { merge: true });
+      const ref = fb.doc(fb.db, "invoices", docId);
+      if (inv.id) await fb.runTransaction(fb.db, async tx => {
+        const now = (await tx.get(ref)).data();
+        if ((now?.payments || []).length !== (inv.payments || []).length) throw new Error("A payment came in while you were editing. Your changes weren't saved. Go back to the invoice to see it.");
+        tx.set(ref, data, { merge: true });
+      });
+      else await fb.setDoc(ref, data, { merge: true });
       view.querySelector(".inv-form").classList.remove("is-dirty");
       toast(`${quote ? "Quotation" : "Invoice"} ${data.number} saved`);
       location.hash = `#/invoices/${docId}${sv.dataset.save === "send" ? "?send=1" : ""}`;
@@ -316,7 +322,7 @@ async function detail(view, rawId) {
           </section>
           ${inv.status !== "draft" ? `<section class="card"><h4 style="margin-top:0">Client link</h4><div class="copy-row"><input readonly value="${esc(link)}"><button class="btn btn-ghost btn-sm" data-act="copy" title="Copy link"><i class="fa-regular fa-copy"></i></button></div>
             <p class="muted small" style="margin:8px 0 0">${inv.viewedAt ? `<i class="fa-solid fa-eye" style="color:var(--green)"></i> Viewed ${inv.viewCount || 1}× · last ${timeAgo(inv.viewedAt)}` : '<i class="fa-regular fa-eye-slash"></i> Not viewed yet'}</p></section>` : ""}
-          ${!quote ? `<section class="card"><h4 style="margin-top:0">Payments</h4>${(inv.payments || []).length ? `<div class="pay-list">${inv.payments.map((p, i) => `<div class="pay-row"><span class="pay-dot"><i class="fa-solid fa-check"></i></span><div class="grow"><b>${money(p.amount)}</b><small>${fmtDay(p.date)} · ${esc(PAY_METHODS[p.method] || p.method)}${p.reference ? ` · ${esc(p.reference)}` : ""}</small></div><button class="icon-btn sm danger" data-rmpay="${i}" title="Remove payment" aria-label="Remove payment"><i class="fa-solid fa-xmark"></i></button></div>`).join("")}</div>` : '<p class="muted small" style="margin:0">No payments recorded yet.</p>'}</section>` : ""}
+          ${!quote ? `<section class="card"><h4 style="margin-top:0">Payments</h4>${(inv.payments || []).length ? `<div class="pay-list">${inv.payments.map((p, i) => `<div class="pay-row"><span class="pay-dot"><i class="fa-solid fa-check"></i></span><div class="grow"><b>${money(p.amount)}</b><small>${fmtDay(p.date)} · ${esc(paidWith(p))}${p.fee ? ` · client also paid a ${money(p.fee)} fee` : ""}${p.reference ? ` · ${esc(p.reference)}` : ""}</small></div><button class="icon-btn sm danger" data-rmpay="${i}" title="Remove payment" aria-label="Remove payment"><i class="fa-solid fa-xmark"></i></button></div>`).join("")}</div>` : '<p class="muted small" style="margin:0">No payments recorded yet.</p>'}</section>` : ""}
           <section class="card"><h4 style="margin-top:0">Activity</h4><ul class="activity">
             <li>Created ${inv.createdAt ? timeAgo(inv.createdAt) : ""}${inv.createdBy ? ` by ${esc(inv.createdBy)}` : ""}</li>
             ${inv.sentAt ? `<li>Sent ${timeAgo(inv.sentAt)}${inv.sentVia ? ` via ${esc(inv.sentVia)}` : ""}</li>` : ""}
@@ -329,7 +335,15 @@ async function detail(view, rawId) {
         </aside>
       </div>`;
   };
-  const save = async patch => { const next = withTotals({ ...inv, ...patch }); const { id: _x, ...data } = next; await fb.updateDoc(ref, { ...data, updatedAt: fb.serverTimestamp() }); notifyClient(fb, "invoices", id); };
+  // Always starts from the saved invoice, so an online payment arriving at the same moment is never lost.
+  const save = async change => {
+    await fb.runTransaction(fb.db, async tx => {
+      const now = (await tx.get(ref)).data(), patch = typeof change === "function" ? change(now) : change;
+      const { subtotal, total, amountPaid, balance, status } = withTotals({ ...now, ...patch });
+      tx.update(ref, { ...patch, subtotal, total, amountPaid, balance, status, updatedAt: fb.serverTimestamp() });
+    });
+    notifyClient(fb, "invoices", id);
+  };
 
   const sendDialog = async () => {
     const t = computeTotals(inv), quote = inv.kind === "quote", link = publicLink(id);
@@ -372,15 +386,18 @@ async function detail(view, rawId) {
         <div class="f"><label for="pay-date">Date received</label><input id="pay-date" type="date" value="${today()}" max="${today()}"></div>
         <div class="f"><label for="pay-method">Method</label><select id="pay-method">${Object.entries(PAY_METHODS).map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></div>
         <div class="f"><label for="pay-ref">Reference / transaction ID</label><input id="pay-ref" placeholder="e.g. MoMo transaction ID"></div>
-        <div class="f full"><label for="pay-note">Note (optional)</label><input id="pay-note"></div></div>`,
+        <div class="f full"><label for="pay-note">Note (optional, saved on the invoice the client can open)</label><input id="pay-note"></div></div>`,
       actions: [{ label: "Cancel", value: null, cls: "btn-ghost" }, { label: "Save payment", value: "ok", cls: "btn-primary", handler: async body => {
         const amount = Math.round((Number($("#pay-amt", body).value) || 0) * 100) / 100;
         if (amount <= 0) { toast("Enter the amount received.", "error"); return false; }
         if (amount > t.balance + 0.005 && !confirm(`That's more than the balance (${money(t.balance)}). Record it anyway?`)) return false;
         const p = { id: crypto.randomUUID(), amount, date: $("#pay-date", body).value || today(), method: $("#pay-method", body).value, reference: $("#pay-ref", body).value.trim(), note: $("#pay-note", body).value.trim(), recordedBy: state.user.email };
-        const payments = [...(inv.payments || []), p];
-        const done = computeTotals({ ...inv, payments }).balance <= 0;
-        await save({ payments, ...(done ? { paidAt: fb.serverTimestamp() } : {}) });
+        let done;
+        await save(now => {
+          const payments = [...(now.payments || []), p];
+          done = computeTotals({ ...now, payments }).balance <= 0;
+          return { payments, ...(done ? { paidAt: fb.serverTimestamp() } : {}) };
+        });
         toast(done ? "Payment recorded. Invoice is paid in full 🎉" : "Payment recorded");
       } }]
     });
@@ -404,13 +421,17 @@ async function detail(view, rawId) {
     if (openSend) { openSend = false; history.replaceState(null, "", `#/invoices/${id}`); sendDialog(); }
   });
   current = () => off?.();
+  // Opening the invoice clears its payment alerts.
+  fb.getDocs(fb.query(fb.collection(fb.db, "payments"), fb.where("invoice", "==", id))).then(s => s.docs.filter(d => d.data().bell && d.data().status === "paid").forEach(d => fb.updateDoc(d.ref, { bell: false }))).catch(() => { });
 
   view.addEventListener("click", async e => {
     const b = e.target.closest("[data-act]");
     const rp = e.target.closest("[data-rmpay]");
-    if (rp && await confirmDialog("Remove this payment record?", { ok: "Remove" })) {
-      const payments = (inv.payments || []).filter((_, i) => i !== +rp.dataset.rmpay);
-      await save({ payments, paidAt: null }); toast("Payment removed"); return;
+    const gone = rp && (inv.payments || [])[+rp.dataset.rmpay];
+    if (gone && await confirmDialog(`Remove this payment record?${gone.method === "paystack" && gone.recordedBy === "Paystack" ? " It was paid online: removing it here does not refund the client." : ""}`, { ok: "Remove" })) {
+      const same = p => gone.id ? p.id === gone.id : JSON.stringify(p) === JSON.stringify(gone);
+      try { await save(now => ({ payments: (now.payments || []).filter(p => !same(p)), paidAt: null })); toast("Payment removed"); } catch (err) { toast(err.message, "error"); }
+      return;
     }
     if (!b) return;
     const act = b.dataset.act;

@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch, increment, serverTimestamp, collection, getDocs, query, where } from "firebase/firestore";
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch, increment, serverTimestamp, collection, getDocs, query, where, orderBy, deleteField } from "firebase/firestore";
 
 const env = await initializeTestEnvironment({
   projectId: "jerohub-1",
@@ -258,6 +258,38 @@ await t("oversized chat file rejected", () => assertFails(setDoc(doc(alice, "thr
 await t("bob cannot read alice's files", () => assertFails(getDoc(doc(bob, "threads/alice/files/f1"))));
 await t("chat admin edits quick replies", () => assertSucceeds(setDoc(doc(owner, "private/chat"), { quickReplies: [{ key: "hi", text: "Hello!" }] })));
 await t("blog admin cannot edit quick replies", () => assertFails(setDoc(doc(writer, "private/chat"), { quickReplies: [] })));
+
+console.log("Online payments and internal notes");
+await env.withSecurityRulesDisabled(async ctx => {
+  const db = ctx.firestore();
+  await setDoc(doc(db, "payments/HUB-INV-2026-0001-ABCDEFGHJK"), { ref: "HUB-INV-2026-0001-ABCDEFGHJK", invoice: "inv_x", uid: "alice", email: "a@x.com", amount: 100, status: "paid", bell: true });
+  await setDoc(doc(db, "bookings/PJBNOTE123"), booking({ ref: "PJBNOTE123", uid: "alice", internalNote: "private" }));
+  await setDoc(doc(db, "admins/desk@gmail.com"), { role: "custom", perms: { requests: true }, name: "Desk" });
+  await setDoc(doc(db, "admins/money@gmail.com"), { role: "custom", perms: { invoices: true }, name: "Money" });
+  for (const c of ["smsLog/x", "jobs/daily", "preview_payments/x", "preview_invoices/x"]) await setDoc(doc(db, c), { a: 1 });
+});
+const as = (id, email) => env.authenticatedContext(id, { email, email_verified: true }).firestore();
+const desk = as("desk", "desk@gmail.com"), cash = as("money", "money@gmail.com"), PAY = "payments/HUB-INV-2026-0001-ABCDEFGHJK";
+await t("invoice admin sees payments", () => assertSucceeds(getDocs(query(collection(cash, "payments"), where("bell", "==", true)))));
+await t("client cannot read payment records", () => assertFails(getDoc(doc(alice, PAY))));
+await t("bookings admin cannot read payment records", () => assertFails(getDoc(doc(desk, PAY))));
+await t("nobody can create a payment, not even the owner", () => assertFails(setDoc(doc(owner, "payments/HUB-FAKE"), { status: "paid", bell: true })));
+await t("client cannot mark a payment paid", () => assertFails(updateDoc(doc(alice, PAY), { status: "paid" })));
+await t("admin cannot change an amount", () => assertFails(updateDoc(doc(cash, PAY), { amount: 5 })));
+await t("admin clears the bell", () => assertSucceeds(updateDoc(doc(cash, PAY), { bell: false })));
+await t("payments cannot be deleted", () => assertFails(deleteDoc(doc(owner, PAY))));
+for (const c of ["smsLog/x", "jobs/daily", "preview_payments/x", "preview_invoices/x"]) await t(`${c} is closed to everyone`, async () => { await assertFails(getDoc(doc(owner, c))); await assertFails(setDoc(doc(owner, c), { a: 2 })); });
+await t("admin writes an internal note", () => assertSucceeds(setDoc(doc(desk, "staffNotes/bookings_PJBNOTE123"), { note: "Late payer", updatedAt: serverTimestamp(), updatedBy: "desk@gmail.com" })));
+await t("admin reads an internal note", () => assertSucceeds(getDoc(doc(desk, "staffNotes/bookings_PJBNOTE123"))));
+for (const [who, db] of [["client", alice], ["visitor", anon], ["invoice-only admin", cash]]) await t(`${who} cannot read internal notes`, async () => { await assertFails(getDoc(doc(db, "staffNotes/bookings_PJBNOTE123"))); await assertFails(getDocs(collection(db, "staffNotes"))); await assertFails(getDoc(doc(db, "staffNotes/bookings_NONE"))); });
+await t("client cannot write internal notes", () => assertFails(setDoc(doc(alice, "staffNotes/bookings_PJBNOTE123"), { note: "x" })));
+await t("notes only under a booking or order", () => assertFails(setDoc(doc(desk, "staffNotes/other"), { note: "x" })));
+await t("admin still updates a booking that has an old note", () => assertSucceeds(updateDoc(doc(desk, "bookings/PJBNOTE123"), { adminNote: "Hello" })));
+await t("an old note cannot be changed on the booking", () => assertFails(updateDoc(doc(desk, "bookings/PJBNOTE123"), { internalNote: "new" })));
+await t("the move: copy the note and take it off the booking", () => assertSucceeds((() => { const b = writeBatch(desk); b.set(doc(desk, "staffNotes/bookings_PJBNOTE123"), { note: "private", updatedAt: serverTimestamp(), updatedBy: "d" }); b.update(doc(desk, "bookings/PJBNOTE123"), { internalNote: deleteField() }); return b.commit(); })()));
+await t("a note cannot be put back on the booking", () => assertFails(updateDoc(doc(desk, "bookings/PJBNOTE123"), { internalNote: "again" })));
+await t("notes can be found for the move", () => assertSucceeds(getDocs(query(collection(desk, "bookings"), orderBy("internalNote")))));
+await t("admin deletes a note", () => assertSucceeds(deleteDoc(doc(desk, "staffNotes/bookings_PJBNOTE123"))));
 
 console.log("Photos");
 const photo = "data:image/jpeg;base64," + "A".repeat(60000);

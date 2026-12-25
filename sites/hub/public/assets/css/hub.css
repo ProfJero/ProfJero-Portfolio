@@ -360,8 +360,8 @@ fieldset.field legend { font-weight: 600; font-size: .9rem; margin-bottom: 6px; 
 .radio { display: flex !important; gap: 10px; align-items: center; min-height: 44px; font-weight: 500; }
 .radio input { width: 20px; height: 20px; flex: none; accent-color: var(--brand); }
 dl.inv dd { white-space: nowrap; }
-@media (max-width: 480px) { dl.inv { gap: 8px; } dl.inv dd { font-size: .92rem; } dl.inv dt { font-size: .68rem; } }
-@media (max-width: 350px) { dl.inv { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { dl.inv { gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.inv-pill { white-space: nowrap; }
 /* Narrow cards: every step stays visible, with the name of the current one only. */
 @media (max-width: 1000px) {
   .portal .timeline-h { overflow: visible; padding-top: 5px; }
@@ -376,8 +376,27 @@ dl.inv dd { white-space: nowrap; }
 .stages li p { margin: 4px 0 10px; }
 .stages li .btn-row { gap: 8px; }
 .inv-due { max-width: 820px; margin: 0 auto 16px; padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: center; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
-.inv-due .btn { margin-left: auto; }
-@media (max-width: 480px) { .inv-due .btn { margin-left: 0; width: 100%; } }
+.inv-due > .btn, .inv-due-btns { margin-left: auto; }
+.inv-due-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 480px) { .inv-due > .btn, .inv-due-btns, .inv-due-btns .btn { margin-left: 0; width: 100%; } }
+.inv-paid { max-width: 820px; margin: 0 auto 16px; padding: 4px 16px; list-style: none; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.inv-paid li { display: flex; flex-wrap: wrap; gap: 4px 16px; justify-content: space-between; align-items: center; min-height: 44px; }
+.inv-paid li + li { border-top: 1px solid var(--line); }
+.inv-paid a, .receipts a, .inv-banner a { text-decoration: underline; }
+.inv-paid a { display: inline-flex; gap: 8px; align-items: center; min-height: 32px; }
+.inv-banner a { color: inherit; font-weight: 700; }
+:root[data-theme="dark"] .inv-pill:is(.st-partial, .st-paid, .st-accepted, .st-draft, .st-void, .st-converted) { color: var(--text); }
+.receipts { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 10px 0 0; font-size: .9rem; }
+.receipts a { display: inline-flex; gap: 8px; align-items: center; min-height: 32px; }
+.pay-modal { max-width: min(520px, 94vw); margin: auto; }
+.pay-modal .modal-head h2 { margin: 0; font-size: 1.05rem; flex: 1; }
+.pay-modal .btn-block { width: 100%; margin: 16px 0 12px; }
+.pay-modal fieldset { border: 0; padding: 0; margin: 14px 0; }
+.pay-modal legend { font-weight: 700; padding: 0; }
+.pay-sum { width: 100%; border-collapse: collapse; }
+.pay-sum th { text-align: left; font-weight: 500; padding: 6px 0; } .pay-sum td { text-align: right; font-weight: 700; white-space: nowrap; }
+.pay-sum .sum :is(th, td) { border-top: 1px solid var(--line); padding-top: 10px; font-size: 1.1rem; font-weight: 800; }
+.pay-err { margin: 14px 0 0; padding: 10px 14px; border-radius: 10px; color: var(--text); background: color-mix(in srgb, var(--red) 12%, var(--surface)); }
 .portal-view:focus { outline: none; }
 .pv-head { margin-bottom: 20px; }
 .pv-head.row { display: flex; justify-content: space-between; align-items: flex-end; gap: 14px; flex-wrap: wrap; }

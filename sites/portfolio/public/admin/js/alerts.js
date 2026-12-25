@@ -48,7 +48,7 @@ export function dismiss(id, ms = 864e5) {
   recompute();
 }
 
-const data = { bookings: [], orders: [], invoices: [], projects: [], threads: [], messages: [], reviews: [] };
+const data = { bookings: [], orders: [], invoices: [], projects: [], threads: [], messages: [], reviews: [], payments: [] };
 let alerts = [], listeners = [], onCount = () => { }, seen = null, timer;
 export const getAlerts = () => alerts;
 export function onAlerts(cb) { listeners.push(cb); cb(alerts); return () => { listeners = listeners.filter(l => l !== cb); }; }
@@ -81,6 +81,11 @@ function compute() {
       const dl = new Date(`${o.deadline}T17:00`).getTime();
       if (dl - now < 2 * D) add({ id: `or-${o.id}-deadline`, level: dl < now ? "danger" : "warning", icon: "fa-solid fa-hourglass-half", area: "requests", title: `${dl < now ? "Order deadline passed" : "Order deadline soon"}: ${o.name}`, detail: `${o.product} · needed by ${new Date(dl).toLocaleDateString("en-GB")}`, href: `#/orders/${o.id}`, at: dl });
     }
+  }
+  for (const p of data.payments) {   // online payments, until the invoice is opened
+    const who = p.clientName || p.email || "a client", at = Date.parse(p.paidAt || p.updatedAt) || now, sum = `GH₵ ${(Number(p.amount) || 0).toLocaleString("en-GH", { minimumFractionDigits: 2 })}`;
+    add(p.status === "review" ? { id: `py-${p.id}`, level: "danger", icon: "fa-solid fa-magnifying-glass-dollar", area: "invoices", title: `Check an online payment from ${who}`, detail: `${p.number} · ${p.problem || "It didn't match"} · ${p.ref}`, href: `#/invoices/${p.invoice}`, at }
+      : { id: `py-${p.id}`, level: "warning", tag: "New", icon: "fa-solid fa-circle-dollar-to-slot", area: "invoices", title: `${sum} received from ${who}`, detail: `${p.number} · paid online ${timeAgo(new Date(at))}`, href: `#/invoices/${p.invoice}`, at });
   }
   for (const i of data.invoices) {
     const balance = (Number(i.total) || 0) - (Number(i.amountPaid) || 0);
@@ -161,7 +166,7 @@ export function alertRow(a, { actions = true } = {}) {
   return `<div class="alert-row lvl-${a.level}" data-alert="${esc(a.id)}">
     <span class="alert-icon"><i class="${a.icon}"></i></span>
     <a class="alert-body" href="${esc(a.href)}"><strong>${esc(a.title)}</strong><small>${esc(a.detail)}</small></a>
-    <span class="alert-lvl">${LEVEL[a.level]}</span>
+    <span class="alert-lvl">${a.tag || LEVEL[a.level]}</span>
     ${actions ? `<button class="icon-btn sm" type="button" data-snooze="${esc(a.id)}" title="Snooze for a day" aria-label="Snooze for a day"><i class="fa-regular fa-clock"></i></button>` : ""}
   </div>`;
 }
@@ -204,6 +209,7 @@ export async function startAlerts(opts = {}) {
     watch("orders", fb.query(col("orders"), fb.where("status", "in", ["requested", "quoted", "approved", "in-production", "ready"])));
   }
   if (can("invoices")) watch("invoices", fb.query(col("invoices"), fb.where("status", "in", ["draft", "sent", "partial"])));
+  if (can("invoices")) watch("payments", fb.query(col("payments"), fb.where("bell", "==", true)));
   if (can("clients")) {
     watch("projects", col("clientProjects"));
     watch("reviews", fb.query(col("reviews"), fb.where("status", "==", "pending")));

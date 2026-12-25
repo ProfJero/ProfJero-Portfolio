@@ -62,6 +62,20 @@ export function computeTotals(inv) {
   return { subtotal, discount, taxable, taxes, taxTotal, total, paid, balance: r2(Math.max(0, total - paid)) };
 }
 
+// ---------- paying ----------
+/** Our terms: 50% upfront, 50% on delivery. */
+export const DEPOSIT = .5;
+/** Added when a client pays online; ProfJero absorbs the rest of Paystack's charge. Mobile Money sent directly is free. */
+export const ONLINE_FEE_PCT = .5;
+export const FEE_TERMS = `Paying online adds an online payment fee of ${ONLINE_FEE_PCT}%, shown before you pay. Paying by Mobile Money directly to our number has no fee.`;
+/** What a client can choose to pay now: the rest of the deposit (when that is less than everything) and the full balance. */
+export function payOptions(inv) {
+  const t = computeTotals(inv), deposit = r2(t.total * DEPOSIT - t.paid);
+  if (inv.kind === "quote" || t.balance <= 0) return [];
+  return [...(deposit > 0 && deposit < t.balance ? [{ key: "deposit", label: t.paid > 0 ? "Rest of the 50% deposit" : "Deposit (50%)", amount: deposit }] : []), { key: "balance", label: t.paid > 0 ? "Full balance" : "Full amount", amount: t.balance }];
+}
+export const withFee = amount => { const fee = r2(amount * ONLINE_FEE_PCT / 100); return { amount: r2(amount), fee, total: r2(amount + fee) }; };
+
 /** Status shown to people: overdue is derived from the due date, never stored. */
 export function displayStatus(inv, now = new Date()) {
   if (inv.kind === "quote") return inv.status;
@@ -87,6 +101,9 @@ export function renderInvoiceDoc(inv, bizIn = {}, { origin = "" } = {}) {
   const pay = biz.payment || {};
   const momo = (pay.momo || []).filter(m => m.number);
   const showPay = !quote && inv.showPayment !== false && (momo.length || pay.bankName || pay.paystackLink);
+  // The online fee is part of the terms on every invoice that can still be paid, or was paid online.
+  const feeApplies = !quote && st !== "void" && (t.balance > 0 || (inv.payments || []).some(p => p.fee > 0)) && !/online payment fee/i.test(inv.termsText || "");
+  const terms = [inv.termsText, feeApplies ? FEE_TERMS : ""].filter(Boolean).join(" ");
   const stamp = st === "paid" ? "PAID" : st === "void" ? "VOID" : st === "overdue" ? "OVERDUE" : st === "draft" ? "DRAFT" : "";
   return `<article class="inv-doc tpl-${esc(inv.template || biz.template || "modern")}" style="--inv-accent:${accent}">
   ${stamp ? `<div class="inv-stamp st-${st}" aria-hidden="true">${stamp}</div>` : ""}
@@ -130,7 +147,7 @@ export function renderInvoiceDoc(inv, bizIn = {}, { origin = "" } = {}) {
         ${pay.paystackLink ? `<p><span class="pay-ico">Card</span> Pay online: <a href="${esc(safeUrl(pay.paystackLink))}">${esc(pay.paystackLink.replace(/^https?:\/\//, ""))}</a></p>` : ""}
         <p class="pay-ref">Please use <b>${esc(inv.number || "the invoice number")}</b> as your payment reference.</p></div>` : ""}
       ${inv.notes ? `<div><h2>Notes</h2><p>${nl2br(inv.notes)}</p></div>` : ""}
-      ${inv.termsText ? `<div><h2>Terms &amp; conditions</h2><p>${nl2br(inv.termsText)}</p></div>` : ""}
+      ${terms ? `<div><h2>Terms &amp; conditions</h2><p>${nl2br(terms)}</p></div>` : ""}
     </div>
     <table class="inv-totals"><tbody>
       <tr><th>Subtotal</th><td>${money(t.subtotal)}</td></tr>
@@ -142,5 +159,33 @@ export function renderInvoiceDoc(inv, bizIn = {}, { origin = "" } = {}) {
   </section>
   ${(biz.signatureName || biz.signatureImage) ? `<section class="inv-sign">${biz.signatureImage ? `<img src="${esc(safeUrl(biz.signatureImage))}" alt="Signature">` : ""}<span>${esc(biz.signatureName || "")}</span><small>${esc(biz.signatureTitle || "Authorised signature")}</small></section>` : ""}
   <footer class="inv-foot">${esc(biz.footer || "Thank you for your business!")}${inv.einvoiceRef ? ` · E-VAT invoice no. ${esc(inv.einvoiceRef)}` : ""}</footer>
+</article>`;
+}
+
+const CHANNEL = { mobile_money: "Mobile Money", card: "Card" };
+export const paidWith = p => p.method === "paystack" ? `${CHANNEL[p.channel] || "Online"} (Paystack)` : PAY_METHODS[p.method] || "Other";
+
+/** Receipt for one payment on an invoice, in the same A4 layout. */
+export function renderReceiptDoc(inv, payment, bizIn = {}, { origin = "" } = {}) {
+  const biz = { ...INVOICE_DEFAULTS, ...bizIn };
+  for (const k of ["phone", "email", "footer"]) biz[k] = updateContact(biz[k]);
+  const list = inv.payments || [], upTo = list.slice(0, list.indexOf(payment) + 1), t = computeTotals({ ...inv, payments: upTo });
+  const accent = /^#[0-9a-f]{6}$/i.test(biz.accent || "") ? biz.accent : "#0A60EE", fee = Number(payment.fee) || 0;
+  const row = (k, v, cls = "") => `<tr${cls ? ` class="${cls}"` : ""}><th>${k}</th><td>${v}</td></tr>`;
+  return `<article class="inv-doc rct" style="--inv-accent:${accent}">
+  <header class="inv-top">
+    <div class="inv-from"><img class="inv-logo" src="${esc(safeUrl(biz.logo || "") || `${origin}/assets/img/brand/icon-512.png`)}" alt="" width="56" height="56">
+      <div><h2>${esc(biz.businessName || "ProfJero")}</h2><p>${nl2br([biz.address, [biz.phone, biz.email].filter(Boolean).join(" · "), biz.website].filter(Boolean).join("\n"))}</p>${biz.tin ? `<p><b>TIN:</b> ${esc(biz.tin)}</p>` : ""}</div></div>
+    <div class="inv-title"><h1>RECEIPT</h1><table class="inv-meta"><tbody>${row("Receipt no.", `${esc(inv.number || "")}-R${upTo.length}`)}${row("Date paid", fmtDay(payment.date))}${row("Invoice no.", esc(inv.number || ""))}</tbody></table></div>
+  </header>
+  <section class="inv-parties"><div><h2>Received from</h2><p><b>${esc(inv.clientName || "")}</b>${inv.clientCompany ? `<br>${esc(inv.clientCompany)}` : ""}<br>${esc(inv.email || "")}</p></div>
+    <div class="inv-due-box"><span>Amount received</span><strong>${money(payment.amount)}</strong><small>towards ${esc(inv.number || "your invoice")}</small></div></section>
+  ${inv.subject ? `<p class="inv-subject"><b>For:</b> ${esc(inv.subject)}</p>` : ""}
+  <section class="inv-bottom">
+    <div class="inv-notes"><div><h2>Paid with</h2><p>${esc(paidWith(payment))}</p></div>${payment.reference ? `<div><h2>Payment reference</h2><p class="rct-ref">${esc(payment.reference)}</p></div>` : ""}</div>
+    <table class="inv-totals"><tbody>${row("Towards the invoice", money(payment.amount))}${fee ? row(`Online payment fee (${ONLINE_FEE_PCT}%)`, money(fee)) : ""}${row("Total paid", money(payment.amount + fee), "inv-grand")}
+      ${row("Invoice total", money(t.total))}${row("Paid so far", money(t.paid))}${row("Left to pay", money(t.balance), "inv-balance")}</tbody></table>
+  </section>
+  <footer class="inv-foot">${esc(biz.footer || "Thank you for your business!")}</footer>
 </article>`;
 }

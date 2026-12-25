@@ -1,0 +1,82 @@
+// "Pay now" for invoices: choose the deposit or the full amount, see the fee, then go to Paystack.
+// The browser never decides whether something was paid: the server asks Paystack (workers/portal-api).
+import { esc } from "./utils.js";
+import { computeTotals, payOptions, withFee, ONLINE_FEE_PCT, money } from "./invoice-doc.js";
+import { isDemo, IS_LOCAL } from "./preview.js";
+
+const API = "/api/portal";
+const demoSession = () => {
+  if (!isDemo()) return undefined;
+  let s = localStorage.getItem("pj_demo_session");
+  if (!s) localStorage.setItem("pj_demo_session", s = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join(""));
+  return s;
+};
+async function post(path, body) {
+  const r = await fetch(`${API}/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, demo: demoSession() }) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(d.error || "Something went wrong. Please try again."), d, { shown: !!d.error });
+  return d;
+}
+
+let on;
+/** Is online payment switched on? The test account always shows the button. */
+export const canPayOnline = () => on ||= isDemo() ? Promise.resolve(true) : fetch(`${API}/status`).then(r => r.json()).then(d => d.pay === "live").catch(() => false);
+export const owes = inv => inv.kind !== "quote" && !["void", "draft", "converted"].includes(inv.status) && computeTotals(inv).balance > 0;
+
+/** Radio buttons for how much to pay (also used by "I've paid by MoMo"). */
+export const amountChoices = (inv, name, extra = "") => payOptions(inv).map((o, i) => `<label class="radio"><input type="radio" name="${name}" value="${o.key}" data-amount="${o.amount}"${i ? "" : " checked"}> <span>${o.label}: <b>${money(o.amount)}</b></span></label>`).join("") + extra;
+
+export function openPay(inv) {
+  const t = computeTotals(inv), box = document.createElement("dialog");
+  box.className = "modal pay-modal"; box.setAttribute("aria-labelledby", "pay-title");
+  box.innerHTML = `<div class="modal-box"><div class="modal-head"><h2 id="pay-title">Pay ${esc(inv.number)}</h2><button type="button" class="icon-btn" data-x aria-label="Close"><i class="fa-solid fa-xmark"></i></button></div>
+    <div class="modal-body pad"><form novalidate>
+      <dl class="inv"><div><dt>Total</dt><dd>${money(t.total)}</dd></div><div><dt>Paid</dt><dd>${money(t.paid)}</dd></div><div><dt>Left to pay</dt><dd class="due">${money(t.balance)}</dd></div></dl>
+      <fieldset class="field full"><legend>How much do you want to pay?</legend>${amountChoices(inv, "pay")}</fieldset>
+      <table class="pay-sum" aria-live="polite"><tbody></tbody></table>
+      <p class="pay-err" role="alert" hidden></p>
+      <button class="btn btn-primary btn-block" type="submit"></button>
+      <p class="muted small">You pay with Mobile Money or card on Paystack's secure page. Paying by Mobile Money directly to our number has no fee.</p></form></div></div>`;
+  document.body.append(box);
+  const $ = s => box.querySelector(s), btn = $("[type=submit]"), err = $(".pay-err");
+  const pick = () => { const i = $("input[name=pay]:checked"); return { option: i.value, ...withFee(Number(i.dataset.amount)) }; };
+  const paint = () => {
+    const c = pick(); err.hidden = true;
+    $("tbody").innerHTML = `<tr><th>Towards the invoice</th><td>${money(c.amount)}</td></tr><tr><th>Online payment fee (${ONLINE_FEE_PCT}%)</th><td>${money(c.fee)}</td></tr><tr class="sum"><th>You pay now</th><td>${money(c.total)}</td></tr>`;
+    btn.innerHTML = `<i class="fa-solid fa-lock"></i> Pay ${money(c.total)}`;
+  };
+  $("fieldset").onchange = paint; paint();
+  const close = () => { box.close(); box.remove(); };
+  $("[data-x]").onclick = close; box.oncancel = e => { e.preventDefault(); close(); };
+  box.onclick = e => { if (e.target === box) close(); };
+  $("form").onsubmit = async e => {
+    e.preventDefault(); const c = pick(); btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Opening Paystack…';
+    try {
+      const r = await post("pay/start", { invoice: inv.id, option: c.option, expect: Math.round(c.total * 100) });
+      if (r.paid) return location.assign(`/invoice/?id=${encodeURIComponent(inv.id)}&pay=${encodeURIComponent(r.reference)}`);
+      if (new URL(r.url).origin !== "https://checkout.paystack.com" && !IS_LOCAL) throw new Error("bad address");
+      location.assign(r.url);
+    } catch (x) { console.error(x); paint(); btn.disabled = false; err.textContent = x.shown ? x.message : "We couldn't open the payment page. You have not been charged. Please try again."; err.hidden = false; }
+  };
+  // Coming back with the browser's Back button: make the button usable again.
+  addEventListener("pageshow", ev => { if (ev.persisted && box.isConnected) { btn.disabled = false; paint(); } });
+  box.showModal();
+}
+
+/** Asks the server about a payment until it is settled. Mobile Money can take a minute or two. */
+export async function confirmPayment(fb, invoice, reference) {
+  let r = { state: "pending" };
+  for (const wait of [0, 2, 3, 4, 5, 6, 10, 15, 15, 20, 20, 20]) {
+    if (wait) await new Promise(ok => setTimeout(ok, wait * 1000));
+    try { r = await post("pay/confirm", { invoice, reference }); } catch (e) { if (e.shown) console.warn(e.message); }
+    if (r.state !== "pending") break;
+  }
+  if (r.payment && isDemo()) {   // the test account's records live in this browser
+    const ref = fb.doc(fb.db, "invoices", invoice), inv = (await fb.getDoc(ref)).data();
+    if (!(inv.payments || []).some(p => p.id === r.payment.id)) {
+      const payments = [...(inv.payments || []), r.payment], t = computeTotals({ ...inv, payments });
+      await fb.updateDoc(ref, { payments, amountPaid: t.paid, balance: t.balance, status: t.balance <= 0 ? "paid" : "partial" });
+    }
+  }
+  return r.state;
+}

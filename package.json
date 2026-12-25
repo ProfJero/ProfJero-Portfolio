@@ -13,6 +13,7 @@
     "test:rules": "firebase emulators:exec --only firestore \"node tests/rules.test.mjs\"",
     "test:chat-worker": "node --test workers/chat-api/src/index.test.js",
     "test:portal-api": "node --test workers/portal-api/src/index.test.js",
+    "test:payments": "firebase emulators:exec --only firestore --project jerohub-1 \"node --test workers/portal-api/src/payments.test.js\"",
     "deploy:rules": "firebase deploy --only firestore:rules"
   },
   "devDependencies": {

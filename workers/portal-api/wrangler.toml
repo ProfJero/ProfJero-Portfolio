@@ -1,16 +1,8 @@
-# Sends the client portal's SMS updates through ProfJero Connect.
-# Not published yet. Before the first deploy, add the two secrets:
-#   npx wrangler secret put FIREBASE_SERVICE_ACCOUNT   (the whole JSON key file)
-#   npx wrangler secret put CONNECT_API_KEY            (ProfJero Connect secret key, pk_live_…)
-# Then set PORTAL_API_URL in shared/assets/js/config.js.
-name = "profjero-portal-api"
-main = "src/index.js"
+# Only the timer for the portal's morning job. Payments and SMS run inside the Hub itself
+# (sites/hub/functions/api/portal), and their keys are in the profjerohub Pages project.
+name = "profjero-portal-cron"
+main = "src/cron.js"
 compatibility_date = "2026-10-21"
 
-[vars]
-CONNECT_URL = "https://profjero-sms-api-prod.amoakob947.workers.dev"
-SMS_SENDER = "PJ-Connect"
-SMS_ENABLED = "0"          # "1" sends; anything else only records what would have been sent
-
 [triggers]
-crons = ["0 9 * * *"]      # 9:00 am in Ghana: reminders, and another try for failed messages
+crons = ["0 9-12 * * *"]   # Ghana is on UTC

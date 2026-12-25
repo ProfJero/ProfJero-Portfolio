@@ -152,6 +152,9 @@ service cloud.firestore {
         && (d.get('uid', null) == null || (signedIn() && d.get('uid', null) == request.auth.uid));
     }
 
+    // Internal notes used to be saved on the record. They may be taken off it, never put back.
+    function noInternalNote() { return !('internalNote' in data()) || !changed().hasAny(['internalNote']); }
+
     // Booking id = its reference code (random, unguessable) so guests can track with it.
     match /bookings/{ref} {
       allow get: if true;
@@ -162,12 +165,20 @@ service cloud.firestore {
         && str(data().mode, 2, 20) && str(data().date, 10, 10) && str(data().time, 3, 20)
         && optStr(data(), 'source', 20)
         && contactOk(data()) && data().status == 'pending' && data().createdAt == request.time;
-      allow update: if can('requests')
+      allow update: if (can('requests') && noInternalNote())
         || (isOwnerOf(resource) && onlyChanged(['status', 'clientNote', 'updatedAt']) && data().status == 'cancelled'
             && resource.data.status in ['pending', 'confirmed'] && optStr(data(), 'clientNote', 500))
         || (isOwnerOf(resource) && onlyChanged(['rescheduleRequest', 'updatedAt']) && data().rescheduleRequest is map
             && data().rescheduleRequest.size() <= 4 && resource.data.status in ['pending', 'confirmed']);
       allow delete: if can('requests');
+    }
+
+    // Internal notes about a booking or order: never on the record itself, which the client can read.
+    // Id = "bookings_<ref>" or "orders_<ref>".
+    match /staffNotes/{id} {
+      allow read, delete: if can('requests');
+      allow create, update: if can('requests') && id.matches('^(bookings|orders)_.+$')
+        && data().keys().hasOnly(['note', 'updatedAt', 'updatedBy']) && str(data().note, 1, 5000);
     }
 
     // Product-branding quote requests and orders.
@@ -183,7 +194,7 @@ service cloud.firestore {
         && optStr(data(), 'projectType', 40) && optStr(data(), 'timeline', 40) && optStr(data(), 'links', 1000)
         && (!('fileCount' in data()) || (data().fileCount is int && data().fileCount >= 0 && data().fileCount <= 5))
         && contactOk(data()) && data().status == 'requested' && data().createdAt == request.time;
-      allow update: if can('requests')
+      allow update: if (can('requests') && noInternalNote())
         || (isOwnerOf(resource) && onlyChanged(['status', 'clientNote', 'updatedAt']) && optStr(data(), 'clientNote', 500) && (
              (resource.data.status == 'quoted' && data().status in ['approved', 'declined'])
           || (resource.data.status in ['requested', 'quoted'] && data().status == 'cancelled')));
@@ -255,6 +266,12 @@ service cloud.firestore {
         // The client (or anyone holding the link) may only record that it was viewed.
         || (resource.data.status != 'draft' && onlyChanged(['viewedAt', 'viewCount'])
             && data().viewedAt == request.time && data().viewCount == resource.data.get('viewCount', 0) + 1);
+    }
+    // Online payments. Written only by the Hub's server, after Paystack confirms them.
+    // An admin can see them and clear the bell; nobody can add or change a payment from a browser.
+    match /payments/{ref} {
+      allow read: if can('invoices');
+      allow update: if can('invoices') && onlyChanged(['bell']) && data().bell == false;
     }
     // Sequential numbers (INV-2026-0001) handed out in a transaction.
     match /counters/{id} { allow read, write: if can('invoices') || can('requests'); }

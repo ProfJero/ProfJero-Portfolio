@@ -24,7 +24,7 @@ const load = () => { try { docs = thaw(JSON.parse(localStorage.getItem(KEY))); }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(freeze(docs))); } catch { /* full: keep in memory */ } };
 load();
 if (!docs) { docs = demoDocs(ms => new Timestamp(ms)); save(); }
-export function resetDemo() { localStorage.removeItem(KEY); }
+export function resetDemo() { localStorage.removeItem(KEY); localStorage.removeItem("pj_demo_session"); }
 
 // ---------- values that are worked out when they are written ----------
 class Op { constructor(fn) { this.fn = fn; } }

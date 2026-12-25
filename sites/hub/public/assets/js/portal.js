@@ -11,6 +11,7 @@ import { initPWA } from "./pwa.js";
 import { mountChat } from "./chat-kit.js";
 import { plainText } from "./chat-format.js";
 import { chooseQuote } from "./quotes.js";
+import { canPayOnline, openPay, amountChoices, owes } from "./pay.js";
 import { notifyClient } from "./notify.js";
 import { CAN_DEMO, IS_LOCAL, isDemo, startDemo } from "./preview.js";
 
@@ -408,30 +409,31 @@ function invoiceCard(i) {
       <span class="inv-pill st-${st}">${STATUS_LABEL[st] || st}</span></header>
     <dl class="inv"><div><dt>Total</dt><dd>${gh(t.total)}</dd></div>${quote ? "" : `<div><dt>Paid</dt><dd>${gh(t.paid)}</dd></div><div><dt>Balance</dt><dd class="${t.balance > 0 ? "due" : "ok"}">${gh(t.balance)}</dd></div>`}</dl>
     ${!quote && t.paid > 0 && t.balance > 0 ? `<div class="progress" role="img" aria-label="${Math.round(t.paid / t.total * 100)}% paid"><span style="width:${t.paid / t.total * 100}%"></span></div>` : ""}
-    <div class="btn-row"><a class="btn btn-primary btn-sm" href="/invoice/?id=${encodeURIComponent(i.id)}" target="_blank" rel="noopener"><i class="fa-regular fa-file-lines"></i> View &amp; download</a>${!quote && i.status !== "void" && t.balance > 0 ? `<button type="button" class="btn btn-ghost btn-sm" data-momo="${esc(i.id)}"><i class="fa-solid fa-mobile-screen"></i> I've paid by MoMo</button>` : ""}${!quote && t.balance > 0 ? '<a class="btn btn-ghost btn-sm" href="#/messages"><i class="fa-regular fa-comments"></i> Ask about this invoice</a>' : ""}</div>
+    <div class="btn-row">${payOn && owes(i) ? `<button type="button" class="btn btn-primary btn-sm" data-pay="${esc(i.id)}"><i class="fa-solid fa-lock"></i> Pay now</button>` : ""}<a class="btn ${payOn && owes(i) ? "btn-ghost" : "btn-primary"} btn-sm" href="/invoice/?id=${encodeURIComponent(i.id)}" target="_blank" rel="noopener"><i class="fa-regular fa-file-lines"></i> View &amp; download</a>${owes(i) ? `<button type="button" class="btn btn-ghost btn-sm" data-momo="${esc(i.id)}"><i class="fa-solid fa-mobile-screen"></i> I've paid by MoMo</button>` : ""}${!quote && t.balance > 0 ? '<a class="btn btn-ghost btn-sm" href="#/messages"><i class="fa-regular fa-comments"></i> Ask about this invoice</a>' : ""}</div>
+    ${!quote && i.payments?.length ? `<p class="receipts">${i.payments.filter(p => p.id).map(p => `<a href="/invoice/?id=${encodeURIComponent(i.id)}&receipt=${encodeURIComponent(p.id)}" target="_blank" rel="noopener"><i class="fa-solid fa-receipt"></i> Receipt: ${gh(p.amount)}, ${fmtDay(p.date)}</a>`).join("")}</p>` : ""}
   </article>`;
 }
 // Paid by Mobile Money directly: tell the team, who check it and record the payment.
-const DEPOSIT = .5;   // our terms: 50% upfront, 50% on delivery
+let payOn = false;
+canPayOnline().then(v => { payOn = v; if (v && user && $("#pv") && route() === "invoices") renderInvoices(); });
+root.addEventListener("click", e => { const b = e.target.closest("[data-pay]"), inv = b && data.invoices.find(i => i.id === b.dataset.pay); if (inv) openPay(inv); });
 function momoDialog(id) {
   const inv = data.invoices.find(i => i.id === id); if (!inv) return;
-  const t = computeTotals(inv), half = Math.round(t.total * DEPOSIT * 100) / 100, deposit = t.paid < half ? half - t.paid : 0;
+  const t = computeTotals(inv);
   const accounts = [...(data.biz?.payment?.momo || [])].filter(m => m.number), momo = accounts.length ? accounts : INVOICE_DEFAULTS.payment.momo;
   const body = openModal("I've paid by MoMo", `<form id="mm-form" novalidate>
     <div class="callout"><i class="fa-solid fa-mobile-screen"></i><div>${momo.map(m => `<b>${esc(m.network || "Mobile Money")}</b>: ${esc(m.number)}${m.name ? ` (${esc(m.name)})` : ""}`).join("<br>")}<br>Reference: <b>${esc(inv.number)}</b></div></div>
     <dl class="inv" style="margin:14px 0"><div><dt>Total</dt><dd>${gh(t.total)}</dd></div><div><dt>Paid</dt><dd>${gh(t.paid)}</dd></div><div><dt>Left to pay</dt><dd class="due">${gh(t.balance)}</dd></div></dl>
     <fieldset class="field full"><legend>How much did you pay?</legend>
-      ${deposit && deposit < t.balance ? `<label class="radio"><input type="radio" name="mm" value="${deposit}" checked> Deposit (50%): <b>${gh(deposit)}</b></label>` : ""}
-      <label class="radio"><input type="radio" name="mm" value="${t.balance}"${deposit && deposit < t.balance ? "" : " checked"}> Full balance: <b>${gh(t.balance)}</b></label>
-      <label class="radio"><input type="radio" name="mm" value="other"> Another amount</label></fieldset>
+      ${amountChoices(inv, "mm", '<label class="radio"><input type="radio" name="mm" value="other"> Another amount</label>')}</fieldset>
     <div class="form-grid"><div class="field" id="mm-other" hidden><label for="mm-amount">Amount (GH₵)</label><input id="mm-amount" type="number" inputmode="decimal" min="1" step="0.01"></div>
       <div class="field"><label for="mm-ref">MoMo transaction ID <small class="muted">(from your SMS)</small></label><input id="mm-ref" maxlength="40" autocomplete="off"></div></div>
     <div class="form-foot"><small>We'll check it and update your invoice.</small><button class="btn btn-primary" type="submit">Tell the team</button></div></form>`, { wide: false, pad: true });
-  const chosen = () => $("input[name=mm]:checked", body).value;
+  const picked = () => $("input[name=mm]:checked", body), chosen = () => picked().value;
   $("fieldset", body).onchange = () => { $("#mm-other", body).hidden = chosen() !== "other"; if (chosen() === "other") $("#mm-amount", body).focus(); };
   $("#mm-form", body).onsubmit = async e => {
     e.preventDefault();
-    const amount = Number(chosen() === "other" ? $("#mm-amount", body).value : chosen()), txn = $("#mm-ref", body).value.trim();
+    const amount = Number(chosen() === "other" ? $("#mm-amount", body).value : picked().dataset.amount), txn = $("#mm-ref", body).value.trim();
     if (!(amount > 0)) { $("#mm-amount", body).focus(); return toast("Enter the amount you paid.", "error"); }
     if (txn.length < 4) { $("#mm-ref", body).focus(); return toast("Add the transaction ID from your MoMo SMS.", "error"); }
     const btn = $("button[type=submit]", body); btn.disabled = true;
@@ -445,7 +447,7 @@ function renderInvoices() {
   const list = data.invoices.filter(i => i.status !== "converted");
   const due = list.filter(i => i.kind !== "quote" && i.status !== "void").reduce((a, i) => a + computeTotals(i).balance, 0);
   $("#pv").innerHTML = `${verifyBanner()}<div class="pv-head"><h1>Invoices</h1><p>Your invoices and quotations from ProfJero. Open one to view, print or download it as a PDF.</p></div>
-    ${due > 0 ? `<div class="callout warn" style="margin-bottom:16px"><i class="fa-solid fa-wallet"></i><div>You have <b>${gh(due)}</b> to pay. Payment details (MoMo and bank) are on each invoice. Please use the invoice number as your reference.</div></div>` : ""}
+    ${due > 0 ? `<div class="callout warn" style="margin-bottom:16px"><i class="fa-solid fa-wallet"></i><div>You have <b>${gh(due)}</b> to pay. ${payOn ? "Pay online with Mobile Money or card, or send Mobile Money to the number on the invoice (no fee)." : "Payment details (MoMo and bank) are on each invoice."} If you send Mobile Money yourself, use the invoice number as your reference.</div></div>` : ""}
     <div class="p-list">${list.map(invoiceCard).join("") || empty("fa-solid fa-file-invoice-dollar", "No invoices yet. When we send you an invoice or quotation, it appears here.")}</div>`;
   // Opened from the invoice page's "I've paid by MoMo" button.
   if (/^inv_/.test(routeArg())) { const id = routeArg(); history.replaceState(null, "", "#/invoices"); momoDialog(id); }

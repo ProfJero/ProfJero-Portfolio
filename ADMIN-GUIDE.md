@@ -291,3 +291,21 @@ npm run dev:portfolio      # builds, then http://localhost:8788  (add ?emulator=
 npm run dev:hub            # builds, then http://localhost:8789
 npm run test:rules         # 141 security-rule tests
 ```
+
+## Online payments and SMS (client portal)
+
+The service runs inside the Hub at `/api/portal`. Its keys are secrets in Cloudflare: **Workers & Pages → profjerohub → Settings → Variables and Secrets**. Choose **Preview** or **Production** first; each has its own list. A new secret works from the next deployment.
+
+| Name | What it is |
+|---|---|
+| `PAYSTACK_SECRET_KEY` | Preview: `sk_test_…` only. Production: `sk_live_…` only. The wrong kind is refused. |
+| `FIREBASE_SERVICE_ACCOUNT` | The whole contents of the key file for `jerohub-1`. |
+| `CONNECT_API_KEY` | ProfJero Connect API key "Hub portal SMS". |
+| `GMAIL_USER`, `GMAIL_APP_PASSWORD` | The Gmail address that sends admin emails, and a Google app password for it. |
+| `SMS_TEST_TO` | Preview only, optional: the one phone number that preview SMS may go to. |
+
+- **Fee:** clients pay 0.5% when they pay online (`ONLINE_FEE_PCT` in `shared/assets/js/invoice-doc.js`). Mobile Money sent directly has no fee.
+- **Webhook:** Paystack → Settings → API Keys & Webhooks → `https://<hub address>/api/portal/pay/webhook`. Payments are also confirmed when the client returns, and by the morning job.
+- **Alerts:** a payment stays in the bell until you open its invoice. "Check an online payment" means the amount did not match, so nothing was added to the invoice.
+- **Previews** keep their own test records (`preview_…`) and can never change a real invoice.
+- **Tests:** `npm run test:portal-api`, `npm run test:payments`, `npm run test:rules`.

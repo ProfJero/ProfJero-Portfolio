@@ -24,7 +24,7 @@ sites/hub/
   public/                  Hub-only JS (hub, booking, portal …), hub.css, site.js (= "hub"), _headers …
   pages.mjs                build hook: generates every Hub page with SEO markup
 scripts/build.mjs          node scripts/build.mjs portfolio | hub | all  →  sites/<site>/dist
-firestore.rules, tests/    security rules for the shared database (141 tests)
+firestore.rules, tests/    security rules for the shared database (183 tests)
 ```
 
 **How a build works:** every JS module is first syntax-checked (`node --check`), so a typo fails the build instead of breaking the live site. `shared/` is copied, then `sites/<site>/public/` is laid on top (a site's own file wins, e.g. `site.js`), then that site's build hook runs. Finally every local `.js`/`.css` URL is stamped with `?v=<content hash>`, so visitors' browsers never mix files from two deployments. The output is `sites/<site>/dist/`, which is git-ignored and never edited by hand.

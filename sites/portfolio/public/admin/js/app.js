@@ -1,3 +1,4 @@
+import { migrateNotesOnce } from "./staff-notes.js";
 import { $, $$, fb, state, toast, esc, openDialog } from "./core.js";
 import { initTheme } from "/assets/js/ui.js";
 import { SITE } from "/assets/js/config.js";
@@ -219,6 +220,7 @@ async function startApp(u, rec) {
   if (can("requests")) {
     count(fb.query(fb.collection(fb.db, "bookings"), fb.where("status", "==", "pending")), "bookings", n => state.pendingBookings = n);
     count(fb.query(fb.collection(fb.db, "orders"), fb.where("status", "==", "requested")), "orders", n => state.newOrders = n);
+    migrateNotesOnce();
   }
   if (can("chat")) count(fb.query(fb.collection(fb.db, "threads"), fb.where("unreadAdmin", ">", 0)), "chat", n => state.unreadChats = n);
   if (can("chat")) {

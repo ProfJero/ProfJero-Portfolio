@@ -2,7 +2,7 @@
 // dashboard and Cloudflare Pages Functions. The Firebase web config is safe to
 // expose: access is enforced by Firestore security rules (see firestore.rules).
 import { SITE_ID } from "./site.js";
-import { IS_PREVIEW } from "./preview.js";
+import { IS_LOCAL, IS_PREVIEW } from "./preview.js";
 
 export const firebaseConfig = {
   apiKey: "AIzaSyCWY3uIJwE8Icl-L7GR4ueHKmzSxm2K3_8",
@@ -40,8 +40,9 @@ export const SITE = SITES[SITE_ID] || SITES.portfolio;
 // Example: "https://profjero-chat-api.<your-subdomain>.workers.dev/api/chat"
 export const CHAT_API_URL = IS_PREVIEW ? "/api/assistant" : "https://profjero-chat-api.profjero947.workers.dev/api/chat";
 
-// The portal service (workers/portal-api) that sends SMS updates. Empty = switched off.
-export const PORTAL_API_URL = "";
+// The Hub's own service for SMS updates and online payments (sites/hub/functions/api/portal).
+// It does nothing until its keys are added in Cloudflare. A preview only talks to its own preview.
+export const PORTAL_API_URL = IS_LOCAL ? "/api/portal" : `${IS_PREVIEW ? `https://${location.hostname.replace(/\.profjero\.pages\.dev$/, ".profjerohub.pages.dev")}` : common.hubUrl}/api/portal`;
 
 // Firebase JS SDK served from Google's CDN (no bundler needed).
 export const FIREBASE_SDK = "https://www.gstatic.com/firebasejs/10.12.2";

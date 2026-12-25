@@ -2,6 +2,7 @@
 import { $, $$, fb, esc, fmtDate, emptyState, confirmDialog, toast, downloadCsv, can } from "../core.js";
 import { timeAgo, toDate, orderTitle, isDigital, safeUrl } from "/assets/js/utils.js";
 import { notifyClient } from "/assets/js/notify.js";
+import { readNote, writeNote, deleteNote } from "../staff-notes.js";
 
 let unsub = null;
 export function destroy() { unsub?.(); unsub = null; }
@@ -83,7 +84,7 @@ export async function render(view, { name, params }) {
           ${name === "orders" ? `<div class="f"><label for="r-amount">Quote amount (GH₵)</label><input id="r-amount" type="number" min="0" step="0.01" value="${esc(r.quoteAmount ?? "")}"></div>
             <div class="f full"><label for="r-qnote">Quote details for the client</label><textarea id="r-qnote" rows="3" placeholder="What's included, delivery, payment terms…">${esc(r.quoteNote || "")}</textarea></div>` : ""}
           <div class="f full"><label for="r-note">Note to client (shown on tracking & portal)</label><textarea id="r-note" rows="2">${esc(r.adminNote || "")}</textarea></div>
-          <div class="f full"><label for="r-internal">Internal notes (only admins see this)</label><textarea id="r-internal" rows="2">${esc(r.internalNote || "")}</textarea></div>
+          <div class="f full"><label for="r-internal">Internal notes (only admins see this)</label><textarea id="r-internal" rows="2" disabled placeholder="Loading…"></textarea><span class="help" id="r-internal-help">Kept in a separate place that clients can't open.</span></div>
         </div>
         <div class="form-foot" style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
           ${name === "orders" ? `<button class="btn btn-ghost btn-sm" type="button" id="r-send-quote"><i class="fa-solid fa-paper-plane"></i> Save & mark as quoted</button>` : `<button class="btn btn-ghost btn-sm" type="button" data-quick="confirmed"><i class="fa-solid fa-check"></i> Confirm</button>`}
@@ -91,17 +92,22 @@ export async function render(view, { name, params }) {
         </div>
       </form>`;
     if (matchMedia("(max-width:900px)").matches) $("#r-back").style.display = "";
+    readNote(name, r).then(n => { const el = $("#r-internal"); if (el && selected === r.id && el.disabled) { el.value = el.dataset.was = n; el.disabled = false; el.placeholder = ""; } })
+      .catch(() => { const el = $("#r-internal"); if (el && selected === r.id) { el.placeholder = "Not available"; $("#r-internal-help").textContent = "Internal notes need the new security rules. Publish firestore.rules (see ADMIN-GUIDE.md)."; } });
   }
 
   async function save(extra = {}) {
     const r = all.find(x => x.id === selected);
-    const upd = { status: $("#r-status").value, adminNote: $("#r-note").value.trim(), internalNote: $("#r-internal").value.trim(), updatedAt: fb.serverTimestamp(), ...extra };
+    const upd = { status: $("#r-status").value, adminNote: $("#r-note").value.trim(), updatedAt: fb.serverTimestamp(), ...extra };
     if (name === "bookings") {
       const d = $("#r-date").value, t = $("#r-time").value;
       if (d && t && (d !== r.date || t !== r.time)) { upd.date = d; upd.time = t; if (!upd.adminNote || upd.adminNote === r.adminNote) upd.adminNote = `Moved to ${d} at ${t}.`; }
     } else upd.deadline = $("#r-deadline").value || null;
     if (name === "orders") { const a = $("#r-amount").value; upd.quoteAmount = a === "" ? null : Number(a); upd.quoteNote = $("#r-qnote").value.trim(); }
-    try { await fb.updateDoc(fb.doc(fb.db, name, r.id), upd); toast("Saved — the client sees the update"); notifyClient(fb, name, r.id); } catch (e) { toast(e.message, "error"); }
+    try {
+      const box = $("#r-internal"), note = box.value.trim();
+      if (!box.disabled && (note !== box.dataset.was || "internalNote" in r)) { await writeNote(name, r.id, note); if ("internalNote" in r) upd.internalNote = fb.deleteField(); }
+      await fb.updateDoc(fb.doc(fb.db, name, r.id), upd); toast("Saved — the client sees the update"); notifyClient(fb, name, r.id); } catch (e) { toast(e.message, "error"); }
   }
 
   view.addEventListener("click", async e => {
@@ -140,7 +146,7 @@ export async function render(view, { name, params }) {
       const upd = rs.dataset.resched === "accept" ? { date: r.rescheduleRequest.date, time: r.rescheduleRequest.time, status: "confirmed", rescheduleRequest: null, adminNote: `Moved to ${r.rescheduleRequest.date} at ${r.rescheduleRequest.time}.` } : { rescheduleRequest: null };
       await fb.updateDoc(fb.doc(fb.db, name, r.id), upd); toast(rs.dataset.resched === "accept" ? "Rescheduled" : "Request dismissed"); notifyClient(fb, name, r.id); return;
     }
-    if (e.target.closest("[data-del]") && await confirmDialog(`Delete ${cfg.label} <b>${esc(r.ref || r.id)}</b>?`)) { if (r.fileCount) for (let i = 1; i <= 5; i++) await fb.deleteDoc(fb.doc(fb.db, "orders", r.id, "files", `f${i}`)); await fb.deleteDoc(fb.doc(fb.db, name, r.id)); selected = null; toast("Deleted"); }
+    if (e.target.closest("[data-del]") && await confirmDialog(`Delete ${cfg.label} <b>${esc(r.ref || r.id)}</b>?`)) { if (r.fileCount) for (let i = 1; i <= 5; i++) await fb.deleteDoc(fb.doc(fb.db, "orders", r.id, "files", `f${i}`)); await deleteNote(name, r.id); await fb.deleteDoc(fb.doc(fb.db, name, r.id)); selected = null; toast("Deleted"); }
   });
   view.addEventListener("submit", e => { if (e.target.id === "r-form") { e.preventDefault(); save(); } });
   $("#r-q").addEventListener("input", e => { q = e.target.value.trim().toLowerCase(); paint(); });
