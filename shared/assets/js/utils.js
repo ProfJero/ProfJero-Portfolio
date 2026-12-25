@@ -120,3 +120,9 @@ export function hueFrom(str = "") {
 export const isEmail = e => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(e || "").trim());
 
 export const byOrder = (a, b) => (a.order ?? 999) - (b.order ?? 999);
+
+// ---------- quotes and client projects (portal, tracking page and admin) ----------
+export const isDigital = o => o.category === "Digital project";
+export const orderTitle = o => isDigital(o) ? o.product : `${o.quantity} × ${o.product}`;
+/** Name of a milestone inside clientProjects.approvals. */
+export const stageKey = s => String(s.name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "milestone";

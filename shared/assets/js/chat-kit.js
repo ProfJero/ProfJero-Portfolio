@@ -8,7 +8,6 @@
 //       threads/{uid}/messages/{id} { from, text, name, createdAt, attachment, replyTo, reactions, editedAt, deleted }
 //       threads/{uid}/files/{id}    { data (compressed data URL), mime, name, size, by }
 import { esc, toDate } from "./utils.js";
-import { hubSettings, connectProject, plannedStudio } from "./content-fixes.js";
 import { CHAT_API_URL } from "./config.js";
 import { formatChat, plainText, hasFormatting, CHAT_COLORS } from "./chat-format.js";
 
@@ -187,6 +186,7 @@ export function mountChat(root, opts) {
         <span class="ck-meta">${m.editedAt ? '<em>edited</em> ' : ""}${clock(t)} ${ticks(m)}</span>
         <button type="button" class="ck-more" aria-label="Message options"><i class="fa-solid fa-chevron-down"></i></button>
       </div>
+      ${me === "client" && m.from === "ai" && last && m.id === msgs.at(-1)?.id && !thread?.handoffRequested && /talk to a person/i.test(m.text || "") ? `<button type="button" class="ck-human-inline" data-request-human><i class="fa-solid fa-headset"></i> Talk to a person</button>` : ""}
       ${rx.length ? `<div class="ck-rx">${rx.join("")}${rx.length > 1 ? ` <small>${rx.length}</small>` : ""}</div>` : ""}
       </div>
     </div>`;
@@ -331,18 +331,8 @@ export function mountChat(root, opts) {
     if (!AI_CHAT_ENDPOINT) { toast("AI chat is not connected yet. Please tap “Talk to a person” so Benjamin can help.", "info", 7000); return; }
     aiThinking = true; paintStatus();
     try {
-      const [site, hub, projects, products, studios] = await Promise.all([
-        fb.getDoc(fb.doc(fb.db, "settings", "site")).catch(() => null),
-        fb.getDoc(fb.doc(fb.db, "settings", "hub")).catch(() => null),
-        fb.getDocs(fb.query(fb.collection(fb.db, "projects"), fb.limit(40))).catch(() => null),
-        fb.getDocs(fb.query(fb.collection(fb.db, "products"), fb.limit(40))).catch(() => null),
-        fb.getDocs(fb.query(fb.collection(fb.db, "studios"), fb.limit(20))).catch(() => null)
-      ]);
-      const data = snap => snap?.docs?.map(d => ({ id: d.id, ...d.data() })) || [];
-      const safe = value => JSON.stringify(value, (k, v) => /password|secret|token|apiKey|email|phone|uid|credential/i.test(k) ? undefined : v).slice(0, 10000);
-      const context = ["Portfolio settings and pricing: " + safe(site?.data?.() || {}), "Hub information: " + safe(hubSettings(hub?.data?.() || {})), "Projects: " + safe(data(projects).map(connectProject).map(p => ({title:p.title,category:p.category,categories:p.categories,summary:p.summary,description:p.description,status:p.status,tech:p.tech}))), "Products: " + safe(data(products).filter(p => p.visible !== false).map(p => ({name:p.name,category:p.category,description:p.description,priceFrom:p.priceFrom,originalPrice:p.originalPrice,salePrice:p.salePrice,unit:p.unit,minQty:p.minQty,leadTime:p.leadTime}))), "Studios: " + safe(data(studios).map(plannedStudio).map(s => ({name:s.name,status:s.soon ? "Coming soon: not open yet, no bookings or prices; visitors can only join the waitlist" : "Open",description:s.description,services:s.services,packages:s.packages,faqs:s.faqs})))].join("\\n");
       const history = msgs.filter(m => !m.deleted && m.text && ["client", "ai", "admin"].includes(m.from) && !(m.from === "client" && m.text === userText)).slice(-8).map(m => ({role: m.from === "client" ? "user" : "assistant", content: plainText(m.text).slice(0, 1000)}));
-      const response = await fetch(AI_CHAT_ENDPOINT, {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify({message: plainText(userText), context, history})});
+      const response = await fetch(AI_CHAT_ENDPOINT, {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify({message: plainText(userText), history})});
       const result = await response.json().catch(() => ({}));
       if (!response.ok || !result.answer) throw new Error(result.error || "AI could not respond.");
       const latest = await fb.getDoc(tRef).catch(() => null);

@@ -240,3 +240,8 @@
 .ck-handoff-banner strong { font-size: .88rem; }
 .ck-handoff-banner span { font-size: .78rem; margin-top: 2px; }
 :root[data-theme="dark"] .ck-handoff-banner, :root[data-theme="dark"] .ck-human-btn.requested { background: #2A1D0E; color: #FCD34D; border-color: #92400E; }
+
+/* Under the assistant's last reply, when it suggests a person. */
+.ck-human-inline { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; margin-top: 6px; min-height: 40px; padding: 0 16px; border: 1px solid var(--brand); border-radius: 99px; background: var(--surface); color: var(--brand); font: 600 .86rem/1 inherit; font-family: inherit; cursor: pointer; }
+.ck-human-inline:hover { background: var(--brand-50); }
+@container ck (max-width: 460px) { .ck-who strong { white-space: normal; line-height: 1.2; } .ck-who .ck-status { white-space: normal; line-height: 1.2; font-size: .7rem; } }

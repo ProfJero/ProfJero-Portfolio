@@ -2,5 +2,8 @@ name = "profjero-chat-api"
 main = "src/index.js"
 compatibility_date = "2026-10-21"
 
+[vars]
+FACTS_URL = "https://profjerohub.pages.dev/assistant-facts"
+
 [ai]
 binding = "AI"

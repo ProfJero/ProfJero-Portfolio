@@ -146,6 +146,17 @@ await t("client cannot approve before quote", () => assertFails(updateDoc(doc(al
 await t("admin quotes", () => assertSucceeds(updateDoc(doc(owner, "orders/PJO4R8T2LV"), { status: "quoted", quoteAmount: 1500 })));
 await t("client approves quote", () => assertSucceeds(updateDoc(doc(alice, "orders/PJO4R8T2LV"), { status: "approved", updatedAt: serverTimestamp() })));
 await t("client cannot mark delivered", () => assertFails(updateDoc(doc(alice, "orders/PJO4R8T2LV"), { status: "delivered" })));
+const digital = o => order({ ref: "PJOD8G2T4L", productId: "digital-project", product: "Website project", category: "Digital project", quantity: 1, projectType: "Website", timeline: "1–3 months", links: "https://example.com", fileCount: 1, uid: "alice", ...o });
+const file = o => ({ data: "data:text/plain;base64,aGk=", mime: "text/plain", name: "brief.txt", size: 2, createdAt: serverTimestamp(), ...o });
+await t("client requests a digital project", () => assertSucceeds(setDoc(doc(alice, "orders/PJOD8G2T4L"), digital())));
+await t("digital request keeps to 5 files", () => assertFails(setDoc(doc(alice, "orders/PJOD8G2T4M"), digital({ ref: "PJOD8G2T4M", fileCount: 9 }))));
+await t("client attaches a file", () => assertSucceeds(setDoc(doc(alice, "orders/PJOD8G2T4L/files/f1"), file())));
+await t("no sixth attachment", () => assertFails(setDoc(doc(alice, "orders/PJOD8G2T4L/files/f6"), file())));
+await t("bob cannot attach to alice's request", () => assertFails(setDoc(doc(bob, "orders/PJOD8G2T4L/files/f2"), file())));
+await t("bob cannot read alice's attachment", () => assertFails(getDoc(doc(bob, "orders/PJOD8G2T4L/files/f1"))));
+await t("visitor cannot read the attachment", () => assertFails(getDoc(doc(anon, "orders/PJOD8G2T4L/files/f1"))));
+await t("alice reads her attachment", () => assertSucceeds(getDoc(doc(alice, "orders/PJOD8G2T4L/files/f1"))));
+await t("owner reads the attachment", () => assertSucceeds(getDoc(doc(owner, "orders/PJOD8G2T4L/files/f1"))));
 
 console.log("Hub: portal");
 await t("alice creates profile", () => assertSucceeds(setDoc(doc(alice, "users/alice"), { name: "Alice", email: "a@x.com", phone: "", company: "", createdAt: serverTimestamp() })));
@@ -154,6 +165,13 @@ await t("bob cannot read alice profile", () => assertFails(getDoc(doc(bob, "user
 await env.withSecurityRulesDisabled(async ctx => { await setDoc(doc(ctx.firestore(), "clientProjects/p1"), { uid: "alice", title: "School site", progress: 40 }); });
 await t("alice reads her project", () => assertSucceeds(getDoc(doc(alice, "clientProjects/p1"))));
 await t("bob cannot read alice project", () => assertFails(getDoc(doc(bob, "clientProjects/p1"))));
+const approve = (o = {}) => ({ "approvals.home-page": { decision: "approved", note: "" }, approvalKey: "home-page", updatedAt: serverTimestamp(), ...o });
+await t("alice approves a milestone", () => assertSucceeds(updateDoc(doc(alice, "clientProjects/p1"), approve())));
+await t("alice asks for changes instead", () => assertSucceeds(updateDoc(doc(alice, "clientProjects/p1"), approve({ "approvals.home-page": { decision: "changes", note: "Bigger logo" } }))));
+await t("bob cannot approve alice's milestone", () => assertFails(updateDoc(doc(bob, "clientProjects/p1"), approve())));
+await t("approval cannot also change progress", () => assertFails(updateDoc(doc(alice, "clientProjects/p1"), approve({ progress: 100 }))));
+await t("approval cannot touch a second milestone", () => assertFails(updateDoc(doc(alice, "clientProjects/p1"), approve({ "approvals.other": { decision: "approved", note: "" } }))));
+await t("approval needs a known answer", () => assertFails(updateDoc(doc(alice, "clientProjects/p1"), approve({ "approvals.home-page": { decision: "paid", note: "" } }))));
 await t("alice cannot edit project", () => assertFails(updateDoc(doc(alice, "clientProjects/p1"), { progress: 100 })));
 await t("alice opens thread", () => assertSucceeds(setDoc(doc(alice, "threads/alice"), { uid: "alice", name: "Alice", email: "a@x.com", lastMessage: "Hi", lastAt: serverTimestamp(), lastFrom: "client", unreadAdmin: 1, unreadClient: 0 })));
 await t("alice sends message", () => assertSucceeds(setDoc(doc(alice, "threads/alice/messages/m1"), { from: "client", text: "Hello", name: "Alice", createdAt: serverTimestamp() })));

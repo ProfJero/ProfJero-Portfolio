@@ -1,4 +1,6 @@
 // Generic CRUD screens for the portfolio's content collections.
+import { notifyClient } from "/assets/js/notify.js";
+import { stageKey } from "/assets/js/utils.js";
 import { $, $$, fb, esc, emptyState, confirmDialog, toast, openDialog } from "../core.js";
 import { renderFields, bindFields, readFields, validate } from "../forms.js";
 import { slugify, img, parseVideo, byOrder } from "/assets/js/utils.js";
@@ -126,13 +128,13 @@ const CONFIG = {
       { key: "summary", label: "Summary", type: "textarea", full: true, rows: 2 },
       { key: "nextStep", label: "Next step", type: "text", full: true },
       { key: "demoUrl", label: "Preview / demo link", type: "url", full: true },
-      { key: "stages", label: "Milestones", type: "list", full: true, itemLabel: "Milestone", fields: [{ key: "name", label: "Milestone", type: "text" }, { key: "due", label: "Due", type: "date" }, { key: "done", label: "Done", type: "toggle" }] },
+      { key: "stages", label: "Milestones", type: "list", full: true, itemLabel: "Milestone", fields: [{ key: "name", label: "Milestone", type: "text" }, { key: "due", label: "Due", type: "date" }, { key: "review", label: "Ready for the client to approve", type: "toggle" }, { key: "done", label: "Done", type: "toggle" }] },
       { key: "files", label: "Files & deliverables", type: "list", full: true, itemLabel: "File", fields: [{ key: "name", label: "Name", type: "text" }, { key: "url", label: "File", type: "file" }] },
       { key: "updates", label: "Progress updates (newest last)", type: "list", full: true, itemLabel: "Update", fields: [{ key: "date", label: "Date", type: "date" }, { key: "text", label: "Update", type: "textarea", full: true, rows: 2 }] }
     ],
     card: p => {
       const due = p.dueDate ? new Date(`${String(p.dueDate).slice(0, 10)}T23:59`) : null, late = due && due < new Date() && !["completed", "cancelled"].includes(p.status);
-      return `<div class="grow"><div class="title">${esc(p.title)} <span class="status ${esc(p.status)}">${esc(p.status || "active")}</span>${late ? ' <span class="status cancelled">overdue</span>' : ""}</div><div class="sub">${esc(p.clientName || p.email || "")}${p.uid ? ' <i class="fa-solid fa-circle-check" style="color:var(--green)" title="Has a portal account"></i>' : ' <i class="fa-solid fa-user-clock" style="color:#b07a00" title="Not registered yet"></i>'} · ${Number(p.progress) || 0}%${due ? ` · due ${due.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : ""}${p.nextStep ? ` · ${esc(p.nextStep)}` : ""}</div></div>
+      return `<div class="grow"><div class="title">${esc(p.title)} <span class="status ${esc(p.status)}">${esc(p.status || "active")}</span>${late ? ' <span class="status cancelled">overdue</span>' : ""}</div><div class="sub">${esc(p.clientName || p.email || "")}${p.uid ? ' <i class="fa-solid fa-circle-check" style="color:var(--green)" title="Has a portal account"></i>' : ' <i class="fa-solid fa-user-clock" style="color:#b07a00" title="Not registered yet"></i>'} · ${Number(p.progress) || 0}%${due ? ` · due ${due.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : ""}${p.nextStep ? ` · ${esc(p.nextStep)}` : ""}</div>${(p.stages || []).filter(s => s.review && !s.done).map(s => { const a = (p.approvals || {})[stageKey(s)]; return `<div class="sub"><i class="fa-solid fa-flag-checkered"></i> ${esc(s.name)}: ${!a ? "waiting for the client" : a.decision === "approved" ? "<b>approved by the client</b>" : `<b>client asked for changes</b>: ${esc(a.note)}`}</div>`; }).join("")}</div>
       <div style="width:140px" class="bar in-view"><span style="--w:${Number(p.progress) || 0}%"></span></div>`;
     }
   },
@@ -258,6 +260,7 @@ export async function render(view, { name, params = [] }) {
             try {
               await fb.setDoc(fb.doc(fb.db, name, id), doc, { merge: true });
             } catch (e) { toast("Save failed: " + e.message, "error", 6000); return false; }
+            if (name === "clientProjects") notifyClient(fb, name, id);
             const i = items.findIndex(x => x.id === id);
             const full = { ...(items[i] || {}), ...doc, id };
             i >= 0 ? items.splice(i, 1, full) : items.push(full);

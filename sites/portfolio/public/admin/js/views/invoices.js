@@ -9,6 +9,7 @@ import { renderFields, bindFields, readFields } from "../forms.js";
 import { clientPickerHtml, readClientPicker, bindClientPickers } from "../clientpicker.js";
 import { renderInvoiceDoc, computeTotals, displayStatus, STATUS_LABEL, TAX_PRESETS, TERMS, PAY_METHODS, money, fmtDay, lineAmount, INVOICE_DEFAULTS as BIZ_DEFAULTS } from "/assets/js/invoice-doc.js";
 import { SITE } from "/assets/js/config.js";
+import { notifyClient } from "/assets/js/notify.js";
 import { DEFAULT_SETTINGS, DEFAULT_PRODUCTS, DEFAULT_STUDIOS } from "/assets/js/defaults.js";
 import { timeAgo, toDate } from "/assets/js/utils.js";
 
@@ -328,7 +329,7 @@ async function detail(view, rawId) {
         </aside>
       </div>`;
   };
-  const save = async patch => { const next = withTotals({ ...inv, ...patch }); const { id: _x, ...data } = next; await fb.updateDoc(ref, { ...data, updatedAt: fb.serverTimestamp() }); };
+  const save = async patch => { const next = withTotals({ ...inv, ...patch }); const { id: _x, ...data } = next; await fb.updateDoc(ref, { ...data, updatedAt: fb.serverTimestamp() }); notifyClient(fb, "invoices", id); };
 
   const sendDialog = async () => {
     const t = computeTotals(inv), quote = inv.kind === "quote", link = publicLink(id);

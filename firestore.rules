@@ -174,17 +174,31 @@ service cloud.firestore {
     match /orders/{ref} {
       allow get: if true;
       allow list: if can('requests') || isOwnerOf(resource);
-      allow create: if data().keys().hasOnly(['ref', 'productId', 'product', 'category', 'quantity', 'method', 'colors', 'artworkUrl', 'deadline', 'budget', 'name', 'email', 'phone', 'company', 'notes', 'uid', 'status', 'source', 'createdAt'])
+      allow create: if data().keys().hasOnly(['ref', 'productId', 'product', 'category', 'quantity', 'method', 'colors', 'artworkUrl', 'deadline', 'budget', 'name', 'email', 'phone', 'company', 'notes', 'uid', 'status', 'source', 'createdAt', 'projectType', 'timeline', 'links', 'fileCount'])
         && data().ref == ref && ref.size() >= 8 && ref.size() <= 20
         && str(data().product, 2, 120) && data().quantity is int && data().quantity >= 1 && data().quantity <= 100000
         && optStr(data(), 'productId', 80) && optStr(data(), 'category', 60) && optStr(data(), 'method', 80) && optStr(data(), 'colors', 120)
         && optStr(data(), 'artworkUrl', 500) && optStr(data(), 'deadline', 20) && optStr(data(), 'budget', 60) && optStr(data(), 'source', 20)
+        // Digital Studio project requests (client portal).
+        && optStr(data(), 'projectType', 40) && optStr(data(), 'timeline', 40) && optStr(data(), 'links', 1000)
+        && (!('fileCount' in data()) || (data().fileCount is int && data().fileCount >= 0 && data().fileCount <= 5))
         && contactOk(data()) && data().status == 'requested' && data().createdAt == request.time;
       allow update: if can('requests')
         || (isOwnerOf(resource) && onlyChanged(['status', 'clientNote', 'updatedAt']) && optStr(data(), 'clientNote', 500) && (
              (resource.data.status == 'quoted' && data().status in ['approved', 'declined'])
           || (resource.data.status in ['requested', 'quoted'] && data().status == 'cancelled')));
       allow delete: if can('requests');
+
+      // Attachments on a project request: up to 5, about 700 KB each, private to the client and the team.
+      match /files/{fid} {
+        function order() { return get(/databases/$(database)/documents/orders/$(ref)).data; }
+        allow read: if can('requests') || (signedIn() && order().uid == request.auth.uid);
+        allow create: if signedIn() && fid in ['f1', 'f2', 'f3', 'f4', 'f5'] && order().uid == request.auth.uid && order().status == 'requested'
+          && data().keys().hasOnly(['data', 'mime', 'name', 'size', 'createdAt'])
+          && data().data is string && data().data.size() <= 960000 && str(data().mime, 3, 100) && optStr(data(), 'name', 200)
+          && data().createdAt == request.time;
+        allow delete: if can('requests');
+      }
     }
 
     // Client accounts (portal). Admin rights never come from here (see /admins).
@@ -221,6 +235,13 @@ service cloud.firestore {
     match /clientProjects/{id} {
       allow read: if isStaff() || isOwnerOf(resource);
       allow write: if can('clients');
+      // The client may approve one milestone at a time, or ask for changes. Nothing else.
+      allow update: if isOwnerOf(resource) && onlyChanged(['approvals', 'approvalKey', 'updatedAt']) && data().updatedAt == request.time
+        && str(data().approvalKey, 1, 60)
+        && data().approvals.diff(resource.data.get('approvals', {})).affectedKeys().hasOnly([data().approvalKey])
+        && data().approvals[data().approvalKey].keys().hasOnly(['decision', 'note'])
+        && data().approvals[data().approvalKey].decision in ['approved', 'changes']
+        && data().approvals[data().approvalKey].note is string && data().approvals[data().approvalKey].note.size() <= 500;
     }
 
     // ---------- invoices ----------

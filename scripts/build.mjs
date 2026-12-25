@@ -41,6 +41,8 @@ async function build(site) {
   await rm(dist, { recursive: true, force: true });
   await cp(new URL("shared/", ROOT), dist, { recursive: true, filter: skip });
   await cp(new URL("public/", siteDir), dist, { recursive: true, filter: skip });
+  // The preview's test client account never ships with the live site.
+  if (site === "hub" && process.env.CF_PAGES_BRANCH === "main") for (const f of ["assets/js/demo-db.js", "assets/js/demo-data.js", "assets/demo"]) await rm(new URL(f, dist), { recursive: true, force: true });
   const hook = await import(pathToFileURL(fileURLToPath(new URL(HOOKS[site], siteDir))));
   await hook.default(dist);
   const v = await stampVersions(fileURLToPath(dist));

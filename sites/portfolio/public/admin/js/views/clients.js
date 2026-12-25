@@ -1,6 +1,6 @@
 // Admin: client-portal accounts with their bookings, quotes, projects and chat.
 import { $, fb, esc, fmtDate, emptyState, downloadCsv } from "../core.js";
-import { timeAgo, initials, hueFrom } from "/assets/js/utils.js";
+import { timeAgo, initials, hueFrom, orderTitle } from "/assets/js/utils.js";
 
 export async function render(view, { params }) {
   const [users, bookings, orders, projects] = await Promise.all(["users", "bookings", "orders", "clientProjects"].map(c => fb.getDocs(fb.collection(fb.db, c)).then(s => s.docs.map(d => ({ id: d.id, ...d.data() }))).catch(() => [])));
@@ -42,7 +42,7 @@ function detail(view, u) {
     sessionStorage.setItem("pj_invoice_prefill", JSON.stringify({ uid: u.id || null, clientName: u.name || "", email: u.email, clientPhone: u.phone || "", clientCompany: u.company || "" }));
     location.hash = "#/invoices/new";
   });
-  const row = (r, col) => `<a class="list-item" href="#/${col}/${esc(r.id)}" style="color:inherit"><div class="grow"><div class="title">${esc(col === "bookings" ? r.service : col === "orders" ? `${r.quantity} × ${r.product}` : r.title)}</div><div class="sub">${esc(r.ref || "")} ${col === "bookings" ? `· ${fmtDate(r.date)} ${esc(r.time)}` : col === "clientProjects" ? `· ${Number(r.progress) || 0}%` : r.quoteAmount ? `· GH₵ ${Number(r.quoteAmount).toLocaleString()}` : ""}</div></div><span class="status ${esc(r.status)}">${esc(r.status || "")}</span></a>`;
+  const row = (r, col) => `<a class="list-item" href="#/${col}/${esc(r.id)}" style="color:inherit"><div class="grow"><div class="title">${esc(col === "bookings" ? r.service : col === "orders" ? orderTitle(r) : r.title)}</div><div class="sub">${esc(r.ref || "")} ${col === "bookings" ? `· ${fmtDate(r.date)} ${esc(r.time)}` : col === "clientProjects" ? `· ${Number(r.progress) || 0}%` : r.quoteAmount ? `· GH₵ ${Number(r.quoteAmount).toLocaleString()}` : ""}</div></div><span class="status ${esc(r.status)}">${esc(r.status || "")}</span></a>`;
   const wa = String(u.phone || "").replace(/\D/g, "").replace(/^0/, "233");
   view.innerHTML = `
     <div class="toolbar"><a class="btn btn-ghost btn-sm" href="#/clients"><i class="fa-solid fa-arrow-left"></i> All clients</a></div>

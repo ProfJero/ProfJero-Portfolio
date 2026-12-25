@@ -1,6 +1,7 @@
 // Admin: ProfJero Hub bookings and product-branding quotes/orders (live).
 import { $, $$, fb, esc, fmtDate, emptyState, confirmDialog, toast, downloadCsv, can } from "../core.js";
-import { timeAgo, toDate } from "/assets/js/utils.js";
+import { timeAgo, toDate, orderTitle, isDigital, safeUrl } from "/assets/js/utils.js";
+import { notifyClient } from "/assets/js/notify.js";
 
 let unsub = null;
 export function destroy() { unsub?.(); unsub = null; }
@@ -14,7 +15,7 @@ const CFG = {
   orders: {
     label: "quote", tabs: [["open", "Open", o => !["delivered", "cancelled", "declined"].includes(o.status)], ["requested", "New requests", o => o.status === "requested"], ["quoted", "Awaiting client", o => o.status === "quoted"], ["approved", "Approved", o => o.status === "approved"], ["in-production", "In production", o => o.status === "in-production"], ["done", "Delivered", o => o.status === "delivered"], ["all", "All", () => true]],
     statuses: ["requested", "quoted", "approved", "in-production", "ready", "delivered", "declined", "cancelled"],
-    title: o => `${o.quantity} × ${o.product}`, sub: o => `${o.category || "Custom"} · ${o.company || o.name}${o.deadline ? ` · needed by ${fmtDate(o.deadline)}` : ""}`
+    title: orderTitle, sub: o => `${o.category || "Custom"} · ${o.company || o.name}${o.deadline ? ` · needed by ${fmtDate(o.deadline)}` : ""}`
   }
 };
 
@@ -48,7 +49,7 @@ export async function render(view, { name, params }) {
     const first = (r.name || "").split(" ")[0];
     const waText = name === "bookings"
       ? `Hi ${first}, this is ProfJero Hub. Your booking ${r.ref} for ${r.service} on ${r.date} at ${r.time} is ${r.status}.`
-      : `Hi ${first}, this is ProfJero Hub about your quote ${r.ref} (${r.quantity} × ${r.product})${r.quoteAmount ? `: GH₵ ${Number(r.quoteAmount).toLocaleString()}. You can approve it in your client portal: https://profjerohub.pages.dev/portal/` : "."}`;
+      : `Hi ${first}, this is ProfJero Hub about your quote ${r.ref} (${orderTitle(r)})${r.quoteAmount ? `: GH₵ ${Number(r.quoteAmount).toLocaleString()}. You can approve it in your client portal: https://profjerohub.pages.dev/portal/` : "."}`;
     $("#r-detail").innerHTML = `
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
         <button class="btn btn-ghost btn-sm" id="r-back" style="display:none"><i class="fa-solid fa-arrow-left"></i></button>
@@ -66,11 +67,13 @@ export async function render(view, { name, params }) {
         <div><small>Email</small><a href="mailto:${esc(r.email)}">${esc(r.email)}</a></div>
         ${r.phone ? `<div><small>Phone</small><a href="tel:${esc(r.phone)}">${esc(r.phone)}</a></div>` : ""}
         ${r.company ? `<div><small>Company</small><span>${esc(r.company)}</span></div>` : ""}
-        ${name === "orders" ? `<div><small>Method</small><span>${esc(r.method || "Recommend")}</span></div><div><small>Colours</small><span>${esc(r.colors || "—")}</span></div>${r.artworkUrl ? `<div><small>Artwork</small><a href="${esc(r.artworkUrl)}" target="_blank" rel="noopener">Open link</a></div>` : ""}` : ""}
+        ${name === "orders" && isDigital(r) ? `<div><small>Project type</small><span>${esc(r.projectType || "")}</span></div><div><small>Budget</small><span>${esc(r.budget || "Not given")}</span></div><div><small>Ideal timeline</small><span>${esc(r.timeline || "Not given")}</span></div>` : name === "orders" ? `<div><small>Method</small><span>${esc(r.method || "Recommend")}</span></div><div><small>Colours</small><span>${esc(r.colors || "—")}</span></div>${r.artworkUrl ? `<div><small>Artwork</small><a href="${esc(r.artworkUrl)}" target="_blank" rel="noopener">Open link</a></div>` : ""}` : ""}
         <div><small>Account</small><span>${r.uid ? "Signed-in client" : "Guest"}</span></div>
         <div><small>Source</small><span>${esc(r.source || "")}</span></div>
       </div>
       ${r.notes ? `<div class="msg-body" style="margin-bottom:18px">${esc(r.notes)}</div>` : ""}
+      ${r.links ? `<p class="small"><b>Links</b><br>${String(r.links).split("\n").map(u => safeUrl(u)).filter(Boolean).map(u => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>`).join("<br>")}</p>` : ""}
+      ${r.fileCount ? `<div class="btn-row" id="r-files" style="margin-bottom:14px">${Array.from({ length: Math.min(5, r.fileCount) }, (_, i) => `<button type="button" class="btn btn-ghost btn-sm" data-file="f${i + 1}"><i class="fa-solid fa-paperclip"></i> Attachment ${i + 1}</button>`).join("")}</div>` : ""}
       ${r.clientNote ? `<p class="muted small">Client note: ${esc(r.clientNote)}</p>` : ""}
       <form class="card" id="r-form" style="margin-top:8px" novalidate>
         <div class="fields">
@@ -98,7 +101,7 @@ export async function render(view, { name, params }) {
       if (d && t && (d !== r.date || t !== r.time)) { upd.date = d; upd.time = t; if (!upd.adminNote || upd.adminNote === r.adminNote) upd.adminNote = `Moved to ${d} at ${t}.`; }
     } else upd.deadline = $("#r-deadline").value || null;
     if (name === "orders") { const a = $("#r-amount").value; upd.quoteAmount = a === "" ? null : Number(a); upd.quoteNote = $("#r-qnote").value.trim(); }
-    try { await fb.updateDoc(fb.doc(fb.db, name, r.id), upd); toast("Saved — the client sees the update"); } catch (e) { toast(e.message, "error"); }
+    try { await fb.updateDoc(fb.doc(fb.db, name, r.id), upd); toast("Saved — the client sees the update"); notifyClient(fb, name, r.id); } catch (e) { toast(e.message, "error"); }
   }
 
   view.addEventListener("click", async e => {
@@ -107,13 +110,22 @@ export async function render(view, { name, params }) {
     if (e.target.closest("#r-back")) { selected = null; paint(); return; }
     const r = all.find(x => x.id === selected); if (!r) return;
     const quick = e.target.closest("[data-quick]"); if (quick) { $("#r-status").value = quick.dataset.quick; return save(); }
+    const file = e.target.closest("[data-file]");
+    if (file) {
+      const s = await fb.getDoc(fb.doc(fb.db, "orders", r.id, "files", file.dataset.file)).catch(() => null);
+      if (!s?.exists()) return toast("That attachment didn't upload. Ask the client to send it again.", "error");
+      // Always downloaded, never opened here: the file came from outside.
+      const f = s.data(), blob = await (await fetch(f.data)).blob(), a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([blob], { type: "application/octet-stream" })); a.download = f.name || "attachment"; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000); return;
+    }
     if (e.target.closest("[data-invoice]")) {
       // Hand the client and the item over to the invoice builder.
       const qty = Number(r.quantity) || 1, total = Number(r.quoteAmount) || 0;
       sessionStorage.setItem("pj_invoice_prefill", JSON.stringify({
         uid: r.uid || null, clientName: r.name, email: r.email, clientPhone: r.phone || "", clientCompany: r.company || "", reference: r.ref || "",
         subject: name === "orders" ? r.product : r.service,
-        items: name === "orders" ? [{ description: r.product, details: [r.method, r.colors && `${r.colors} colours`].filter(Boolean).join(" · "), qty, unit: "pcs", rate: total ? Math.round((total / qty) * 100) / 100 : 0 }]
+        items: name === "orders" ? [{ description: r.product, details: [r.method, r.colors && `${r.colors} colours`].filter(Boolean).join(" · "), qty, unit: isDigital(r) ? "" : "pcs", rate: total ? Math.round((total / qty) * 100) / 100 : 0 }]
           : [{ description: r.service, details: `${r.studioName || r.studio || ""} · ${r.date || ""} ${r.time || ""}`.trim(), qty: 1, rate: 0 }]
       }));
       location.hash = "#/invoices/new";
@@ -126,9 +138,9 @@ export async function render(view, { name, params }) {
     const rs = e.target.closest("[data-resched]");
     if (rs) {
       const upd = rs.dataset.resched === "accept" ? { date: r.rescheduleRequest.date, time: r.rescheduleRequest.time, status: "confirmed", rescheduleRequest: null, adminNote: `Moved to ${r.rescheduleRequest.date} at ${r.rescheduleRequest.time}.` } : { rescheduleRequest: null };
-      await fb.updateDoc(fb.doc(fb.db, name, r.id), upd); toast(rs.dataset.resched === "accept" ? "Rescheduled" : "Request dismissed"); return;
+      await fb.updateDoc(fb.doc(fb.db, name, r.id), upd); toast(rs.dataset.resched === "accept" ? "Rescheduled" : "Request dismissed"); notifyClient(fb, name, r.id); return;
     }
-    if (e.target.closest("[data-del]") && await confirmDialog(`Delete ${cfg.label} <b>${esc(r.ref || r.id)}</b>?`)) { await fb.deleteDoc(fb.doc(fb.db, name, r.id)); selected = null; toast("Deleted"); }
+    if (e.target.closest("[data-del]") && await confirmDialog(`Delete ${cfg.label} <b>${esc(r.ref || r.id)}</b>?`)) { if (r.fileCount) for (let i = 1; i <= 5; i++) await fb.deleteDoc(fb.doc(fb.db, "orders", r.id, "files", `f${i}`)); await fb.deleteDoc(fb.doc(fb.db, name, r.id)); selected = null; toast("Deleted"); }
   });
   view.addEventListener("submit", e => { if (e.target.id === "r-form") { e.preventDefault(); save(); } });
   $("#r-q").addEventListener("input", e => { q = e.target.value.trim().toLowerCase(); paint(); });

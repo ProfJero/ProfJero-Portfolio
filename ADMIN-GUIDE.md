@@ -134,7 +134,7 @@ The **ProfJero Hub** group in the sidebar manages the Hub:
 | Screen | What you do there |
 |---|---|
 | **Bookings** | Review appointments from the Hub booking wizard. Confirm, complete or cancel them, change the date and time with the date and time pickers, add a note the client sees, and accept or decline reschedule requests. You can also reply by WhatsApp or email, or click **Invoice this**. |
-| **Quotes & orders** | Product quote requests (mugs, shirts, awards and so on). Enter an amount and a note, then click **Send quote**. The client approves or declines it in their portal. After that, move the order through *in production → ready → delivered*. |
+| **Quotes & orders** | Product quote requests (mugs, shirts, awards and so on). Enter an amount and a note, then click **Send quote**. The client approves or declines it in their portal. After that, move the order through *in production → ready → delivered*. Digital Studio project requests from the client portal appear here too, with their links and attachments. |
 | **Client chat** | WhatsApp-style live chat with signed-in clients (see *Client chat* below). Badges show unread messages. |
 | **Client testimonials** | Testimonials that clients write in their portal (**Testimonial** tab). **Approve & publish** adds one to the auto-sliding testimonial carousel on both websites. **Unpublish** takes it down again. If a client edits their testimonial it comes back here for approval, and the live version stays until you approve the new one. |
 | **Clients** | Everyone who has a portal account, booked or requested a quote, with their full history. |

@@ -4,12 +4,15 @@
 import { $, $$, esc, toast, bootCommon, openModal, closeModal } from "./hub-common.js";
 import { waLink } from "./contact.js";
 import { firebase } from "./store.js";
-import { formatDate, timeAgo, toDate, compact, safeUrl, isEmail, initials, hueFrom } from "./utils.js";
-import { STATUS, timeline } from "./status.js";
-import { computeTotals, displayStatus, STATUS_LABEL, fmtDay, money as gh } from "./invoice-doc.js";
+import { formatDate, timeAgo, toDate, compact, safeUrl, isEmail, initials, hueFrom, orderTitle, isDigital, stageKey } from "./utils.js";
+import { STATUS, timeline, statusLabel } from "./status.js";
+import { computeTotals, displayStatus, STATUS_LABEL, INVOICE_DEFAULTS, fmtDay, money as gh } from "./invoice-doc.js";
 import { initPWA } from "./pwa.js";
 import { mountChat } from "./chat-kit.js";
 import { plainText } from "./chat-format.js";
+import { chooseQuote } from "./quotes.js";
+import { notifyClient } from "./notify.js";
+import { CAN_DEMO, IS_LOCAL, isDemo, startDemo } from "./preview.js";
 
 initPWA({
   app: "portal", scope: "/portal/",
@@ -20,9 +23,13 @@ import { DEFAULT_STUDIOS } from "./defaults.js";
 const STUDIO_NAMES = { "digital-studio": "Digital Studio", "creative-studio": "Creative Studio", "nourish-studio": "Nourish Studio", "agro-studio": "Agro Studio" };
 const studioName = x => x.studioName || STUDIO_NAMES[x.studio] || x.studio || "";
 
+// Nothing stays in the address bar or browser history: read what we need, then clean the URL.
+const params = new URLSearchParams(location.search);
+const next = (() => { try { const u = new URL(params.get("next"), location.origin); return params.get("next") && u.origin === location.origin ? u.pathname + u.search + u.hash : ""; } catch { return ""; } })();
+if (location.search && !(IS_LOCAL && params.has("emulator"))) history.replaceState(null, "", location.pathname + location.hash);
+
 bootCommon();
 const root = $("#portal-root");
-const next = new URLSearchParams(location.search).get("next");
 let fb, user, profile = {}, unsub = [];
 const data = { bookings: [], orders: [], projects: [], invoices: [], messages: [], thread: null, review: undefined };
 
@@ -54,7 +61,7 @@ function authScreen(mode = "signin") {
       <div class="seg" role="tablist"><button type="button" data-mode="signin" class="${mode === "signin" ? "active" : ""}">Sign in</button><button type="button" data-mode="signup" class="${mode === "signup" ? "active" : ""}">Create account</button></div>
       <button class="btn btn-google btn-block" type="button" id="p-google"><i class="fa-brands fa-google" style="color:#EA4335"></i> Continue with Google</button>
       <div class="divider">or with email</div>
-      <form id="p-auth" novalidate>
+      <form id="p-auth" method="post" novalidate>
         ${mode === "signup" ? `<div class="field"><label for="p-name">Full name</label><input id="p-name" autocomplete="name" required maxlength="100"></div>
         <div class="field"><label for="p-phone">Phone / WhatsApp</label><input id="p-phone" type="tel" autocomplete="tel" maxlength="30"></div>` : ""}
         <div class="field"><label for="p-email">Email</label><input id="p-email" type="email" autocomplete="email" required></div>
@@ -63,6 +70,7 @@ function authScreen(mode = "signin") {
       </form>
       <div id="p-msg" class="auth-msg" role="alert" aria-live="assertive" hidden></div>
       <button type="button" class="btn btn-ghost btn-sm btn-block" data-install hidden style="margin-bottom:12px"><i class="fa-solid fa-mobile-screen-button"></i> Install the client portal app</button>
+      ${CAN_DEMO ? `<div class="callout"><i class="fa-solid fa-flask"></i><div><b>Preview only.</b> Look around with a test client and made-up data. <button type="button" class="linklike" id="p-demo">Open the test account</button></div></div>` : ""}
       <p class="small muted">Booked before as a guest? Create an account with the <b>same email</b> and verify it — your earlier bookings and quotes will appear automatically.</p>
     </div>
   </section>`;
@@ -75,6 +83,7 @@ function authScreen(mode = "signin") {
     if (kind === "error" && text) { m.classList.remove("shake"); void m.offsetWidth; m.classList.add("shake"); }
   };
   const markBad = (...ids) => ids.forEach(id => { const el = $(id); if (el) { el.setAttribute("aria-invalid", "true"); el.addEventListener("input", () => { el.removeAttribute("aria-invalid"); say(""); }, { once: true }); } });
+  if ($("#p-demo")) $("#p-demo").onclick = startDemo;
   $("#p-google").onclick = async () => {
     try { await fb.signInWithPopup(fb.auth, new fb.GoogleAuthProvider()); }
     catch (e) { const m = friendly(e); if (m) say(m); }
@@ -131,6 +140,7 @@ const SENT = ["sent", "partial", "paid", "void", "accepted", "declined", "conver
 async function loadAll() {
   const [bookings, orders, projects, invoices] = await Promise.all([queryMine("bookings"), queryMine("orders"), queryMine("clientProjects"), queryMine("invoices", SENT)]);
   Object.assign(data, { bookings, orders, projects, invoices });
+  if (!data.biz) { const s = await fb.getDoc(fb.doc(fb.db, "settings", "invoice")).catch(() => null); data.biz = s?.exists() ? s.data() : {}; }
   listenData();
 }
 
@@ -149,6 +159,7 @@ function listenData() {
         parts[k] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         const merged = new Map(); Object.values(parts).flat().forEach(x => merged.set(x.id, x));
         data[KEY[col]] = [...merged.values()].sort((a, b) => (toDate(b.createdAt)?.getTime() || 0) - (toDate(a.createdAt)?.getTime() || 0));
+        paintBadges();
         clearTimeout(timer);
         // Don't repaint over a form the client is typing in.
         timer = setTimeout(() => {
@@ -172,8 +183,7 @@ function listenMessages() {
   unsub.push(fb.onSnapshot(fb.doc(fb.db, "threads", user.uid), snap => {
     data.thread = snap.exists() ? snap.data() : null;
     const n = data.thread?.unreadClient || 0;
-    const b = $("#badge-msg");
-    if (b) { b.textContent = n || ""; b.hidden = !n; }
+    paintBadges();
     if (prevUnread !== null && n > prevUnread && route() !== "messages") toast(`New message from ProfJero: “${plainText(String(data.thread.lastMessage || "")).slice(0, 60)}”`, "info");
     prevUnread = n;
   }, () => { }));
@@ -190,27 +200,69 @@ const TABS = [
   ["messages", "fa-regular fa-comments", "Messages"], ["review", "fa-regular fa-star", "Testimonial"], ["profile", "fa-regular fa-id-card", "Profile"]
 ];
 const route = () => (location.hash.replace(/^#\/?/, "") || "overview").split("/")[0];
+const routeArg = () => location.hash.replace(/^#\/?/, "").split("/")[1] || "";
+const PHONE_TABS = ["overview", "bookings", "invoices", "messages"];
+const tabIcon = k => TABS.find(t => t[0] === k);
+
+// ---------- what needs the client's attention ----------
+const unpaid = () => data.invoices.filter(i => i.kind !== "quote" && !["void", "converted"].includes(i.status) && computeTotals(i).balance > 0);
+const quotesToAnswer = () => data.orders.filter(o => o.status === "quoted");
+const awaiting = p => (p.stages || []).filter(s => s.review && !s.done && !(p.approvals || {})[stageKey(s)]);
+const toApprove = () => data.projects.filter(p => !["completed", "cancelled"].includes(p.status)).reduce((n, p) => n + awaiting(p).length, 0);
+const badge = k => `<span class="side-badge" data-badge="${k}" hidden></span>`;
+function paintBadges() {
+  const n = { messages: data.thread?.unreadClient || 0, invoices: unpaid().length, orders: quotesToAnswer().length, projects: toApprove() };
+  n.more = n.orders + n.projects;
+  const say = { messages: "unread", invoices: "to pay", orders: "to answer", projects: "to approve", more: "waiting for you" };
+  $$("[data-badge]", root).forEach(b => { const c = n[b.dataset.badge] || 0; b.hidden = !c; b.innerHTML = c ? `${c > 9 ? "9+" : c}<span class="sr-only"> ${say[b.dataset.badge]}</span>` : ""; });
+}
 
 function shell() {
   const name = profile.name || user.displayName || user.email;
+  const link = ([k, i, l], cls = "") => `<a href="#/${k}" data-tab="${k}"${cls}><i class="${i}" aria-hidden="true"></i> <span>${l}</span> ${badge(k)}</a>`;
+  const signOut = cls => `<button type="button" class="${cls}" data-logout><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i> <span>Sign out</span></button>`;
   root.innerHTML = `
+  ${isDemo() ? `<div class="container demo-bar" role="note"><i class="fa-solid fa-flask"></i><span><b>Test account</b> with made-up data, saved only in this browser.</span><button type="button" class="linklike" id="p-reset">Start again</button><button type="button" class="linklike" data-logout>Leave</button></div>` : ""}
   <div class="portal container">
-    <aside class="portal-side">
+    <aside class="portal-side" aria-label="Your account">
       <div class="portal-me">${photoTag(myPhoto(), name, 44)}
         <div><strong>${esc(name)}</strong><small>${esc(user.email || "")}</small></div></div>
-      <nav>${TABS.map(([k, i, l]) => `<a href="#/${k}" data-tab="${k}"><i class="${i}"></i> ${l}${k === "messages" ? ' <span class="side-badge" id="badge-msg" hidden></span>' : ""}</a>`).join("")}</nav>
+      <nav aria-label="Client portal">${TABS.map(t => link(t)).join("")}</nav>
       <div class="portal-side-foot">
         <a href="/booking/" class="btn btn-primary btn-sm btn-block"><i class="fa-regular fa-calendar-plus"></i> New booking</a>
-        <a href="/creative-studio#products" class="btn btn-ghost btn-sm btn-block"><i class="fa-solid fa-file-invoice"></i> Request a quote</a>
+        <button type="button" class="btn btn-ghost btn-sm btn-block" data-quote-choice><i class="fa-solid fa-file-invoice"></i> Request a quote</button>
         <button type="button" class="btn btn-ghost btn-sm btn-block" data-install hidden><i class="fa-solid fa-mobile-screen-button"></i> Install the app</button>
-        <button type="button" class="btn btn-ghost btn-sm btn-block" id="p-logout"><i class="fa-solid fa-right-from-bracket"></i> Sign out</button>
+        ${signOut("btn btn-ghost btn-sm btn-block")}
       </div>
     </aside>
     <section class="portal-view" id="pv" tabindex="-1"></section>
-  </div>`;
-  $("#p-logout").onclick = async () => { unsub.forEach(u => u()); dataUnsub.forEach(u => u()); dataUnsub = []; await fb.signOut(fb.auth); location.hash = ""; };
+  </div>
+  <div class="tab-more" id="tab-more" hidden>
+    <nav aria-label="More">${["orders", "projects", "review", "profile"].map(k => link(tabIcon(k))).join("")}
+      <button type="button" data-quote-choice><i class="fa-solid fa-file-circle-plus" aria-hidden="true"></i> <span>Request a quote</span></button>
+      <button type="button" data-install hidden><i class="fa-solid fa-mobile-screen-button" aria-hidden="true"></i> <span>Install the app</span></button>
+      ${signOut("danger")}</nav>
+  </div>
+  <nav class="tabbar" aria-label="Client portal tabs">${PHONE_TABS.map(k => link(tabIcon(k))).join("")}
+    <button type="button" id="tab-more-btn" aria-expanded="false" aria-controls="tab-more"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i> <span>More</span> ${badge("more")}</button></nav>`;
+  $$("[data-logout]", root).forEach(b => b.onclick = async () => { unsub.forEach(u => u()); dataUnsub.forEach(u => u()); dataUnsub = []; delete document.body.dataset.ptab; await fb.signOut(fb.auth); location.hash = ""; });
+  if ($("#p-reset")) $("#p-reset").onclick = () => { fb.resetDemo(); location.reload(); };
+  $("#tab-more-btn").onclick = () => showMore($("#tab-more").hidden);
+  paintBadges();
   render();
 }
+function showMore(open) {
+  const m = $("#tab-more"), b = $("#tab-more-btn"); if (!m) return;
+  m.hidden = !open; b.setAttribute("aria-expanded", open);
+  if (open) $("a", m).focus({ preventScroll: true });
+}
+document.addEventListener("click", e => { if (!e.target.closest("#tab-more nav, #tab-more-btn")) showMore(false); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && $("#tab-more")?.hidden === false) { showMore(false); $("#tab-more-btn").focus(); } });
+root.addEventListener("click", e => {
+  if (!user || !e.target.closest("[data-quote-choice]")) return;
+  showMore(false);
+  chooseQuote(fb, { uid: user.uid, email: user.email || "", name: profile.name || user.displayName || user.email || "", phone: profile.phone || "", company: profile.company || "" }, () => { location.hash = "#/orders"; });
+});
 
 function verifyBanner() {
   if (user.emailVerified || !user.email) return "";
@@ -222,10 +274,9 @@ function render() {
   const r = route();
   if (r !== "messages") { chatRoom?.destroy(); chatRoom = null; }
   document.body.dataset.ptab = r;
-  $$(".portal-side nav a").forEach(a => a.classList.toggle("active", a.dataset.tab === r));
-  // On phones the tabs are a sideways row: bring the current one into view.
-  const nav = $(".portal-side nav"), act = $(".portal-side nav a.active");
-  if (nav && act && nav.scrollWidth > nav.clientWidth) nav.scrollTo({ left: act.offsetLeft - nav.clientWidth / 2 + act.offsetWidth / 2, behavior: "smooth" });
+  showMore(false);
+  $$("[data-tab]", root).forEach(a => { const on = a.dataset.tab === r; a.classList.toggle("active", on); on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); });
+  $("#tab-more-btn").classList.toggle("active", !PHONE_TABS.includes(r));
   const view = $("#pv");
   ({ overview, bookings: renderBookings, orders: renderOrders, invoices: renderInvoices, projects: renderProjects, messages: renderMessages, review: renderReview, profile: renderProfile }[r] || overview)();
   view.focus({ preventScroll: true });
@@ -267,6 +318,14 @@ async function savePhoto(photo) {
 
 const empty = (icon, text, action = "") => `<div class="empty"><i class="${icon}"></i><p>${text}</p>${action}</div>`;
 
+// Puts a message from the client in their chat with the team, which also rings the admin's bell.
+async function tellTeam(text) {
+  const t = fb.doc(fb.db, "threads", user.uid), name = (profile.name || user.displayName || user.email || "").slice(0, 100);
+  if (!data.thread) await fb.setDoc(t, { uid: user.uid, name, email: user.email || "", unreadAdmin: 0, unreadClient: 0 });
+  await fb.addDoc(fb.collection(fb.db, "threads", user.uid, "messages"), { from: "client", name, text, createdAt: fb.serverTimestamp(), reactions: {} });
+  await fb.updateDoc(t, { lastMessage: text.slice(0, 200), lastAt: fb.serverTimestamp(), lastFrom: "client", unreadAdmin: fb.increment(1) });
+}
+
 // ======================= OVERVIEW =======================
 function overview() {
   const upcoming = data.bookings.filter(b => ["pending", "confirmed"].includes(b.status) && b.date >= new Date().toISOString().slice(0, 10)).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
@@ -274,11 +333,12 @@ function overview() {
   const active = data.projects.filter(p => p.status !== "completed");
   const invBalance = data.invoices.filter(i => i.kind !== "quote" && i.status !== "void").reduce((a, i) => a + computeTotals(i).balance, 0);
   const balance = invBalance + data.projects.reduce((a, p) => a + Math.max(0, Number(p.invoice?.total || 0) - Number(p.invoice?.paid || 0)), 0);
-  const needs = data.orders.filter(o => o.status === "quoted");
+  const needs = quotesToAnswer(), approvals = toApprove();
   const hello = new Date().getHours() < 12 ? "Good morning" : new Date().getHours() < 17 ? "Good afternoon" : "Good evening";
   $("#pv").innerHTML = `${verifyBanner()}
     <div class="pv-head"><h1>${hello}, ${esc((profile.name || user.displayName || "there").split(" ")[0])} 👋</h1><p>Here's everything happening with your ProfJero Hub services.</p></div>
     ${needs.length ? `<div class="callout" style="margin-bottom:18px"><i class="fa-solid fa-bell"></i><div><b>${needs.length} quote${needs.length > 1 ? "s" : ""} waiting for your approval.</b> <a href="#/orders">Review now →</a></div></div>` : ""}
+    ${approvals ? `<div class="callout" style="margin-bottom:18px"><i class="fa-solid fa-flag-checkered"></i><div><b>${approvals} project milestone${approvals > 1 ? "s" : ""} ready for your approval.</b> <a href="#/projects">Have a look →</a></div></div>` : ""}
     <div class="kpis">
       <a class="kpi" href="#/bookings" style="--c:var(--brand)"><i class="fa-regular fa-calendar-check"></i><small>Upcoming bookings</small><strong>${upcoming.length}</strong></a>
       <a class="kpi" href="#/orders" style="--c:#7C3AED"><i class="fa-solid fa-file-invoice"></i><small>Open quotes & orders</small><strong>${openQuotes.length}</strong></a>
@@ -294,7 +354,7 @@ function overview() {
     <div class="card" style="margin-top:18px"><div class="card-head"><h3>Quick actions</h3></div>
       <div class="quick-actions">
         <a href="/booking/"><i class="fa-regular fa-calendar-plus"></i> Book a service</a>
-        <a href="/creative-studio#products"><i class="fa-solid fa-gift"></i> Branded products</a>
+        <button type="button" data-quote-choice><i class="fa-solid fa-file-invoice"></i> Request a quote</button>
         <a href="#/messages"><i class="fa-regular fa-comments"></i> Message the team</a>
         <a href="#/review"><i class="fa-regular fa-star"></i> ${data.review ? "Your testimonial" : "Write a testimonial"}</a>
         <a href="${waLink}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> WhatsApp</a>
@@ -322,10 +382,11 @@ function renderBookings() {
 // ======================= ORDERS / QUOTES =======================
 function orderCard(o) {
   return `<article class="p-item" data-id="${esc(o.id)}" data-col="orders">
-    <header><div><small>${esc(o.category || "Quote")} · ${esc(o.ref || o.id)}</small><h3>${esc(o.quantity)} × ${esc(o.product)}</h3>
-      <p>${esc([o.method, o.colors && `${o.colors} colours`, o.deadline && `needed by ${formatDate(o.deadline)}`].filter(Boolean).join(" · ") || "Details to be confirmed")}</p></div>
-      <span class="status ${esc(o.status)}">${esc(STATUS[o.status]?.[0] || o.status)}</span></header>
-    ${timeline("orders", o.status)}
+    <header><div><small>${esc(o.category || "Quote")} · ${esc(o.ref || o.id)}</small><h3>${esc(orderTitle(o))}</h3>
+      <p>${esc(isDigital(o) ? [o.budget && o.budget !== "Not sure yet" && `budget: ${o.budget}`, o.timeline && `timeline: ${o.timeline.toLowerCase()}`, o.fileCount && `${o.fileCount} attachment${o.fileCount > 1 ? "s" : ""}`].filter(Boolean).join(" · ") : [o.method, o.colors && `${o.colors} colours`, o.deadline && `needed by ${formatDate(o.deadline)}`].filter(Boolean).join(" · ") || "Details to be confirmed")}</p></div>
+      <span class="status ${esc(o.status)}">${esc(statusLabel(o))}</span></header>
+    ${timeline("orders", o.status, isDigital(o))}
+    ${isDigital(o) && o.notes ? `<details class="ask"><summary>What you asked for</summary><p>${esc(o.notes)}</p>${o.links ? `<ul class="files">${o.links.split("\n").filter(safeUrl).map(u => `<li><a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">${esc(u)}</a></li>`).join("")}</ul>` : ""}</details>` : ""}
     ${o.quoteAmount ? `<div class="quote-box"><div><small>Quoted price</small><strong>${money(o.quoteAmount)}</strong>${o.quoteNote ? `<p>${esc(o.quoteNote)}</p>` : ""}</div>
       ${o.status === "quoted" ? `<div class="btn-row"><button class="btn btn-primary btn-sm" data-act="approve"><i class="fa-solid fa-check"></i> Approve quote</button><button class="btn btn-ghost btn-sm" data-act="decline">Decline</button></div>` : ""}</div>` : ""}
     ${o.adminNote ? `<p class="note"><i class="fa-solid fa-comment-dots"></i> <b>From ProfJero:</b> ${esc(o.adminNote)}</p>` : ""}
@@ -333,8 +394,8 @@ function orderCard(o) {
   </article>`;
 }
 function renderOrders() {
-  $("#pv").innerHTML = `${verifyBanner()}<div class="pv-head row"><div><h1>Quotes & orders</h1><p>Branded products and custom requests from the Creative Studio.</p></div><a class="btn btn-primary btn-sm" href="/creative-studio#products"><i class="fa-solid fa-gift"></i> Request a quote</a></div>
-    <div class="p-list">${data.orders.map(orderCard).join("") || empty("fa-solid fa-file-invoice", "No quotes or orders yet.", '<a class="btn btn-primary btn-sm" href="/creative-studio#products">Browse branded products</a>')}</div>`;
+  $("#pv").innerHTML = `${verifyBanner()}<div class="pv-head row"><div><h1>Quotes & orders</h1><p>Branded products from the Creative Studio and projects from the Digital Studio.</p></div><button type="button" class="btn btn-primary btn-sm" data-quote-choice><i class="fa-solid fa-file-circle-plus"></i> Request a quote</button></div>
+    <div class="p-list">${data.orders.map(orderCard).join("") || empty("fa-solid fa-file-invoice", "No quotes or orders yet.", '<button type="button" class="btn btn-primary btn-sm" data-quote-choice>Request a quote</button>')}</div>`;
 }
 
 // ======================= INVOICES =======================
@@ -345,18 +406,74 @@ function invoiceCard(i) {
       <p class="muted small">Issued ${fmtDay(i.issueDate)}${!quote && i.dueDate ? ` · due ${i.terms === "receipt" ? "on receipt" : fmtDay(i.dueDate)}` : ""}</p></div>
       <span class="inv-pill st-${st}">${STATUS_LABEL[st] || st}</span></header>
     <dl class="inv"><div><dt>Total</dt><dd>${gh(t.total)}</dd></div>${quote ? "" : `<div><dt>Paid</dt><dd>${gh(t.paid)}</dd></div><div><dt>Balance</dt><dd class="${t.balance > 0 ? "due" : "ok"}">${gh(t.balance)}</dd></div>`}</dl>
-    <div class="btn-row"><a class="btn btn-primary btn-sm" href="/invoice/?id=${encodeURIComponent(i.id)}" target="_blank" rel="noopener"><i class="fa-regular fa-file-lines"></i> View &amp; download</a>${!quote && t.balance > 0 ? '<a class="btn btn-ghost btn-sm" href="#/messages"><i class="fa-regular fa-comments"></i> Ask about this invoice</a>' : ""}</div>
+    ${!quote && t.paid > 0 && t.balance > 0 ? `<div class="progress" role="img" aria-label="${Math.round(t.paid / t.total * 100)}% paid"><span style="width:${t.paid / t.total * 100}%"></span></div>` : ""}
+    <div class="btn-row"><a class="btn btn-primary btn-sm" href="/invoice/?id=${encodeURIComponent(i.id)}" target="_blank" rel="noopener"><i class="fa-regular fa-file-lines"></i> View &amp; download</a>${!quote && i.status !== "void" && t.balance > 0 ? `<button type="button" class="btn btn-ghost btn-sm" data-momo="${esc(i.id)}"><i class="fa-solid fa-mobile-screen"></i> I've paid by MoMo</button>` : ""}${!quote && t.balance > 0 ? '<a class="btn btn-ghost btn-sm" href="#/messages"><i class="fa-regular fa-comments"></i> Ask about this invoice</a>' : ""}</div>
   </article>`;
 }
+// Paid by Mobile Money directly: tell the team, who check it and record the payment.
+const DEPOSIT = .5;   // our terms: 50% upfront, 50% on delivery
+function momoDialog(id) {
+  const inv = data.invoices.find(i => i.id === id); if (!inv) return;
+  const t = computeTotals(inv), half = Math.round(t.total * DEPOSIT * 100) / 100, deposit = t.paid < half ? half - t.paid : 0;
+  const accounts = [...(data.biz?.payment?.momo || [])].filter(m => m.number), momo = accounts.length ? accounts : INVOICE_DEFAULTS.payment.momo;
+  const body = openModal("I've paid by MoMo", `<form id="mm-form" novalidate>
+    <div class="callout"><i class="fa-solid fa-mobile-screen"></i><div>${momo.map(m => `<b>${esc(m.network || "Mobile Money")}</b>: ${esc(m.number)}${m.name ? ` (${esc(m.name)})` : ""}`).join("<br>")}<br>Reference: <b>${esc(inv.number)}</b></div></div>
+    <dl class="inv" style="margin:14px 0"><div><dt>Total</dt><dd>${gh(t.total)}</dd></div><div><dt>Paid</dt><dd>${gh(t.paid)}</dd></div><div><dt>Left to pay</dt><dd class="due">${gh(t.balance)}</dd></div></dl>
+    <fieldset class="field full"><legend>How much did you pay?</legend>
+      ${deposit && deposit < t.balance ? `<label class="radio"><input type="radio" name="mm" value="${deposit}" checked> Deposit (50%): <b>${gh(deposit)}</b></label>` : ""}
+      <label class="radio"><input type="radio" name="mm" value="${t.balance}"${deposit && deposit < t.balance ? "" : " checked"}> Full balance: <b>${gh(t.balance)}</b></label>
+      <label class="radio"><input type="radio" name="mm" value="other"> Another amount</label></fieldset>
+    <div class="form-grid"><div class="field" id="mm-other" hidden><label for="mm-amount">Amount (GH₵)</label><input id="mm-amount" type="number" inputmode="decimal" min="1" step="0.01"></div>
+      <div class="field"><label for="mm-ref">MoMo transaction ID <small class="muted">(from your SMS)</small></label><input id="mm-ref" maxlength="40" autocomplete="off"></div></div>
+    <div class="form-foot"><small>We'll check it and update your invoice.</small><button class="btn btn-primary" type="submit">Tell the team</button></div></form>`, { wide: false, pad: true });
+  const chosen = () => $("input[name=mm]:checked", body).value;
+  $("fieldset", body).onchange = () => { $("#mm-other", body).hidden = chosen() !== "other"; if (chosen() === "other") $("#mm-amount", body).focus(); };
+  $("#mm-form", body).onsubmit = async e => {
+    e.preventDefault();
+    const amount = Number(chosen() === "other" ? $("#mm-amount", body).value : chosen()), txn = $("#mm-ref", body).value.trim();
+    if (!(amount > 0)) { $("#mm-amount", body).focus(); return toast("Enter the amount you paid.", "error"); }
+    if (txn.length < 4) { $("#mm-ref", body).focus(); return toast("Add the transaction ID from your MoMo SMS.", "error"); }
+    const btn = $("button[type=submit]", body); btn.disabled = true;
+    try { await tellTeam(`I've paid ${gh(amount)} by MoMo for invoice ${inv.number}. Transaction ID: ${txn}. Please confirm.`); closeModal(); toast("Sent. We'll check it and update your invoice.", "success", 6000); }
+    catch (err) { console.error(err); btn.disabled = false; toast("Couldn't send that. Please try again.", "error"); }
+  };
+}
+root.addEventListener("click", e => { const b = e.target.closest("[data-momo]"); if (b && user) momoDialog(b.dataset.momo); });
+
 function renderInvoices() {
   const list = data.invoices.filter(i => i.status !== "converted");
   const due = list.filter(i => i.kind !== "quote" && i.status !== "void").reduce((a, i) => a + computeTotals(i).balance, 0);
   $("#pv").innerHTML = `${verifyBanner()}<div class="pv-head"><h1>Invoices</h1><p>Your invoices and quotations from ProfJero. Open one to view, print or download it as a PDF.</p></div>
     ${due > 0 ? `<div class="callout warn" style="margin-bottom:16px"><i class="fa-solid fa-wallet"></i><div>You have <b>${gh(due)}</b> to pay. Payment details (MoMo and bank) are on each invoice. Please use the invoice number as your reference.</div></div>` : ""}
     <div class="p-list">${list.map(invoiceCard).join("") || empty("fa-solid fa-file-invoice-dollar", "No invoices yet. When we send you an invoice or quotation, it appears here.")}</div>`;
+  // Opened from the invoice page's "I've paid by MoMo" button.
+  if (/^inv_/.test(routeArg())) { const id = routeArg(); history.replaceState(null, "", "#/invoices"); momoDialog(id); }
 }
 
 // ======================= PROJECTS =======================
+function stageRow(p, s) {
+  const said = (p.approvals || {})[stageKey(s)], open = s.review && !s.done && !["completed", "cancelled"].includes(p.status);
+  const approved = said?.decision === "approved";
+  return `<li class="${s.done || approved ? "done" : ""}${open && !approved ? " review" : ""}"><div><i class="fa-${s.done || approved ? "solid fa-circle-check" : open ? "solid fa-flag-checkered" : "regular fa-circle"}"></i> ${esc(s.name)}${approved && !s.done ? " <small>You approved this</small>" : ""}</div>
+    ${open && !approved ? `<p>${said ? `You asked for changes: “${esc(said.note)}”. Approve it once you're happy.` : "Ready for your approval."}</p>
+      <div class="btn-row" data-project="${esc(p.id)}" data-stage="${esc(stageKey(s))}"><button type="button" class="btn btn-primary btn-sm" data-decide="approved"><i class="fa-solid fa-check"></i> Approve</button><button type="button" class="btn btn-ghost btn-sm" data-decide="changes">Ask for changes</button></div>` : ""}</li>`;
+}
+async function decide(p, stage, decision, note = "") {
+  const key = stageKey(stage);
+  await fb.updateDoc(fb.doc(fb.db, "clientProjects", p.id), { [`approvals.${key}`]: { decision, note }, approvalKey: key, updatedAt: fb.serverTimestamp() });
+  p.approvals = { ...p.approvals, [key]: { decision, note } };
+  await tellTeam(decision === "approved" ? `I've approved the milestone “${stage.name}” (${p.title}).` : `Please change the milestone “${stage.name}” (${p.title}): ${note}`).catch(() => { });
+  toast(decision === "approved" ? "Approved. Thank you!" : "Sent. We'll make the changes."); paintBadges(); render();
+}
+root.addEventListener("click", async e => {
+  const b = e.target.closest("[data-decide]"); if (!b || !user) return;
+  const row = b.closest("[data-project]"), p = data.projects.find(x => x.id === row.dataset.project), stage = p.stages.find(s => stageKey(s) === row.dataset.stage);
+  const fail = err => { console.error(err); toast("That didn't work. Please try again.", "error"); };
+  if (b.dataset.decide === "approved") { if (confirm(`Approve “${stage.name}”?`)) await decide(p, stage, "approved").catch(fail); return; }
+  const body = openModal("What should we change?", `<form id="ch-form" novalidate><div class="field"><label for="ch-note">Changes to “${esc(stage.name)}”</label><textarea id="ch-note" rows="5" maxlength="500"></textarea></div><div class="form-foot"><span></span><button class="btn btn-primary" type="submit">Send</button></div></form>`, { wide: false, pad: true });
+  $("#ch-form", body).onsubmit = async ev => { ev.preventDefault(); const note = $("#ch-note", body).value.trim(); if (note.length < 3) return toast("Tell us what to change.", "error"); closeModal(); await decide(p, stage, "changes", note).catch(fail); };
+});
+
 function renderProjects() {
   $("#pv").innerHTML = `${verifyBanner()}<div class="pv-head"><h1>Projects</h1><p>Progress, milestones, files and invoices for the work we're doing with you.</p></div>
     <div class="p-list">${data.projects.map(p => {
@@ -367,7 +484,7 @@ function renderProjects() {
         <div class="progress-row"><div class="progress big"><span style="width:${Number(p.progress) || 0}%"></span></div><b>${Number(p.progress) || 0}%</b></div>
         ${p.nextStep ? `<p class="note"><i class="fa-solid fa-forward"></i> <b>Next step:</b> ${esc(p.nextStep)}${p.dueDate ? ` · due ${formatDate(p.dueDate)}` : ""}</p>` : ""}
         <div class="proj-grid">
-          ${(p.stages || []).length ? `<div><h4>Milestones</h4><ul class="stages">${p.stages.map(s => `<li class="${s.done ? "done" : ""}"><i class="fa-${s.done ? "solid fa-circle-check" : "regular fa-circle"}"></i> ${esc(s.name)}</li>`).join("")}</ul></div>` : ""}
+          ${(p.stages || []).length ? `<div><h4>Milestones</h4><ul class="stages">${p.stages.map(s => stageRow(p, s)).join("")}</ul></div>` : ""}
           ${(p.files || []).length || safeUrl(p.demoUrl) ? `<div><h4>Files & links</h4><ul class="files">${safeUrl(p.demoUrl) ? `<li><a href="${esc(safeUrl(p.demoUrl))}" target="_blank" rel="noopener"><i class="fa-solid fa-display"></i> Preview / live demo</a></li>` : ""}${(p.files || []).map(f => `<li><a href="${esc(safeUrl(f.url))}" target="_blank" rel="noopener"><i class="fa-regular fa-file"></i> ${esc(f.name || "File")}</a></li>`).join("")}</ul></div>` : ""}
           ${data.invoices.some(i => i.projectId === p.id) ? `<div><h4>Invoices</h4><ul class="files">${data.invoices.filter(i => i.projectId === p.id).map(i => `<li><a href="/invoice/?id=${encodeURIComponent(i.id)}" target="_blank" rel="noopener"><i class="fa-solid fa-file-invoice-dollar"></i> ${esc(i.number)} · ${gh(computeTotals(i).balance)} due</a></li>`).join("")}</ul></div>` : ""}
           ${total ? `<div><h4>Invoice</h4><dl class="inv"><div><dt>Total</dt><dd>${money(total)}</dd></div><div><dt>Paid</dt><dd>${money(paid)}</dd></div><div><dt>Balance</dt><dd class="${total - paid > 0 ? "due" : "ok"}">${money(Math.max(0, total - paid))}</dd></div></dl>
@@ -476,7 +593,8 @@ function renderProfile() {
       <div class="field"><label for="pf-company">Company / organisation</label><input id="pf-company" maxlength="120" value="${esc(profile.company || "")}"></div>
       <div class="field full"><label>Notifications</label>
         <label class="switch"><input type="checkbox" id="pf-n-email" ${n.email !== false ? "checked" : ""}><span class="track"></span>Email me about bookings, quotes and projects</label>
-        <label class="switch" style="margin-top:8px"><input type="checkbox" id="pf-n-wa" ${n.whatsapp !== false ? "checked" : ""}><span class="track"></span>WhatsApp updates are OK</label></div>
+        <label class="switch" style="margin-top:8px"><input type="checkbox" id="pf-n-wa" ${n.whatsapp !== false ? "checked" : ""}><span class="track"></span>WhatsApp updates are OK</label>
+        <label class="switch" style="margin-top:8px"><input type="checkbox" id="pf-n-sms" ${n.sms !== false ? "checked" : ""}><span class="track"></span>SMS updates about bookings, quotes, invoices and projects</label></div>
     </div><div class="form-foot"><button type="button" class="btn btn-ghost btn-sm" id="pf-reset"><i class="fa-solid fa-key"></i> Change password</button><button class="btn btn-primary" type="submit"><i class="fa-solid fa-floppy-disk"></i> Save profile</button></div></form>`;
   $("#pf-photo-in").onchange = async e => {
     try { const p = await squarePhoto(e.target.files[0]); await savePhoto(p); toast("Photo updated"); renderProfile(); }
@@ -486,7 +604,7 @@ function renderProfile() {
   $("#pf-reset").onclick = async () => { try { await fb.sendPasswordResetEmail(fb.auth, user.email); toast("Password reset link sent to your email"); } catch (e) { toast(friendly(e), "error"); } };
   $("#prof-form").onsubmit = async e => {
     e.preventDefault();
-    const upd = { name: $("#pf-name").value.trim().slice(0, 100) || user.email, email: user.email || "", phone: $("#pf-phone").value.trim().slice(0, 30), company: $("#pf-company").value.trim().slice(0, 120), notify: { email: $("#pf-n-email").checked, whatsapp: $("#pf-n-wa").checked }, updatedAt: fb.serverTimestamp() };
+    const upd = { name: $("#pf-name").value.trim().slice(0, 100) || user.email, email: user.email || "", phone: $("#pf-phone").value.trim().slice(0, 30), company: $("#pf-company").value.trim().slice(0, 120), notify: { email: $("#pf-n-email").checked, whatsapp: $("#pf-n-wa").checked, sms: $("#pf-n-sms").checked }, updatedAt: fb.serverTimestamp() };
     try { await fb.setDoc(fb.doc(fb.db, "users", user.uid), upd, { merge: true }); profile = { ...profile, ...upd }; if (upd.name !== user.displayName) fb.updateProfile(user, { displayName: upd.name }).catch(() => { }); toast("Profile saved"); shell(); location.hash = "#/profile"; }
     catch (err) { toast("Couldn't save: " + err.message, "error"); }
   };
@@ -503,7 +621,7 @@ root.addEventListener("click", async e => {
   try {
     if (b.dataset.act === "cancel") {
       if (!confirm("Cancel this booking?")) return;
-      await fb.updateDoc(ref, { status: "cancelled", updatedAt: fb.serverTimestamp() }); rec.status = "cancelled"; toast("Booking cancelled");
+      await fb.updateDoc(ref, { status: "cancelled", updatedAt: fb.serverTimestamp() }); rec.status = "cancelled"; toast("Booking cancelled"); notifyClient(fb, "bookings", id);
     }
     if (b.dataset.act === "reschedule") {
       const body = openModal("Request a new time", `<form id="rs-form"><div class="form-grid"><div class="field"><label for="rs-date">New date</label><input id="rs-date" type="date" min="${new Date().toISOString().slice(0, 10)}" required></div><div class="field"><label for="rs-time">New time</label><input id="rs-time" type="time" min="07:00" max="20:00" required></div><div class="field full"><label for="rs-note">Note</label><input id="rs-note" maxlength="200"></div></div><div class="form-foot"><span></span><button class="btn btn-primary" type="submit">Send request</button></div></form>`, { wide: false, pad: true });
@@ -515,7 +633,7 @@ root.addEventListener("click", async e => {
       };
       return;
     }
-    if (b.dataset.act === "approve") { await fb.updateDoc(ref, { status: "approved", updatedAt: fb.serverTimestamp() }); rec.status = "approved"; toast("Quote approved — we'll start production"); }
+    if (b.dataset.act === "approve") { await fb.updateDoc(ref, { status: "approved", updatedAt: fb.serverTimestamp() }); rec.status = "approved"; toast(isDigital(rec) ? "Quote approved. We'll contact you to start." : "Quote approved. We'll start production."); }
     if (b.dataset.act === "decline") { if (!confirm("Decline this quote?")) return; await fb.updateDoc(ref, { status: "declined", updatedAt: fb.serverTimestamp() }); rec.status = "declined"; toast("Quote declined"); }
     if (b.dataset.act === "cancel-order") { if (!confirm("Cancel this request?")) return; await fb.updateDoc(ref, { status: "cancelled", updatedAt: fb.serverTimestamp() }); rec.status = "cancelled"; toast("Request cancelled"); }
     render();
@@ -529,7 +647,7 @@ root.addEventListener("click", async e => {
     unsub.forEach(x => x()); unsub = []; dataUnsub.forEach(x => x()); dataUnsub = [];
     if (!u || u.isAnonymous) { user = null; authScreen(location.hash.includes("signup") ? "signup" : "signin"); return; }
     user = u;
-    if (next && /^\/[^/]/.test(next)) { location.href = next; return; }
+    if (next) { location.replace(next); return; }
     root.innerHTML = `<div class="boot-loader"><img src="/assets/img/brand/mark-192.png" alt="" width="56" height="56"></div>`;
     try { const s = await fb.getDoc(fb.doc(fb.db, "users", u.uid)); profile = s.exists() ? s.data() : {}; } catch { profile = {}; }
     if (!profile.name) {

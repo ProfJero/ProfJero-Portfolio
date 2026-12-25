@@ -12,6 +12,7 @@
     "emulators": "firebase emulators:start --only firestore,auth",
     "test:rules": "firebase emulators:exec --only firestore \"node tests/rules.test.mjs\"",
     "test:chat-worker": "node --test workers/chat-api/src/index.test.js",
+    "test:portal-api": "node --test workers/portal-api/src/index.test.js",
     "deploy:rules": "firebase deploy --only firestore:rules"
   },
   "devDependencies": {

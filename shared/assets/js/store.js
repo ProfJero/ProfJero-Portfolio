@@ -2,6 +2,7 @@
 // site always renders even before Firestore is populated or when offline.
 import { DEFAULT_SETTINGS, DEFAULT_SKILLS, DEFAULT_STUDIOS, DEFAULT_PROJECTS, DEFAULT_TESTIMONIALS, DEFAULT_EXPERIENCE, DEFAULT_TEAM, DEFAULT_PRODUCTS } from "./defaults.js";
 import { SITE } from "./config.js";
+import { isDemo } from "./preview.js";
 import { portfolioSettings, portfolioCollection } from "./portfolio.js";
 import { withContact } from "./contact.js";
 import { hubSettings, hubCollection } from "./content-fixes.js";
@@ -15,7 +16,7 @@ export const DEFAULTS = {
 
 let fb; // lazily imported firebase module
 export async function firebase() {
-  if (!fb) fb = await import("./firebase.js");
+  if (!fb) fb = isDemo() ? await import("./demo-db.js") : await import("./firebase.js");
   return fb;
 }
 

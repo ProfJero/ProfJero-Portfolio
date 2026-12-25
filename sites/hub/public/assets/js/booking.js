@@ -3,9 +3,9 @@ import { $, $$, esc, toast, bootCommon, makeRef, currentClient, refSuccess, init
 import { waLink } from "./contact.js";
 import { renderWaitlist, mergeStudios } from "./hub-render.js";
 import { loadCollection, DEFAULTS, firebase } from "./store.js";
-import { isEmail, formatDate, timeAgo, toDate } from "./utils.js";
+import { isEmail, formatDate, timeAgo, toDate, orderTitle, isDigital } from "./utils.js";
 import { SITE } from "./config.js";
-import { STATUS, timeline } from "./status.js";
+import { STATUS, timeline, statusLabel, statusHint } from "./status.js";
 
 bootCommon();
 initWaitlist();
@@ -185,10 +185,10 @@ async function track(ref) {
     const d = snap.data();
     out.innerHTML = `
       <article class="track-card">
-        <header><div><small>${col === "bookings" ? "Booking" : "Quote / order"} · ${esc(ref)}</small><h3>${esc(col === "bookings" ? d.service : `${d.quantity} × ${d.product}`)}</h3><p>${esc(col === "bookings" ? `${d.studioName || ""} · ${formatDate(d.date)} at ${d.time} · ${d.mode === "remote" ? "Online" : "In person"}` : (d.method || "Branding method to be advised"))}</p></div>
-          <span class="status ${esc(d.status)}">${esc(STATUS[d.status]?.[0] || d.status)}</span></header>
-        ${timeline(col, d.status)}
-        <p class="hint-line"><i class="${STATUS[d.status]?.[1] || "fa-solid fa-circle-info"}"></i> ${esc(STATUS[d.status]?.[2] || "")}${d.quoteAmount && col === "orders" ? ` Quote: <b>GH₵ ${Number(d.quoteAmount).toLocaleString()}</b>.` : ""}${d.adminNote ? ` <br><b>Note from us:</b> ${esc(d.adminNote)}` : ""}</p>
+        <header><div><small>${col === "bookings" ? "Booking" : "Quote / order"} · ${esc(ref)}</small><h3>${esc(col === "bookings" ? d.service : orderTitle(d))}</h3><p>${esc(col === "bookings" ? `${d.studioName || ""} · ${formatDate(d.date)} at ${d.time} · ${d.mode === "remote" ? "Online" : "In person"}` : (isDigital(d) ? "Digital Studio" : d.method || "Branding method to be advised"))}</p></div>
+          <span class="status ${esc(d.status)}">${esc(statusLabel(d))}</span></header>
+        ${timeline(col, d.status, isDigital(d))}
+        <p class="hint-line"><i class="${STATUS[d.status]?.[1] || "fa-solid fa-circle-info"}"></i> ${esc(statusHint(d))}${d.quoteAmount && col === "orders" ? ` Quote: <b>GH₵ ${Number(d.quoteAmount).toLocaleString()}</b>.` : ""}${d.adminNote ? ` <br><b>Note from us:</b> ${esc(d.adminNote)}` : ""}</p>
         <small class="muted">Submitted ${timeAgo(toDate(d.createdAt))}</small>
         <div class="btn-row" style="margin-top:14px"><a class="btn btn-primary btn-sm" href="/portal/"><i class="fa-regular fa-circle-user"></i> Manage in client portal</a><a class="btn btn-ghost btn-sm" href="${waLink}?text=${encodeURIComponent(`Hello, I'm following up on ${ref}.`)}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> Ask about it</a></div>
       </article>`;

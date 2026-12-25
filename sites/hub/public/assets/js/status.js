@@ -16,10 +16,15 @@ export const STATUS = {
 };
 export const FLOW = { bookings: ["pending", "confirmed", "completed"], orders: ["requested", "quoted", "approved", "in-production", "ready", "delivered"] };
 
-export function timeline(col, status) {
+const DIGITAL = { approved: ["Approved", "fa-solid fa-thumbs-up", "Thanks! We'll contact you to start."], "in-production": ["In progress", "fa-solid fa-laptop-code", "We're building your project."], ready: ["Ready to review", "fa-solid fa-flag-checkered", "Your project is ready for you to review."] };
+const info = (status, digital) => (digital && DIGITAL[status]) || STATUS[status];
+export const statusHint = o => info(o.status, o.category === "Digital project")?.[2] || "";
+export const statusLabel = o => info(o.status, o.category === "Digital project")?.[0] || o.status;
+
+export function timeline(col, status, digital = false) {
   const flow = FLOW[col];
   const idx = flow.indexOf(status);
   if (idx < 0) return `<div class="status-banner ${esc(status)}"><i class="${STATUS[status]?.[1] || "fa-solid fa-circle-info"}"></i> ${esc(STATUS[status]?.[2] || status)}</div>`;
-  return `<ol class="timeline-h">${flow.map((s, i) => `<li class="${i < idx ? "done" : i === idx ? "current" : ""}"><span><i class="${STATUS[s][1]}"></i></span>${STATUS[s][0]}</li>`).join("")}</ol>`;
+  return `<ol class="timeline-h">${flow.map((s, i) => `<li class="${i < idx ? "done" : i === idx ? "current" : ""}"><span><i class="${info(s, digital)[1]}"></i></span>${info(s, digital)[0]}</li>`).join("")}</ol>`;
 }
 

@@ -4,7 +4,7 @@
 // in /private/alerts. Shown in the bell, the Alerts page and the dashboard; optional
 // desktop notifications and sound while the admin app is open.
 import { $, $$, fb, esc, state } from "./core.js";
-import { toDate, timeAgo } from "/assets/js/utils.js";
+import { toDate, timeAgo, orderTitle } from "/assets/js/utils.js";
 
 export const DEFAULT_THRESHOLDS = {
   bookingSoonHours: 24, bookingPendingHours: 12,
@@ -74,7 +74,7 @@ function compute() {
   for (const o of data.orders) {
     const created = toDate(o.createdAt)?.getTime() || now, upd = toDate(o.updatedAt)?.getTime() || created;
     if (o.status === "requested" && now - created > t.quoteResponseHours * H)
-      add({ id: `or-${o.id}-req`, level: "warning", icon: "fa-solid fa-file-signature", area: "requests", title: `Send a quote to ${o.name}`, detail: `${o.quantity} × ${o.product} · requested ${timeAgo(o.createdAt)}`, href: `#/orders/${o.id}`, at: created });
+      add({ id: `or-${o.id}-req`, level: "warning", icon: "fa-solid fa-file-signature", area: "requests", title: `Send a quote to ${o.name}`, detail: `${orderTitle(o)} · requested ${timeAgo(o.createdAt)}`, href: `#/orders/${o.id}`, at: created });
     if (o.status === "quoted" && now - upd > t.quoteFollowUpDays * D)
       add({ id: `or-${o.id}-follow`, level: "info", icon: "fa-solid fa-reply", area: "requests", title: `Follow up ${o.name}'s quote`, detail: `Sent ${days((now - upd) / D)} ago, no answer yet`, href: `#/orders/${o.id}`, at: upd });
     if (o.deadline && !["delivered", "cancelled", "declined"].includes(o.status)) {

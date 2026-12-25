@@ -3,7 +3,7 @@
   "name": "ProfJero Client Portal",
   "short_name": "ProfJero",
   "description": "Your bookings, quotes, projects, invoices and chat with ProfJero Hub, in one app.",
-  "start_url": "/portal/?source=pwa",
+  "start_url": "/portal/",
   "scope": "/portal/",
   "display": "standalone",
   "orientation": "portrait",
