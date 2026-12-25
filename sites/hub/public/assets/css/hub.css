@@ -484,7 +484,7 @@ a.kpi:hover { border-color: var(--c); color: var(--text); transform: translateY(
 /* Portal chat fills the screen like a messaging app */
 .portal-chat { padding: 0 !important; height: calc(100vh - 250px); min-height: 460px; overflow: hidden; border-radius: 18px; }
 @media (max-width: 760px) { .portal-chat { height: calc(100vh - 200px); border-radius: 14px; margin-inline: -4px; } .chat-head-row p { display: none; } body[data-ptab="messages"] .to-top { display: none; } }
-@media (max-width: 767px) { .portal-chat { height: calc(100dvh - 235px); min-height: 380px; } }
+@media (max-width: 767px) { .portal-chat { height: calc(100dvh - 250px); min-height: 300px; } .demo-bar ~ .portal .portal-chat { height: calc(100dvh - 362px); } }
 
 /* Portal sign-in feedback */
 .auth-msg { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; padding: 11px 14px; border-radius: 12px; font-size: .9rem; font-weight: 500; line-height: 1.45; }

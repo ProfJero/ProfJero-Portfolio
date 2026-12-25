@@ -227,7 +227,7 @@ function shell() {
   <div class="portal container">
     <aside class="portal-side" aria-label="Your account">
       <div class="portal-me">${photoTag(myPhoto(), name, 44)}
-        <div><strong>${esc(name)}</strong><small>${esc(user.email || "")}</small></div></div>
+        <div><strong>${esc(name)}</strong><small>${esc(user.email || "").replace("@", "@<wbr>")}</small></div></div>
       <nav aria-label="Client portal">${TABS.map(t => link(t)).join("")}</nav>
       <div class="portal-side-foot">
         <a href="/booking/" class="btn btn-primary btn-sm btn-block"><i class="fa-regular fa-calendar-plus"></i> New booking</a>
