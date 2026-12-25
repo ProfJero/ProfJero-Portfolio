@@ -190,16 +190,16 @@ main[data-studio] .process { grid-template-columns: repeat(auto-fit, minmax(min(
 .booking-hero .btn-row { margin-top: 16px; }
 .wizard { max-width: 980px; margin: 0 auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow); overflow: hidden; scroll-margin-top: calc(var(--header-h) + 16px); }
 .wz-steps { list-style: none; margin: 0; padding: 18px 22px; display: flex; gap: 6px; border-bottom: 1px solid var(--line); background: var(--surface-2); overflow-x: auto; }
-.wz-steps li { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border-radius: 999px; font-size: .85rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
-.wz-steps li span { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); border: 1.5px solid var(--line-2); font-size: .78rem; }
-.wz-steps li.active { color: var(--brand); background: var(--brand-50); }
-.wz-steps li.active span { background: var(--brand); color: #fff; border-color: var(--brand); }
-.wz-steps li.done span { background: var(--green); border-color: var(--green); color: #fff; }
-.wz-steps li { transition: background .2s, color .2s; }
-.wz-steps li.can-go { cursor: pointer; color: var(--text); }
-.wz-steps li.can-go:hover, .wz-steps li.can-go:focus-visible { background: var(--surface); box-shadow: 0 0 0 1.5px var(--line-2); outline: none; }
-.wz-steps li.can-go:hover span { transform: scale(1.08); }
-.wz-steps li span { transition: transform .2s; }
+.wz-step { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border-radius: 999px; font-size: .85rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.wz-step span { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); border: 1.5px solid var(--line-2); font-size: .78rem; }
+.wz-step.active { color: var(--brand); background: var(--brand-50); }
+.wz-step.active span { background: var(--brand); color: #fff; border-color: var(--brand); }
+.wz-step.done span { background: var(--green); border-color: var(--green); color: #fff; }
+.wz-step { transition: background .2s, color .2s; }
+.wz-step.can-go { cursor: pointer; color: var(--text); }
+.wz-step.can-go:hover, .wz-step.can-go:focus-visible { background: var(--surface); box-shadow: 0 0 0 1.5px var(--line-2); outline: none; }
+.wz-step.can-go:hover span { transform: scale(1.08); }
+.wz-step span { transition: transform .2s; }
 .wz-body { padding: clamp(20px, 4vw, 34px); }
 .wz-panel { display: none; animation: fadeUp .35s var(--ease); }
 .wz-panel.active { display: block; }

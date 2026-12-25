@@ -63,7 +63,7 @@ function canContinue(at = step) {
 const reachable = () => { let k = 1; while (k < 5 && canContinue(k)) k++; return k; };
 function paintSteps(n = step) {
   const far = n === 6 ? 0 : reachable();
-  $$(".wz-steps li").forEach(li => {
+  $$(".wz-step").forEach(li => {
     const k = +li.dataset.stepLabel, open = k !== n && k <= far;
     li.classList.toggle("active", k === n); li.classList.toggle("done", n === 6 || (k < n && canContinue(k)) || (k > n && k < far));
     li.classList.toggle("can-go", open); li.tabIndex = open ? 0 : -1;
@@ -154,7 +154,7 @@ dateInput.addEventListener("change", () => {
   sel.time = ""; renderTimes();
 });
 const stepJump = e => {
-  const li = e.target.closest(".wz-steps li.can-go"); if (!li) return;
+  const li = e.target.closest(".wz-step.can-go"); if (!li) return;
   if (e.type === "keydown" && !["Enter", " "].includes(e.key)) return;
   e.preventDefault(); go(+li.dataset.stepLabel);
   $(".wz-panel.active h2")?.scrollIntoView({ behavior: "smooth", block: "nearest" });

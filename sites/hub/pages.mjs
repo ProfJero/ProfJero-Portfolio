@@ -457,7 +457,7 @@ function bookingPage() {
       <div class="container">
         <div class="wizard" id="wizard">
           <ol class="wz-steps" tabindex="0" aria-label="Booking steps">
-            <li class="active" data-step-label="1"><span>1</span> Studio</li><li data-step-label="2"><span>2</span> Service</li><li data-step-label="3"><span>3</span> Schedule</li><li data-step-label="4"><span>4</span> Your details</li><li data-step-label="5"><span>5</span> Confirm</li>
+            <li><div class="wz-step active" data-step-label="1"><span>1</span> Studio</div></li><li><div class="wz-step" data-step-label="2"><span>2</span> Service</div></li><li><div class="wz-step" data-step-label="3"><span>3</span> Schedule</div></li><li><div class="wz-step" data-step-label="4"><span>4</span> Your details</div></li><li><div class="wz-step" data-step-label="5"><span>5</span> Confirm</div></li>
           </ol>
           <div class="wz-body">
             <div class="wz-panel active" data-step="1">
