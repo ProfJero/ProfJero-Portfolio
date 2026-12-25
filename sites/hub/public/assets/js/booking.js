@@ -201,7 +201,14 @@ $("#track-form").addEventListener("submit", e => { e.preventDefault(); track($("
 
 // ---------------- Boot ----------------
 (async () => {
+  // A direct link (?studio=…) opens its step at once; live details follow when the database answers.
+  if (sel.studio && studioOf()) {
+    $$(".wz-studio").forEach(b => b.classList.toggle("selected", b.dataset.studio === sel.studio));
+    go(sel.service && !studioOf().soon ? 3 : 2);
+  }
+  const wasSoon = studioOf()?.soon;
   studios = mergeStudios(await loadCollection("studios"), DEFAULTS.studios).filter(s => s.active !== false);
+  if (step === 2 && !(wasSoon && studioOf()?.soon)) renderServices();   // keep a waitlist form that is being filled in
   me = await currentClient();
   if (me) {
     $("#b-name").value = me.name; $("#b-email").value = me.email || ""; $("#b-phone").value = me.phone; $("#b-company").value = me.company;
@@ -209,9 +216,5 @@ $("#track-form").addEventListener("submit", e => { e.preventDefault(); track($("
   }
   const t = params.get("track");
   if (t) { $("#track-ref").value = t; track(t); }
-  if (step === 1 && sel.studio && sel.studio === params.get("studio") && studioOf()) {   // a direct link, unless the visitor has already started
-    $$(".wz-studio").forEach(b => b.classList.toggle("selected", b.dataset.studio === sel.studio));
-    go(sel.service && !studioOf().soon ? 3 : 2);
-    if (t) $("#track").scrollIntoView();
-  }
+  if (t && sel.studio) $("#track").scrollIntoView();
 })();
