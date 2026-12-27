@@ -131,3 +131,12 @@ test("email is well formed and a refusal is reported", async () => {
   await smtpSend(ok, m); assert.equal(ok.said.length, 7);
   await assert.rejects(smtpSend(talk(["220 hi\r\n", "250 b\r\n", "535 bad login\r\n"]), m), /Sign-in refused: 535/);
 });
+
+test("without the Gmail keys a payment still completes: no email, SMS and bell as usual", async () => {
+  for (const gone of [{ GMAIL_USER: "", GMAIL_APP_PASSWORD: "" }, { GMAIL_APP_PASSWORD: undefined }]) {
+    const s = setup(gone), id = await invoice(), a = await s.call("pay/start", { invoice: id, option: "deposit", expect: 226125 });
+    s.succeed(a.reference); assert.equal((await s.call("pay/confirm", { invoice: id, reference: a.reference })).state, "paid"); await s.settled();
+    const p = await DB.get(`payments/${a.reference}`);
+    assert.equal(p.mail, "off"); assert.equal(p.notices, "done"); assert.equal(p.bell, true); assert.equal(s.mails.length, 0); assert.equal(s.texts.length, 1);
+  }
+});
