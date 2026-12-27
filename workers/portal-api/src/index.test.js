@@ -112,5 +112,8 @@ test("old saved business details show as ProfJero Hub; anything else typed in th
   for (const html of [renderInvoiceDoc(inv, saved), renderInvoiceDoc(inv), renderReceiptDoc(inv, pay, saved)]) {
     assert.match(html, /<h2>ProfJero Hub<\/h2>/); assert.match(html, /profjerohub\.pages\.dev/); assert.doesNotMatch(html, /profjero\.pages\.dev|ProfJero(?! Hub)/); assert.match(html, /Cape Coast/); assert.match(html, /055 136 5207|55 136 5207/);
   }
+  const { updateBiz } = await import("../../../shared/assets/js/contact.js");
+  assert.deepEqual(updateBiz({}), {});                    // nothing saved: the defaults must still show
+  for (const html of [renderInvoiceDoc(inv, updateBiz({})), renderReceiptDoc(inv, pay, updateBiz(saved))]) assert.match(html, /\+233 55 136 5207 · profjero\.org@gmail\.com/);
   assert.match(renderInvoiceDoc(inv, { ...saved, businessName: "Other Ltd" }), /<h2>Other Ltd<\/h2>/);
 });

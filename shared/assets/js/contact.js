@@ -21,7 +21,7 @@ const OLD_BIZ = {
 /** Business details for invoices and receipts, with the old contacts, name and website brought up to date. */
 export function updateBiz(b) {
   const out = { ...b };
-  for (const k of ["phone", "email", "footer", "defaultNotes", "defaultTermsText"]) out[k] = updateContact(out[k]);
+  for (const k of ["phone", "email", "footer", "defaultNotes", "defaultTermsText"]) if (k in out) out[k] = updateContact(out[k]);
   for (const [k, [old, now]] of Object.entries(OLD_BIZ)) if (String(out[k] ?? "").trim().replace(/^https?:\/\/|\/$/g, "") === old) out[k] = now;
   return out;
 }
