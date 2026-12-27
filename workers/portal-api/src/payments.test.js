@@ -12,23 +12,26 @@ const HOST = process.env.FIRESTORE_EMULATOR_HOST;
 if (!HOST) throw new Error("Run this with the Firestore emulator: npm run test:payments");
 const DB = new Firestore({ projectId: "jerohub-1", emulatorHost: HOST });
 const KEY = "sk_live_pretend", ORIGIN = "https://profjerohub.pages.dev";
-let n = 0;
+let n = 0, txn = Date.now();
 const newId = () => "inv_" + `T${Date.now()}${++n}`.padEnd(20, "x").slice(0, 20);
 
 function setup(extra = {}) {
-  const bank = new Map(), mails = [], texts = [], jobs = [];
+  const refunds = [], bank = new Map(), mails = [], texts = [], jobs = [];
   const env = { DB, LIVE: true, PAYSTACK_SECRET_KEY: KEY, CONNECT_API_KEY: "k", CONNECT_URL: "https://connect.test", GMAIL_USER: "a@example.com", GMAIL_APP_PASSWORD: "x", MAIL: async m => { mails.push(m); },
     FETCH: async (url, init = {}) => {
       const reply = (s, d) => new Response(JSON.stringify(d), { status: s });
       if (url.startsWith("https://connect.test")) { texts.push(JSON.parse(init.body)); return reply(201, {}); }
       assert.equal(init.headers.authorization, `Bearer ${env.PAYSTACK_SECRET_KEY}`);
-      if (url.endsWith("/transaction/initialize")) { const b = JSON.parse(init.body); bank.set(b.reference, { ...b, status: "abandoned", domain: env.LIVE ? "live" : "test" }); return reply(200, { status: true, data: { authorization_url: `https://checkout.paystack.com/${b.reference}` } }); }
+      if (url.endsWith("/transaction/initialize")) { const b = JSON.parse(init.body); bank.set(b.reference, { ...b, id: ++txn, status: "abandoned", domain: env.LIVE ? "live" : "test" }); return reply(200, { status: true, data: { authorization_url: `https://checkout.paystack.com/${b.reference}` } }); }
+      if (url.includes("/refund?")) { const id = new URL(url).searchParams.get("transaction"); return reply(200, { status: true, data: refunds.filter(x => String(x.transaction) === id) }); }
       const t = bank.get(decodeURIComponent(url.split("/").pop()));
       return t ? reply(200, { status: true, data: { ...t, paid_at: new Date().toISOString(), channel: "mobile_money" } }) : reply(400, { status: false, message: "Transaction reference not found." });
     }, ...extra };
   const call = async (path, body, headers = {}) => { const r = await handle(new Request(`${ORIGIN}/api/portal/${path}`, { method: "POST", headers: { Origin: ORIGIN, ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) }), env, path, p => jobs.push(p)); return { status: r.status, ...(await r.json()) }; };
   const hook = (ref, key = KEY) => { const raw = JSON.stringify({ event: "charge.success", data: { reference: ref } }); return call("pay/webhook", raw, { Origin: "", "x-paystack-signature": createHmac("sha512", key).update(raw).digest("hex") }); };
-  return { bank, mails, texts, env, call, hook, settled: async () => { while (jobs.length) await jobs.shift(); }, succeed: (ref, o) => Object.assign(bank.get(ref), { status: "success" }, o) };
+  const event = (event, data) => { const raw = JSON.stringify({ event, data }); return call("pay/webhook", raw, { Origin: "", "x-paystack-signature": createHmac("sha512", env.PAYSTACK_SECRET_KEY).update(raw).digest("hex") }); };
+  const refund = (ref, amount, status = "processed") => { const x = { id: ++txn, transaction: bank.get(ref).id, amount, status, currency: "GHS", domain: env.LIVE ? "live" : "test" }; refunds.push(x); return x; };
+  return { event, refund, refunds, bank, mails, texts, env, call, hook, settled: async () => { while (jobs.length) await jobs.shift(); }, succeed: (ref, o) => Object.assign(bank.get(ref), { status: "success" }, o) };
 }
 async function invoice(o = {}) {
   const id = newId();
@@ -139,4 +142,69 @@ test("without the Gmail keys a payment still completes: no email, SMS and bell a
     const p = await DB.get(`payments/${a.reference}`);
     assert.equal(p.mail, "off"); assert.equal(p.notices, "done"); assert.equal(p.bell, true); assert.equal(s.mails.length, 0); assert.equal(s.texts.length, 1);
   }
+});
+
+const paidInvoice = async (s, option = "balance", expect = 452250) => { const id = await invoice(), a = await s.call("pay/start", { invoice: id, option, expect }); s.succeed(a.reference); await s.hook(a.reference); await s.settled(); return [id, a.reference]; };
+const logs = async id => (await DB.query("auditLog", [["invoice", "==", id]])).sort((a, b) => a.at < b.at ? -1 : 1).map(l => l.text);
+
+test("full refund: invoice back to unpaid, once, with bell and audit log", async () => {
+  const s = setup(), [id, ref] = await paidInvoice(s);
+  await DB.set(`payments/${ref}`, { bell: false }, { merge: true });
+  const x = s.refund(ref, 452250, "pending");
+  assert.equal((await s.event("refund.pending", { transaction_reference: ref, amount: 452250 })).status, 200);
+  assert.equal((await read(id)).status, "paid"); let p = await DB.get(`payments/${ref}`); assert.equal(p.bell, true); assert.match(p.notice.title, /started/); assert.equal(p.refundCheck, true);
+  // Paystack's list lags behind its message: ask for it again.
+  assert.equal(await s.event("refund.processed", { transaction_reference: ref }).then(r => r.status, () => "error"), "error"); assert.equal((await read(id)).payments.length, 1);
+  x.status = "processed"; s.bank.get(ref).status = "reversed";
+  await Promise.all(Array.from({ length: 8 }, () => s.event("refund.processed", { transaction_reference: ref, amount: "452250" }))); await s.event("refund.processed", { transaction_reference: ref });
+  const inv = await read(id); assert.equal(inv.payments.length, 2); assert.equal(inv.payments[1].amount, -4500); assert.equal(inv.amountPaid, 0); assert.equal(inv.balance, 4500); assert.equal(inv.status, "sent"); assert.equal(inv.paidAt, null);
+  p = await DB.get(`payments/${ref}`); assert.match(p.notice.title, /4,522\.50 refunded to Ama/); assert.equal(p.refundCheck, false);
+  const l = await logs(id); assert.equal(l.length, 3); assert.match(l[2], /4,522\.50 to Ama completed\. Invoice updated: GH₵ 0\.00 paid/);
+  await s.settled(); assert.equal(s.texts.length, 1);     // no "we received" text about a refund
+});
+
+test("two part refunds, then the fee: never takes off more than was added", async () => {
+  const s = setup(), [id, ref] = await paidInvoice(s);
+  s.refund(ref, 100000); await s.event("refund.processed", { transaction_reference: ref });
+  let inv = await read(id); assert.equal(inv.status, "partial"); assert.equal(inv.balance, 1000);
+  s.refund(ref, 352250); await s.event("refund.processed", { transaction: { reference: ref } });
+  inv = await read(id); assert.equal(inv.amountPaid, 0); assert.deepEqual(inv.payments.map(p => p.amount), [4500, -1000, -3500]);
+  // An admin takes a refund off by hand: it isn't put back.
+  await DB.set(`invoices/${id}`, { payments: inv.payments.slice(0, 2) }, { merge: true }); await s.event("refund.processed", { transaction_reference: ref });
+  assert.equal((await read(id)).payments.length, 2);
+});
+
+test("a refund and an admin's change at the same time both survive; a cancelled invoice stays cancelled", async () => {
+  const s = setup(), [id, ref] = await paidInvoice(s); await DB.set(`invoices/${id}`, { status: "void" }, { merge: true });
+  s.refund(ref, 452250);
+  await Promise.all([s.event("refund.processed", { transaction_reference: ref }), ...[1, 2, 3].map(i => DB.set(`invoices/${id}`, { viewCount: i }, { merge: true }))]);
+  const inv = await read(id); assert.equal(inv.status, "void"); assert.equal(inv.amountPaid, 0); assert.ok(inv.viewCount);
+});
+
+test("failed refund, a payment missing from its invoice, and other businesses' events change no invoice", async () => {
+  const s = setup(), [id, ref] = await paidInvoice(s);
+  s.refund(ref, 452250, "failed"); await s.event("refund.failed", { transaction_reference: ref });
+  let p = await DB.get(`payments/${ref}`); assert.equal((await read(id)).status, "paid"); assert.equal(p.notice.danger, true);
+  await DB.set(`invoices/${id}`, { payments: [] }, { merge: true }); s.refund(ref, 452250); await s.event("refund.processed", { transaction_reference: ref });
+  p = await DB.get(`payments/${ref}`); assert.match(p.notice.detail, /not changed/); assert.equal((await read(id)).payments.length, 0);
+  for (const r of ["PJC-123456789", "HUB-UNKNOWN-REFERENCE", ""]) assert.equal((await s.event("refund.processed", { transaction_reference: r })).status, 200);
+  const raw = JSON.stringify({ event: "refund.processed", data: { transaction_reference: ref } }); assert.equal((await s.call("pay/webhook", raw, { Origin: "", "x-paystack-signature": "00" })).status, 401);
+});
+
+test("a dispute rings until it is resolved, and an accepted one is refunded on the invoice", async () => {
+  const s = setup(), [id, ref] = await paidInvoice(s), d = { id: 77, transaction: { reference: ref }, refund_amount: 452250, status: "awaiting-merchant-feedback", dueAt: "2026-12-30T17:00:00.000Z" };
+  await s.event("charge.dispute.create", d); await s.event("charge.dispute.remind", d);
+  let p = await DB.get(`payments/${ref}`); assert.equal(p.dispute.open, true); assert.equal(p.bell, true); assert.match(p.dispute.detail, /4,522\.50\. Answer it in Paystack by 30 Dec, 17:00/); assert.equal((await read(id)).status, "paid");
+  await s.event("charge.dispute.resolve", { ...d, status: "resolved", resolution: "merchant-accepted" }); await s.event("charge.dispute.remind", d);
+  p = await DB.get(`payments/${ref}`); assert.equal(p.dispute.open, false); assert.match(p.notice.detail, /merchant accepted/); assert.equal((await read(id)).status, "paid");
+  s.refund(ref, 452250); await DB.set("jobs/daily", { last: "" }, { merge: true }); await daily({ ...s.env, NOW: Date.parse(`${isoDay()}T09:30:00Z`) });      // its refund message never came
+  assert.equal((await read(id)).amountPaid, 0); assert.equal((await logs(id)).length, 4);
+});
+
+test("a refund on a preview only touches preview records", async () => {
+  const s = setup({ LIVE: false, PAYSTACK_SECRET_KEY: "sk_test_x" }), demo = "refundrefund2345", body = { invoice: "inv_DemoUnpaidInvoice001", demo };
+  const a = await s.call("pay/start", { ...body, option: "deposit", expect: 226125 }); s.succeed(a.reference); await s.call("pay/confirm", { ...body, reference: a.reference });
+  s.refund(a.reference, 226125); await s.event("refund.processed", { transaction_reference: a.reference });
+  const r = await s.call("pay/confirm", { ...body, reference: a.reference }); assert.equal(r.refunds.length, 1); assert.equal(r.refunds[0].amount, -2250);
+  assert.equal((await DB.query("auditLog", [["ref", "==", a.reference]])).length, 0); assert.equal((await DB.query("preview_auditLog", [["ref", "==", a.reference]])).length, 2);
 });

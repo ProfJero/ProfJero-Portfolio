@@ -8,6 +8,7 @@ import { computeTotals, payOptions, withFee, ONLINE_FEE_PCT, money } from "../..
 import { initialize, verify } from "./paystack.js";
 import { emailAdmin } from "./mail.js";
 import { now } from "./firestore.js";
+import { audit } from "./refunds.js";
 
 const cedis = p => Math.round(p) / 100, pesewas = n => Math.round(Number(n) * 100);
 const code = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[b % 32]).join("");
@@ -78,6 +79,7 @@ export async function settle(env, store, ref, after = () => { }) {
       writes.push({ path: `invoices/${p.invoice}`, data, merge: true, updateTime: inv._updateTime });
     } else if (!inv) paid.problem = "The invoice no longer exists.";
     writes.push({ path: `payments/${ref}`, data: paid, merge: true, updateTime: p._updateTime });
+    writes.push(audit(`paid_${ref}`, p, "payment", `${p.clientName || p.email} paid ${money(cedis(p.amount))} online${p.fee ? ` (plus a ${money(cedis(p.fee))} fee)` : ""}.${paid.problem ? ` ${paid.problem}` : ""}`));
     try { await store.commit(writes); }
     catch (e) {   // someone else changed the invoice or recorded this payment first: look again
       if (e.status === 409 || e.status === 412 || (e.status === 400 && /FAILED_PRECONDITION|precondition|base version/i.test(e.message))) { await new Promise(r => setTimeout(r, 40 * (attempt + 1) + Math.random() * 60)); continue; }

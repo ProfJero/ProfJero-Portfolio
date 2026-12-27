@@ -5,6 +5,7 @@ import { computeTotals, payOptions, withFee, ONLINE_FEE_PCT, money } from "./inv
 import { isDemo, IS_LOCAL } from "./preview.js";
 
 const API = "/api/portal";
+const saveDemo = (fb, inv, payments) => { const t = computeTotals({ ...inv, payments }); return fb.updateDoc(fb.doc(fb.db, "invoices", inv.id), { payments, amountPaid: t.paid, balance: t.balance, status: t.balance <= 0 ? "paid" : t.paid > 0 ? "partial" : "sent" }); };
 const demoSession = () => {
   if (!isDemo()) return undefined;
   let s = localStorage.getItem("pj_demo_session");
@@ -72,11 +73,21 @@ export async function confirmPayment(fb, invoice, reference) {
     if (r.state !== "pending") break;
   }
   if (r.payment && isDemo()) {   // the test account's records live in this browser
-    const ref = fb.doc(fb.db, "invoices", invoice), inv = (await fb.getDoc(ref)).data();
+    const ref = fb.doc(fb.db, "invoices", invoice), inv = { id: invoice, ...(await fb.getDoc(ref)).data() };
     if (!(inv.payments || []).some(p => p.id === r.payment.id)) {
-      const payments = [...(inv.payments || []), r.payment], t = computeTotals({ ...inv, payments });
-      await fb.updateDoc(ref, { payments, amountPaid: t.paid, balance: t.balance, status: t.balance <= 0 ? "paid" : "partial" });
+      await saveDemo(fb, inv, [...(inv.payments || []), r.payment]);
     }
   }
   return r.state;
+}
+
+/** Test account only: brings refunds made in Paystack's test dashboard into this browser's copy. */
+export async function demoRefunds(fb, inv) {
+  let payments = inv.payments || [], n = payments.length;
+  for (const p of payments.filter(p => /^HUB-/.test(p.id || "") && p.kind !== "refund")) {
+    const r = await post("pay/confirm", { invoice: inv.id, reference: p.id }).catch(() => ({}));
+    payments = [...payments, ...(r.refunds || []).filter(x => !payments.some(y => y.id === x.id))];
+  }
+  if (payments.length > n) await saveDemo(fb, inv, payments);
+  return payments.length > n;
 }

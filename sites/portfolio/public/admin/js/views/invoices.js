@@ -7,7 +7,7 @@
 import { $, $$, fb, esc, toast, confirmDialog, openDialog, emptyState, state, downloadCsv, can } from "../core.js";
 import { renderFields, bindFields, readFields } from "../forms.js";
 import { clientPickerHtml, readClientPicker, bindClientPickers } from "../clientpicker.js";
-import { renderInvoiceDoc, computeTotals, displayStatus, STATUS_LABEL, TAX_PRESETS, TERMS, PAY_METHODS, money, fmtDay, lineAmount, INVOICE_DEFAULTS as BIZ_DEFAULTS, paidWith, ONLINE_FEE_PCT } from "/assets/js/invoice-doc.js";
+import { renderInvoiceDoc, computeTotals, displayStatus, STATUS_LABEL, TAX_PRESETS, TERMS, PAY_METHODS, money, fmtDay, lineAmount, INVOICE_DEFAULTS as BIZ_DEFAULTS, paidWith, isRefund, ONLINE_FEE_PCT } from "/assets/js/invoice-doc.js";
 import { SITE } from "/assets/js/config.js";
 import { updateBiz } from "/assets/js/contact.js";
 import { notifyClient } from "/assets/js/notify.js";
@@ -52,6 +52,7 @@ function withTotals(inv) {
 export async function render(view, { params = [] }) {
   await loadBiz();
   const [a, b] = params;
+  if (a === "log") return auditView(view);
   if (a === "business") return businessView(view);
   if (a === "new" || a === "new-quote") return editor(view, null, a === "new-quote" ? "quote" : "invoice");
   if (a && b === "edit") return editor(view, a);
@@ -68,6 +69,7 @@ async function list(view) {
       <div class="pill-tabs" id="iv-tabs"></div>
       <label class="search"><i class="fa-solid fa-magnifying-glass"></i><input id="iv-q" type="search" placeholder="Search number, client, email…"></label>
       <span class="spacer"></span>
+      <a class="btn btn-ghost btn-sm" href="#/invoices/log"><i class="fa-solid fa-clock-rotate-left"></i> Audit log</a>
       <a class="btn btn-ghost btn-sm" href="#/invoices/business"><i class="fa-solid fa-store"></i> Business details</a>
       <button class="btn btn-ghost btn-sm" id="iv-csv"><i class="fa-solid fa-file-csv"></i> Export</button>
       <a class="btn btn-ghost btn-sm" href="#/invoices/new-quote"><i class="fa-solid fa-file-signature"></i> New quotation</a>
@@ -293,10 +295,22 @@ async function editor(view, id, kind = "invoice") {
   });
 }
 
+// ============================ AUDIT LOG ============================
+/** Online payments, refunds and disputes, written by the Hub's server. Nobody can change it here. */
+async function auditView(view) {
+  view.innerHTML = `<div class="toolbar"><a class="btn btn-ghost btn-sm" href="#/invoices"><i class="fa-solid fa-arrow-left"></i> All invoices</a></div>
+    <section class="card"><h3 style="margin-top:0">Audit log</h3><p class="muted small">The latest 200 online payments, refunds and disputes reported by Paystack. This list can't be edited.</p><div id="au-list"><p class="muted">Loading…</p></div></section>`;
+  const box = $("#au-list", view);
+  try {
+    const s = await fb.getDocs(fb.query(fb.collection(fb.db, "auditLog"), fb.orderBy("at", "desc"), fb.limit(200)));
+    box.innerHTML = s.empty ? '<p class="muted">Nothing yet.</p>' : `<ul class="activity">${s.docs.map(d => d.data()).map(l => `<li><a href="#/invoices/${encodeURIComponent(l.invoice)}">${esc(l.number || "Invoice")}</a>: ${esc(l.text)} <small class="muted">${esc(l.by)}, ${new Date(l.at).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}</small></li>`).join("")}</ul>`;
+  } catch { box.innerHTML = '<p class="muted">The audit log couldn\'t be loaded. Please try again.</p>'; }
+}
+
 // ============================ DETAIL ============================
 async function detail(view, rawId) {
   const [id, query] = rawId.split("?");
-  let inv, off;
+  let inv, off, log = [];
   const ref = fb.doc(fb.db, "invoices", id);
   const paint = () => {
     const t = computeTotals(inv), st = displayStatus(inv), quote = inv.kind === "quote";
@@ -323,13 +337,14 @@ async function detail(view, rawId) {
           </section>
           ${inv.status !== "draft" ? `<section class="card"><h4 style="margin-top:0">Client link</h4><div class="copy-row"><input readonly value="${esc(link)}"><button class="btn btn-ghost btn-sm" data-act="copy" title="Copy link"><i class="fa-regular fa-copy"></i></button></div>
             <p class="muted small" style="margin:8px 0 0">${inv.viewedAt ? `<i class="fa-solid fa-eye" style="color:var(--green)"></i> Viewed ${inv.viewCount || 1}× · last ${timeAgo(inv.viewedAt)}` : '<i class="fa-regular fa-eye-slash"></i> Not viewed yet'}</p></section>` : ""}
-          ${!quote ? `<section class="card"><h4 style="margin-top:0">Payments</h4>${(inv.payments || []).length ? `<div class="pay-list">${inv.payments.map((p, i) => `<div class="pay-row"><span class="pay-dot"><i class="fa-solid fa-check"></i></span><div class="grow"><b>${money(p.amount)}</b><small>${fmtDay(p.date)} · ${esc(paidWith(p))}${p.fee ? ` · client also paid a ${money(p.fee)} fee` : ""}${p.reference ? ` · ${esc(p.reference)}` : ""}</small></div><button class="icon-btn sm danger" data-rmpay="${i}" title="Remove payment" aria-label="Remove payment"><i class="fa-solid fa-xmark"></i></button></div>`).join("")}</div>` : '<p class="muted small" style="margin:0">No payments recorded yet.</p>'}</section>` : ""}
+          ${!quote ? `<section class="card"><h4 style="margin-top:0">Payments</h4>${(inv.payments || []).length ? `<div class="pay-list">${inv.payments.map((p, i) => `<div class="pay-row"><span class="pay-dot"><i class="fa-solid ${isRefund(p) ? "fa-rotate-left" : "fa-check"}"></i></span><div class="grow"><b>${isRefund(p) ? "− " : ""}${money(Math.abs(p.amount))}</b><small>${fmtDay(p.date)} · ${esc(paidWith(p))}${p.fee ? ` · client also paid a ${money(p.fee)} fee` : ""}${p.reference ? ` · ${esc(p.reference)}` : ""}</small></div><button class="icon-btn sm danger" data-rmpay="${i}" title="Remove payment" aria-label="Remove payment"><i class="fa-solid fa-xmark"></i></button></div>`).join("")}</div>` : '<p class="muted small" style="margin:0">No payments recorded yet.</p>'}</section>` : ""}
           <section class="card"><h4 style="margin-top:0">Activity</h4><ul class="activity">
             <li>Created ${inv.createdAt ? timeAgo(inv.createdAt) : ""}${inv.createdBy ? ` by ${esc(inv.createdBy)}` : ""}</li>
             ${inv.sentAt ? `<li>Sent ${timeAgo(inv.sentAt)}${inv.sentVia ? ` via ${esc(inv.sentVia)}` : ""}</li>` : ""}
             ${inv.viewedAt ? `<li>Opened by client ${timeAgo(inv.viewedAt)}</li>` : ""}
-            ${(inv.payments || []).map(p => `<li>Payment of ${money(p.amount)} on ${fmtDay(p.date)}</li>`).join("")}
+            ${(inv.payments || []).map(p => `<li>${isRefund(p) ? "Refund" : "Payment"} of ${money(Math.abs(p.amount))} on ${fmtDay(p.date)}</li>`).join("")}
             ${inv.paidAt ? `<li><b>Paid in full</b> ${timeAgo(inv.paidAt)}</li>` : ""}
+            ${log.map(l => `<li>${esc(l.text)} <small class="muted">${esc(l.by)}, ${timeAgo(new Date(l.at))}</small></li>`).join("")}
             ${inv.convertedTo ? `<li>Converted to invoice <a href="#/invoices/${esc(inv.convertedTo)}">${esc(inv.convertedNumber || "")}</a></li>` : ""}
             ${inv.fromQuote ? `<li>Created from quotation <a href="#/invoices/${esc(inv.fromQuote)}">${esc(inv.fromQuoteNumber || "")}</a></li>` : ""}
           </ul></section>
@@ -422,8 +437,9 @@ async function detail(view, rawId) {
     if (openSend) { openSend = false; history.replaceState(null, "", `#/invoices/${id}`); sendDialog(); }
   });
   current = () => off?.();
-  // Opening the invoice clears its payment alerts.
-  fb.getDocs(fb.query(fb.collection(fb.db, "payments"), fb.where("invoice", "==", id))).then(s => s.docs.filter(d => d.data().bell && d.data().status === "paid").forEach(d => fb.updateDoc(d.ref, { bell: false }))).catch(() => { });
+  fb.getDocs(fb.query(fb.collection(fb.db, "auditLog"), fb.where("invoice", "==", id))).then(s => { log = s.docs.map(d => d.data()).filter(l => l.kind !== "payment").sort((a, b) => a.at < b.at ? -1 : 1); if (log.length && inv && view.isConnected) paint(); }).catch(() => { });
+  // Opening the invoice clears its payment alerts. An open dispute stays until Paystack closes it.
+  fb.getDocs(fb.query(fb.collection(fb.db, "payments"), fb.where("invoice", "==", id))).then(s => s.docs.filter(d => d.data().bell && d.data().status === "paid" && !d.data().dispute?.open).forEach(d => fb.updateDoc(d.ref, { bell: false }))).catch(() => { });
 
   view.addEventListener("click", async e => {
     const b = e.target.closest("[data-act]");

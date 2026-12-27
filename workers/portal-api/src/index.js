@@ -10,6 +10,7 @@ import { verifyIdToken } from "./google.js";
 import { dueNotices, reminder, owes, ghanaNumber, isoDay } from "./messages.js";
 import { validSignature } from "./paystack.js";
 import { start, settle, sweep, PayError } from "./payments.js";
+import { isRefundEvent, isDisputeEvent, eventReference, checkRefunds, recordDispute, sweepRefunds } from "./refunds.js";
 import { demoDocs } from "../../../sites/hub/public/assets/js/demo-data.js";
 import { CONTACT, SMS_SENDER } from "../../../shared/assets/js/config.js";
 
@@ -52,6 +53,11 @@ export async function handle(request, rawEnv, path, after = () => { }) {
     const e = JSON.parse(raw), ref = String(e.data?.reference || "");
     // An error here is a 500, so Paystack sends the event again.
     if (e.event === "charge.success" && /^HUB-[A-Z0-9-]{8,60}$/i.test(ref)) await settle(env, store, ref, after);
+    const about = eventReference(e);
+    if (/^HUB-[A-Z0-9-]{8,60}$/i.test(about)) {
+      if (isRefundEvent(e)) await checkRefunds(env, store, about, { expectProcessed: e.event === "refund.processed" }, after);
+      else if (isDisputeEvent(e)) await recordDispute(env, store, about, e, after);
+    } else if (isRefundEvent(e) || isDisputeEvent(e)) console.error("[pay] no Hub reference in", e.event);
     return json(200, { ok: true });
   }
 
@@ -70,7 +76,7 @@ export async function handle(request, rawEnv, path, after = () => { }) {
       const r = await settle(env, store, b.reference, after), p = r.payment;
       if (!p || p.invoice !== (demo ? `demo_${demo}_${b.invoice}` : b.invoice)) throw new PayError(404, "We couldn't find that payment.");
       const inv = r.state === "paid" ? await store.get(`invoices/${p.invoice}`) : null;
-      return json(200, { state: r.state, payment: inv?.payments?.find(x => x.id === p.ref) || null });
+      return json(200, { state: r.state, payment: inv?.payments?.find(x => x.id === p.ref) || null, refunds: inv?.payments?.filter(x => x.refundOf === p.ref) || [] });
     }
   } catch (e) {
     if (e instanceof PayError) return json(e.status, { error: e.message, ...e.extra });
@@ -141,8 +147,8 @@ export async function daily(env) {
     if ((m.tries || 0) < 3 && Date.parse(m.createdAt) > at - 2 * 864e5) await deliver(env, store, m.id, m);
   const plus = n => isoDay(Date.parse(today) + n * 864e5);
   for (const b of await store.query("bookings", [["date", "==", plus(1)]])) if (b.status === "confirmed") await sendOnce(env, store, "bookings", b, reminder.bookings(b));
-  for (const i of await store.query("invoices", [["dueDate", "==", plus(3)]])) if (owes(i)) await sendOnce(env, store, "invoices", i, reminder.invoices(i));
-  if (payMode(env) !== "off") { env.onPaid = (inv, ref) => paidSms(env, store, inv, ref); await sweep({ ...env, CONTACT_EMAIL: CONTACT.email }, store); }
+  for (const i of await store.query("invoices", [["dueDate", "==", plus(3)]])) if (owes(i) && !i.payments?.some(p => p.kind === "refund")) await sendOnce(env, store, "invoices", i, reminder.invoices(i));
+  if (payMode(env) !== "off") { env.onPaid = (inv, ref) => paidSms(env, store, inv, ref); await sweep({ ...env, CONTACT_EMAIL: CONTACT.email }, store); await sweepRefunds(env, store, () => { }); }
   return { ok: true };
 }
 

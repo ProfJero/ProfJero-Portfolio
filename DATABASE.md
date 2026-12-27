@@ -30,7 +30,8 @@ The ProfJero portfolio and **ProfJero Hub** (https://profjerohub.pages.dev) use 
 | `users/{uid}` | Client portal profile: `name, email, phone, company, photo (URL or small JPEG data URL ≤ 200 KB), notify` | owner, admins | owner |
 | `clientProjects/{id}` | `title, uid (if registered), email, clientName, clientPhone, clientCompany, studio, status (planning/in-progress/review/on-hold/completed/cancelled), progress, startDate, dueDate, stages[{name, due, done}], nextStep, files[], updates[{date, text}]`. Unregistered clients are matched later by verified email. | owner (uid or verified email), admins | `clients` permission |
 | `smsLog/{id}` | One record per SMS update, written only by `workers/portal-api`, so the same message is never sent twice. |
-| `payments/{reference}` | One record per online payment, written only by the Hub's server after Paystack confirms it: `ref, invoice, number, amount, fee, total (pesewas), status (started/paid/review/expired), bell, mail, notices`. Admins with **Invoices** can read it and clear `bell`. |
+| `payments/{reference}` | One record per online payment, written only by the Hub's server after Paystack confirms it: `ref, invoice, number, amount, fee, total (pesewas), status (started/paid/review/expired), bell, mail, notices, refunded, refundState, refundCheck, dispute, notice`. Admins with **Invoices** can read it and clear `bell`. |
+| `auditLog/{id}` | Online payments, refunds and disputes reported by Paystack: `kind, text, invoice, number, ref, by, at`. Written only by the Hub's server; admins with **Invoices** can read it. |
 | `staffNotes/{bookings\|orders}_{ref}` | Internal notes: `note, updatedAt, updatedBy`. Only admins with **Bookings & quotes** can open it. Never saved on the booking or quote itself. |
 | `jobs/daily` | When the portal's morning job last ran. Server only. |
 | `preview_*` | Test copies used by preview addresses. Server only. Safe to delete at any time. |

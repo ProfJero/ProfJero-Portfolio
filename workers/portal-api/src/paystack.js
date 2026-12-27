@@ -1,4 +1,4 @@
-// The three Paystack calls the portal needs. All amounts are in pesewas (GH₵ 1 = 100).
+// The Paystack calls the portal needs. All amounts are in pesewas (GH₵ 1 = 100).
 const BASE = "https://api.paystack.co";
 const enc = new TextEncoder();
 
@@ -29,4 +29,11 @@ export async function verify(env, reference) {
   if ((status === 400 || status === 404) && /not\s*found/i.test(body?.message || "")) return null;
   if (!body?.status || !body.data) throw new Error(`Paystack verify ${status}: ${String(body?.message || "").slice(0, 160)}`);
   return body.data;
+}
+
+/** Every refund Paystack has for one of its transactions (`id` is Paystack's own number, from verify). */
+export async function listRefunds(env, id) {
+  const { status, body } = await call(env, `/refund?transaction=${encodeURIComponent(id)}&perPage=100`);
+  if (!body?.status || !Array.isArray(body.data)) throw new Error(`Paystack refunds ${status}: ${String(body?.message || "").slice(0, 160)}`);
+  return body.data.filter(x => String(x.transaction?.id ?? x.transaction) === String(id));
 }

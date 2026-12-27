@@ -6,7 +6,7 @@ import { waLink } from "./contact.js";
 import { firebase } from "./store.js";
 import { formatDate, timeAgo, toDate, compact, safeUrl, isEmail, initials, hueFrom, orderTitle, isDigital, stageKey } from "./utils.js";
 import { STATUS, timeline, statusLabel } from "./status.js";
-import { computeTotals, displayStatus, STATUS_LABEL, INVOICE_DEFAULTS, fmtDay, money as gh } from "./invoice-doc.js";
+import { computeTotals, displayStatus, STATUS_LABEL, INVOICE_DEFAULTS, fmtDay, isRefund, money as gh } from "./invoice-doc.js";
 import { initPWA } from "./pwa.js";
 import { mountChat } from "./chat-kit.js";
 import { plainText } from "./chat-format.js";
@@ -410,7 +410,7 @@ function invoiceCard(i) {
     <dl class="inv"><div><dt>Total</dt><dd>${gh(t.total)}</dd></div>${quote ? "" : `<div><dt>Paid</dt><dd>${gh(t.paid)}</dd></div><div><dt>Balance</dt><dd class="${t.balance > 0 ? "due" : "ok"}">${gh(t.balance)}</dd></div>`}</dl>
     ${!quote && t.paid > 0 && t.balance > 0 ? `<div class="progress" role="img" aria-label="${Math.round(t.paid / t.total * 100)}% paid"><span style="width:${t.paid / t.total * 100}%"></span></div>` : ""}
     <div class="btn-row">${payOn && owes(i) ? `<button type="button" class="btn btn-primary btn-sm" data-pay="${esc(i.id)}"><i class="fa-solid fa-lock"></i> Pay now</button>` : ""}<a class="btn ${payOn && owes(i) ? "btn-ghost" : "btn-primary"} btn-sm" href="/invoice/?id=${encodeURIComponent(i.id)}" target="_blank" rel="noopener"><i class="fa-regular fa-file-lines"></i> View &amp; download</a>${owes(i) ? `<button type="button" class="btn btn-ghost btn-sm" data-momo="${esc(i.id)}"><i class="fa-solid fa-mobile-screen"></i> I've paid by MoMo</button>` : ""}${!quote && t.balance > 0 ? '<a class="btn btn-ghost btn-sm" href="#/messages"><i class="fa-regular fa-comments"></i> Ask about this invoice</a>' : ""}</div>
-    ${!quote && i.payments?.length ? `<p class="receipts">${i.payments.filter(p => p.id).map(p => `<a href="/invoice/?id=${encodeURIComponent(i.id)}&receipt=${encodeURIComponent(p.id)}" target="_blank" rel="noopener"><i class="fa-solid fa-receipt"></i> Receipt: ${gh(p.amount)}, ${fmtDay(p.date)}</a>`).join("")}</p>` : ""}
+    ${!quote && i.payments?.length ? `<p class="receipts">${i.payments.filter(p => p.id && !isRefund(p)).map(p => `<a href="/invoice/?id=${encodeURIComponent(i.id)}&receipt=${encodeURIComponent(p.id)}" target="_blank" rel="noopener"><i class="fa-solid fa-receipt"></i> Receipt: ${gh(p.amount)}, ${fmtDay(p.date)}</a>`).join("")}${i.payments.filter(isRefund).map(p => `<span class="muted small">Refunded: ${gh(-p.amount)}, ${fmtDay(p.date)}</span>`).join("")}</p>` : ""}
   </article>`;
 }
 // Paid by Mobile Money directly: tell the team, who check it and record the payment.

@@ -162,12 +162,13 @@ export function renderInvoiceDoc(inv, bizIn = {}, { origin = "" } = {}) {
 }
 
 const CHANNEL = { mobile_money: "Mobile Money", card: "Card" };
-export const paidWith = p => p.method === "paystack" ? `${CHANNEL[p.channel] || "Online"} (Paystack)` : PAY_METHODS[p.method] || "Other";
+export const isRefund = p => p.kind === "refund";
+export const paidWith = p => isRefund(p) ? "Refunded through Paystack" : p.method === "paystack" ? `${CHANNEL[p.channel] || "Online"} (Paystack)` : PAY_METHODS[p.method] || "Other";
 
 /** Receipt for one payment on an invoice, in the same A4 layout. */
 export function renderReceiptDoc(inv, payment, bizIn = {}, { origin = "" } = {}) {
   const biz = updateBiz({ ...INVOICE_DEFAULTS, ...bizIn });
-  const list = inv.payments || [], upTo = list.slice(0, list.indexOf(payment) + 1), t = computeTotals({ ...inv, payments: upTo });
+  const list = inv.payments || [], upTo = list.slice(0, list.indexOf(payment) + 1), t = computeTotals({ ...inv, payments: [...upTo.filter(x => !isRefund(x)), ...list.filter(x => upTo.some(y => y.id && y.id === x.refundOf))] });
   const accent = /^#[0-9a-f]{6}$/i.test(biz.accent || "") ? biz.accent : "#0A60EE", fee = Number(payment.fee) || 0;
   const row = (k, v, cls = "") => `<tr${cls ? ` class="${cls}"` : ""}><th>${k}</th><td>${v}</td></tr>`;
   return `<article class="inv-doc rct" style="--inv-accent:${accent}">
@@ -181,7 +182,7 @@ export function renderReceiptDoc(inv, payment, bizIn = {}, { origin = "" } = {})
   ${inv.subject ? `<p class="inv-subject"><b>For:</b> ${esc(inv.subject)}</p>` : ""}
   <section class="inv-bottom">
     <div class="inv-notes"><div><h2>Paid with</h2><p>${esc(paidWith(payment))}</p></div>${payment.reference ? `<div><h2>Payment reference</h2><p class="rct-ref">${esc(payment.reference)}</p></div>` : ""}</div>
-    <table class="inv-totals"><tbody>${row("Towards the invoice", money(payment.amount))}${fee ? row(`Online payment fee (${ONLINE_FEE_PCT}%)`, money(fee)) : ""}${row("Total paid", money(payment.amount + fee), "inv-grand")}
+    <table class="inv-totals"><tbody>${row("Towards the invoice", money(payment.amount))}${fee ? row(`Online payment fee (${ONLINE_FEE_PCT}%)`, money(fee)) : ""}${row("Total paid", money(payment.amount + fee), "inv-grand")}${list.filter(x => x.refundOf === payment.id).map(x => row(`Refunded ${fmtDay(x.date)}`, `− ${money(-x.amount)}`)).join("")}
       ${row("Invoice total", money(t.total))}${row("Paid so far", money(t.paid))}${row("Left to pay", money(t.balance), "inv-balance")}</tbody></table>
   </section>
   <footer class="inv-foot">${esc(biz.footer || "Thank you for your business!")}</footer>

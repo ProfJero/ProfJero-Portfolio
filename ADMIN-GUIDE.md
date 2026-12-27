@@ -309,5 +309,7 @@ The sender name on every portal SMS is `SMS_SENDER` in `shared/assets/js/config.
 - **Fee:** clients pay 0.5% when they pay online (`ONLINE_FEE_PCT` in `shared/assets/js/invoice-doc.js`). Mobile Money sent directly has no fee.
 - **Webhook:** Paystack → Settings → API Keys & Webhooks → `https://<hub address>/api/portal/pay/webhook`. Payments are also confirmed when the client returns, and by the morning job.
 - **Alerts:** a payment stays in the bell until you open its invoice. "Check an online payment" means the amount did not match, so nothing was added to the invoice.
+- **Refunds:** make them in the Hub's Paystack business. When Paystack completes one, the invoice's paid amount goes down automatically (once), the bell rings and it is added to **Invoices → Audit log**. The invoice then shows money owed again, so void it if the work is cancelled. Clients get no automatic "due soon" SMS for an invoice that had a refund.
+- **Disputes:** the bell rings until Paystack closes the dispute. Answer it in Paystack before the date shown. The invoice changes only if money is refunded.
 - **Previews** keep their own test records (`preview_…`) and can never change a real invoice.
 - **Tests:** `npm run test:portal-api`, `npm run test:payments`, `npm run test:rules`.

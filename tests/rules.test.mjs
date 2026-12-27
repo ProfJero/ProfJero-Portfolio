@@ -263,6 +263,7 @@ console.log("Online payments and internal notes");
 await env.withSecurityRulesDisabled(async ctx => {
   const db = ctx.firestore();
   await setDoc(doc(db, "payments/HUB-INV-2026-0001-ABCDEFGHJK"), { ref: "HUB-INV-2026-0001-ABCDEFGHJK", invoice: "inv_x", uid: "alice", email: "a@x.com", amount: 100, status: "paid", bell: true });
+  await setDoc(doc(db, "auditLog/a1"), { invoice: "inv_x", text: "Refund", at: "2026-01-01" });
   await setDoc(doc(db, "bookings/PJBNOTE123"), booking({ ref: "PJBNOTE123", uid: "alice", internalNote: "private" }));
   await setDoc(doc(db, "admins/desk@gmail.com"), { role: "custom", perms: { requests: true }, name: "Desk" });
   await setDoc(doc(db, "admins/money@gmail.com"), { role: "custom", perms: { invoices: true }, name: "Money" });
@@ -277,6 +278,10 @@ await t("nobody can create a payment, not even the owner", () => assertFails(set
 await t("client cannot mark a payment paid", () => assertFails(updateDoc(doc(alice, PAY), { status: "paid" })));
 await t("admin cannot change an amount", () => assertFails(updateDoc(doc(cash, PAY), { amount: 5 })));
 await t("admin clears the bell", () => assertSucceeds(updateDoc(doc(cash, PAY), { bell: false })));
+await t("invoice admin reads the audit log", () => assertSucceeds(getDocs(query(collection(cash, "auditLog"), where("invoice", "==", "inv_x")))));
+for (const [who, db] of [["client", alice], ["visitor", anon], ["bookings admin", desk]]) await t(`${who} cannot read the audit log`, () => assertFails(getDoc(doc(db, "auditLog/a1"))));
+await t("nobody can write to the audit log, not even the owner", async () => { await assertFails(setDoc(doc(owner, "auditLog/a2"), { text: "x" })); await assertFails(updateDoc(doc(owner, "auditLog/a1"), { text: "x" })); await assertFails(deleteDoc(doc(owner, "auditLog/a1"))); });
+await t("admin cannot change refund details on a payment", () => assertFails(updateDoc(doc(cash, PAY), { refunded: {}, bell: false })));
 await t("payments cannot be deleted", () => assertFails(deleteDoc(doc(owner, PAY))));
 for (const c of ["smsLog/x", "jobs/daily", "preview_payments/x", "preview_invoices/x"]) await t(`${c} is closed to everyone`, async () => { await assertFails(getDoc(doc(owner, c))); await assertFails(setDoc(doc(owner, c), { a: 2 })); });
 await t("admin writes an internal note", () => assertSucceeds(setDoc(doc(desk, "staffNotes/bookings_PJBNOTE123"), { note: "Late payer", updatedAt: serverTimestamp(), updatedBy: "desk@gmail.com" })));

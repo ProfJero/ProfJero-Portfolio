@@ -40,7 +40,7 @@ export function dueNotices(collection, r, { sent = [], today = isoDay() } = {}) 
     // Older invoices edited later don't count as newly issued.
     if (r.status === "sent" && t.paid <= 0 && String(r.issueDate || "") >= isoDay(Date.parse(today) - 7 * 864e5))
       out.push({ key: "issued", text: `ProfJero: invoice ${ref} for ${money(t.balance)} is ready${r.dueDate ? `, due ${day(r.dueDate)}` : ""}. View it at ${PORTAL}` });
-    const last = (r.payments || []).at(-1);
+    const last = (r.payments || []).filter(p => p.kind !== "refund").at(-1);
     if (last && String(last.date || today) >= isoDay(Date.parse(today) - 7 * 864e5))
       out.push({ key: `paid-${keyPart(last.id || last.reference || r.payments.length)}`, text: `ProfJero: we received ${money(last.amount)} for invoice ${ref}. ${t.balance > 0 ? `Left to pay: ${money(t.balance)}.` : "Paid in full."} Thank you.` });
     return out;

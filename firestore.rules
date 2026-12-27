@@ -273,6 +273,8 @@ service cloud.firestore {
       allow read: if can('invoices');
       allow update: if can('invoices') && onlyChanged(['bell']) && data().bell == false;
     }
+    // Payments, refunds and disputes reported by Paystack. Written only by the Hub's server.
+    match /auditLog/{id} { allow read: if can('invoices'); }
     // Sequential numbers (INV-2026-0001) handed out in a transaction.
     match /counters/{id} { allow read, write: if can('invoices') || can('requests'); }
 

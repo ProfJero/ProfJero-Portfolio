@@ -84,6 +84,9 @@ function compute() {
   }
   for (const p of data.payments) {   // online payments, until the invoice is opened
     const who = p.clientName || p.email || "a client", at = Date.parse(p.paidAt || p.updatedAt) || now, sum = `GH₵ ${(Number(p.amount) || 0).toLocaleString("en-GH", { minimumFractionDigits: 2 })}`;
+    if (p.dispute?.open) add({ id: `py-${p.id}-dispute`, level: "danger", icon: "fa-solid fa-gavel", area: "invoices", title: p.dispute.title, detail: `${p.number} · ${p.dispute.detail}`, href: `#/invoices/${p.invoice}`, at: Date.parse(p.eventAt) || at });
+    if (p.notice) { add({ id: `py-${p.id}-${p.notice.kind}-${p.eventAt}`, level: p.notice.danger ? "danger" : "warning", tag: "New", icon: p.notice.kind === "refund" ? "fa-solid fa-rotate-left" : "fa-solid fa-gavel", area: "invoices", title: p.notice.title, detail: `${p.number} · ${p.notice.detail}`, href: `#/invoices/${p.invoice}`, at: Date.parse(p.eventAt) || at }); continue; }
+    if (p.dispute?.open) continue;
     add(p.status === "review" ? { id: `py-${p.id}`, level: "danger", icon: "fa-solid fa-magnifying-glass-dollar", area: "invoices", title: `Check an online payment from ${who}`, detail: `${p.number} · ${p.problem || "It didn't match"} · ${p.ref}`, href: `#/invoices/${p.invoice}`, at }
       : { id: `py-${p.id}`, level: "warning", tag: "New", icon: "fa-solid fa-circle-dollar-to-slot", area: "invoices", title: `${sum} received from ${who}`, detail: `${p.number} · paid online ${timeAgo(new Date(at))}`, href: `#/invoices/${p.invoice}`, at });
   }

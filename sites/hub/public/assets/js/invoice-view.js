@@ -6,9 +6,9 @@
 import { updateBiz } from "./contact.js";
 import { $, initTheme } from "./ui.js";
 import { firebase } from "./store.js";
-import { renderInvoiceDoc, renderReceiptDoc, paidWith, displayStatus, computeTotals, money, fmtDay } from "./invoice-doc.js";
+import { renderInvoiceDoc, renderReceiptDoc, paidWith, displayStatus, computeTotals, money, fmtDay, isRefund } from "./invoice-doc.js";
 import { esc } from "./utils.js";
-import { canPayOnline, openPay, confirmPayment, owes } from "./pay.js";
+import { canPayOnline, openPay, confirmPayment, demoRefunds, owes } from "./pay.js";
 import { isDemo } from "./preview.js";
 
 initTheme();
@@ -51,7 +51,7 @@ const receiptLink = p => `/invoice/?id=${encodeURIComponent(id)}&receipt=${encod
       : st === "void" ? `<div class="inv-banner no-print"><i class="fa-solid fa-ban"></i> This ${quote ? "quotation" : "invoice"} has been cancelled.</div>`
       : owes(inv) ? `<div class="inv-banner no-print"><i class="fa-regular fa-clock"></i> <b>${money(t.balance)}</b> due ${inv.terms === "receipt" ? "on receipt" : `by ${fmtDay(inv.dueDate)}`}.</div>` : "";
     const due = owes(inv) ? `<div class="inv-due no-print"><span>Paid <b>${money(t.paid)}</b> of ${money(t.total)}</span><span>Left to pay <b>${money(t.balance)}</b></span><div class="inv-due-btns">${payOn ? `<button type="button" class="btn btn-primary btn-sm" id="inv-pay"><i class="fa-solid fa-lock"></i> Pay now</button>` : ""}<a class="btn btn-ghost btn-sm" href="/portal/#/invoices/${id}"><i class="fa-solid fa-mobile-screen"></i> I've paid by MoMo</a></div></div>` : "";
-    const paid = !quote && inv.payments?.length ? `<ul class="inv-paid no-print" aria-label="Payments received">${inv.payments.map(p => `<li><span><b>${money(p.amount)}</b> ${fmtDay(p.date)} · ${esc(paidWith(p))}</span>${p.id ? `<a href="${receiptLink(p)}"><i class="fa-solid fa-receipt"></i> Receipt</a>` : ""}</li>`).join("")}</ul>` : "";
+    const paid = !quote && inv.payments?.length ? `<ul class="inv-paid no-print" aria-label="Payments">${inv.payments.map(p => `<li><span><b>${isRefund(p) ? "− " : ""}${money(Math.abs(p.amount))}</b> ${fmtDay(p.date)} · ${esc(paidWith(p))}</span>${p.id && !isRefund(p) ? `<a href="${receiptLink(p)}"><i class="fa-solid fa-receipt"></i> Receipt</a>` : ""}</li>`).join("")}</ul>` : "";
     root.innerHTML = test + `<div id="pay-note" role="status">${note}</div>` + (note && st === "paid" ? "" : banner) + due + paid + renderInvoiceDoc(inv, biz, { origin: location.origin });
     if ($("#inv-pay")) $("#inv-pay").onclick = () => openPay(inv);
   };
@@ -68,6 +68,7 @@ const receiptLink = p => `/invoice/?id=${encodeURIComponent(id)}&receipt=${encod
     else say("", "fa-clock", `We haven't had confirmation yet. If money left your account, please don't pay again: this page updates once Paystack confirms it. Your reference is <b>${esc(reference)}</b>.`);
   }
   paint();
+  if (isDemo() && await demoRefunds(fb, inv)) { await load(); paint(); }
   canPayOnline().then(v => { if (v !== payOn) { payOn = v; paint(); } });
   // Let the admin know it was opened (once per browser session).
   try {
