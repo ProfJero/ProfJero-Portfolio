@@ -4,14 +4,20 @@ This Worker replaces Firebase Cloud Functions for the public AI chat. Firestore 
 
 ## Deploy
 
-1. Install Wrangler at the repository root: `npm install`.
-2. From `workers/chat-api`, run `npx wrangler login` if needed.
-3. Deploy: `npx wrangler deploy`.
-4. In Cloudflare Workers & Pages, open the Worker settings and ensure the Workers AI binding named `AI` is enabled (the `wrangler.toml` declares it).
-5. Copy the deployed Worker URL ending in `/api/chat` and paste it into `CHAT_API_URL` in `shared/assets/js/config.js`. That is the single shared setting used by both the Portfolio and Hub. You can optionally override it with `window.PROFJERO_CHAT_API` before the chat module loads.
-6. The allowed origin list in `src/index.js` intentionally permits only the two production sites. Add local development origins only while testing, then remove them.
+Cloudflare Workers Builds deploys this Worker from `main` whenever a file in `workers/chat-api/` changes.
 
-The Worker has no Firebase Admin credentials and does not use Firebase Cloud Functions. AI answers are written to the visitor's own thread by the browser, subject to Firestore rules. Human handoff stops automatic AI replies for that thread.
+| Setting | Value |
+|---|---|
+| Worker name | `profjero-chat-api` (must match `wrangler.toml`) |
+| Root directory | `workers/chat-api` |
+| Build command | none |
+| Deploy command | `npx wrangler@4 deploy` |
+| Build watch paths | `workers/chat-api/*` |
+
+- The Worker needs no secrets. `wrangler.toml` sets the Workers AI binding `AI` and the variable `FACTS_URL`, so change them there: a deploy removes plain variables added in the dashboard.
+- The website finds the Worker through `CHAT_API_URL` in `shared/assets/js/config.js`, used by both the Portfolio and Hub.
+- `src/index.js` allows only the two production sites. The Hub preview runs its own copy (`sites/hub/functions/api/assistant.js`).
+- To deploy by hand, run `npx wrangler@4 deploy` in this folder.
 
 ## Important
 
