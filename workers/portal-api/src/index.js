@@ -11,7 +11,7 @@ import { dueNotices, reminder, owes, ghanaNumber, isoDay } from "./messages.js";
 import { validSignature } from "./paystack.js";
 import { start, settle, sweep, PayError } from "./payments.js";
 import { demoDocs } from "../../../sites/hub/public/assets/js/demo-data.js";
-import { CONTACT } from "../../../shared/assets/js/config.js";
+import { CONTACT, SMS_SENDER } from "../../../shared/assets/js/config.js";
 
 const PROJECT = "jerohub-1", OWNER = "profjero947@gmail.com";
 const COLLECTIONS = ["bookings", "orders", "invoices", "clientProjects"];
@@ -39,6 +39,7 @@ export async function handle(request, rawEnv, path, after = () => { }) {
   const env = { ...rawEnv, CONTACT_EMAIL: CONTACT.email }, origin = request.headers.get("Origin") || "", self = new URL(request.url).origin;
   if (path === "status") return json(200, { pay: payMode(env) });
   if (path === "events") return events(request, env, origin);
+  if (path === "sms-test" && request.method === "POST" && !env.LIVE) return smsTest(env);
   if (path === "daily" && request.method === "POST") return json(200, await daily(env));
   if (!path.startsWith("pay/") || request.method !== "POST") return json(404, { error: "Not found" });
   if (payMode(env) === "off") return json(503, { error: "Online payment isn't available right now. You can still pay by Mobile Money." });
@@ -107,6 +108,18 @@ async function events(request, env, origin) {
   return json(200, { ok: true, results }, cors);
 }
 
+/** Preview only: one text a day per sender ID, always to SMS_TEST_TO. If Connect refuses, says why (at most 3 tries). */
+async function smsTest(env) {
+  const to = ghanaNumber(env.SMS_TEST_TO);
+  if (!env.CONNECT_API_KEY || !to || !env.DB && !env.FIREBASE_SERVICE_ACCOUNT) return json(503, { result: "Not set up" });
+  const store = db(env), id = `test_${SMS_SENDER}_${isoDay()}`, old = await store.get(`smsLog/${id}`);
+  if (old && (old.status !== "failed" || old.tries >= 3)) return json(200, { sender: SMS_SENDER, result: old.status === "failed" ? "failed" : "already sent today", error: old.error });
+  const m = old || { record: "test", key: id, to, text: `ProfJero Hub: test message to check the sender name. It should say ${SMS_SENDER}. Ref ${isoDay()}.`, status: "sending", tries: 0, createdAt: now() };
+  if (!old) await store.create("smsLog", m, id);
+  const result = await deliver(env, store, id, m);
+  return json(200, { sender: SMS_SENDER, result, error: result === "failed" ? (await store.get(`smsLog/${id}`)).error : undefined });
+}
+
 /** "We received GHS …": the totals are those right after this payment. */
 async function paidSms(env, store, inv, ref) {
   const n = inv.payments.findIndex(p => p.id === ref); if (n < 0) return;
@@ -164,7 +177,7 @@ async function deliver(env, store, id, m) {
     const r = await (env.FETCH || fetch)(`${env.CONNECT_URL || "https://profjero-sms-api-prod.amoakob947.workers.dev"}/v1/sms/send`, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${env.CONNECT_API_KEY}`, "Idempotency-Key": await digest(id) },
-      body: JSON.stringify({ senderId: "PJ-Connect", message: m.text, recipients: [m.to] })
+      body: JSON.stringify({ senderId: SMS_SENDER, message: m.text, recipients: [m.to] })
     });
     if (r.ok) { await log({ status: "sent" }); return "sent"; }
     error = `${r.status} ${(await r.text()).slice(0, 200)}`;

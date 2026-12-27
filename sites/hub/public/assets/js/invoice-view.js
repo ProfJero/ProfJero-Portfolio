@@ -3,6 +3,7 @@
 // print or save a PDF, and tells the admin it was opened.
 //   &receipt=<payment id>  shows the receipt for one payment
 //   &pay=<reference>       back from Paystack: confirm the payment (removed from the address at once)
+import { updateBiz } from "./contact.js";
 import { $, initTheme } from "./ui.js";
 import { firebase } from "./store.js";
 import { renderInvoiceDoc, renderReceiptDoc, paidWith, displayStatus, computeTotals, money, fmtDay } from "./invoice-doc.js";
@@ -28,7 +29,7 @@ const receiptLink = p => `/invoice/?id=${encodeURIComponent(id)}&receipt=${encod
   try {
     const [, b] = await Promise.all([load(), fb.getDoc(fb.doc(fb.db, "settings", "invoice")).catch(() => null)]);
     if (!inv) return fail("Invoice not found", "This invoice may have been withdrawn. Please contact us if you think this is a mistake.");
-    biz = b?.exists() ? b.data() : {};
+    biz = updateBiz(b?.exists() ? b.data() : {});
   } catch { return fail("Invoice not available", "This invoice isn't available yet. Please contact us if you were expecting one."); }
 
   const test = isDemo() ? `<div class="inv-banner no-print"><i class="fa-solid fa-flask"></i> Test account with made-up data. No real money moves.</div>` : "";
@@ -37,14 +38,14 @@ const receiptLink = p => `/invoice/?id=${encodeURIComponent(id)}&receipt=${encod
 
   const receipt = params.get("receipt") && (inv.payments || []).find(p => p.id === params.get("receipt"));
   if (receipt) {
-    document.title = `Receipt for ${inv.number} — ${biz.businessName || "ProfJero"}`;
+    document.title = `Receipt for ${inv.number} — ${biz.businessName || "ProfJero Hub"}`;
     root.innerHTML = `${test}<div class="inv-due no-print"><span>Receipt for ${esc(inv.number)}</span><a class="btn btn-ghost btn-sm" href="/invoice/?id=${encodeURIComponent(id)}"><i class="fa-solid fa-arrow-left"></i> Back to the invoice</a></div>` + renderReceiptDoc(inv, receipt, biz, { origin: location.origin });
     return;
   }
 
   const paint = () => {
     const quote = inv.kind === "quote", st = displayStatus(inv), t = computeTotals(inv);
-    document.title = `${quote ? "Quotation" : "Invoice"} ${inv.number} — ${biz.businessName || "ProfJero"}`;
+    document.title = `${quote ? "Quotation" : "Invoice"} ${inv.number} — ${biz.businessName || "ProfJero Hub"}`;
     const banner = st === "paid" ? `<div class="inv-banner ok no-print"><i class="fa-solid fa-circle-check"></i> Paid in full. Thank you!</div>`
       : st === "overdue" ? `<div class="inv-banner bad no-print"><i class="fa-solid fa-triangle-exclamation"></i> This invoice was due on ${fmtDay(inv.dueDate)}. Balance: <b>${money(t.balance)}</b></div>`
       : st === "void" ? `<div class="inv-banner no-print"><i class="fa-solid fa-ban"></i> This ${quote ? "quotation" : "invoice"} has been cancelled.</div>`

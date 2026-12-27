@@ -7,16 +7,16 @@
 // the COVID-19 levy is abolished) → 20% on top. Rates are stored on each invoice so
 // old invoices keep showing what was charged at the time.
 import { esc, safeUrl } from "./utils.js";
-import { contact, updateContact } from "./contact.js";
+import { contact, updateBiz, updateNote } from "./contact.js";
 
 /** Business details used until the admin saves their own (Invoices → Business details). */
 export const INVOICE_DEFAULTS = {
-  businessName: "ProfJero", address: "Cape Coast, Central Region, Ghana", phone: contact.phone, email: contact.email, website: "profjero.pages.dev",
+  businessName: "ProfJero Hub", address: "Cape Coast, Central Region, Ghana", phone: contact.phone, email: contact.email, website: "profjerohub.pages.dev",
   tin: "", vatNumber: "", defaultTax: "none", accent: "#0A60EE", template: "modern", invoicePrefix: "INV", quotePrefix: "QT",
-  defaultTerms: "net14", defaultNotes: "Thank you for choosing ProfJero. We appreciate your business!",
+  defaultTerms: "net14", defaultNotes: "Thank you for choosing ProfJero Hub. We appreciate your business!",
   defaultTermsText: "50% deposit is required to start work; the balance is due on delivery. Prices are in Ghana cedis (GH₵).",
   payment: { momo: [{ network: "MTN Mobile Money", number: "055 136 5207", name: "Digital Bridge Initiative" }], bankName: "", branch: "", accountName: "", accountNumber: "", paystackLink: "" },
-  signatureName: "Benjamin Amoako", signatureTitle: "Founder, ProfJero", signatureImage: "", footer: `Thank you for your business! Questions? WhatsApp ${contact.phone}.`
+  signatureName: "Benjamin Amoako", signatureTitle: "Founder, ProfJero Hub", signatureImage: "", footer: `Thank you for your business! Questions? WhatsApp ${contact.phone}.`
 };
 
 /** "MTN Mobile Money on 055 136 5207 (Account Name)" for the first MoMo account in `biz` (settings/invoice). */
@@ -91,8 +91,7 @@ const nl2br = s => esc(s || "").replace(/\n/g, "<br>");
 
 /** Full A4 document. `biz` = settings/invoice (your business details & payment info). */
 export function renderInvoiceDoc(inv, bizIn = {}, { origin = "" } = {}) {
-  const biz = { ...INVOICE_DEFAULTS, ...bizIn, payment: { ...INVOICE_DEFAULTS.payment, ...(bizIn.payment || {}) } };
-  for (const k of ["phone", "email", "footer", "defaultNotes", "defaultTermsText"]) biz[k] = updateContact(biz[k]);
+  const biz = updateBiz({ ...INVOICE_DEFAULTS, ...bizIn, payment: { ...INVOICE_DEFAULTS.payment, ...(bizIn.payment || {}) } });
   const t = computeTotals(inv);
   const quote = inv.kind === "quote";
   const st = displayStatus(inv);
@@ -110,7 +109,7 @@ export function renderInvoiceDoc(inv, bizIn = {}, { origin = "" } = {}) {
   <header class="inv-top">
     <div class="inv-from">
       <img class="inv-logo" src="${esc(logo)}" alt="" width="56" height="56">
-      <div><h2>${esc(biz.businessName || "ProfJero")}</h2>
+      <div><h2>${esc(biz.businessName || "ProfJero Hub")}</h2>
         <p>${nl2br([biz.address, [biz.phone, biz.email].filter(Boolean).join(" · "), biz.website].filter(Boolean).join("\n"))}</p>
         ${biz.tin ? `<p><b>TIN:</b> ${esc(biz.tin)}${biz.vatNumber ? ` · <b>VAT No.:</b> ${esc(biz.vatNumber)}` : ""}</p>` : ""}</div>
     </div>
@@ -146,7 +145,7 @@ export function renderInvoiceDoc(inv, bizIn = {}, { origin = "" } = {}) {
         ${pay.bankName ? `<p><span class="pay-ico">Bank</span> <b>${esc(pay.bankName)}</b>${pay.branch ? `, ${esc(pay.branch)}` : ""}<br>${esc(pay.accountName || "")} · ${esc(pay.accountNumber || "")}</p>` : ""}
         ${pay.paystackLink ? `<p><span class="pay-ico">Card</span> Pay online: <a href="${esc(safeUrl(pay.paystackLink))}">${esc(pay.paystackLink.replace(/^https?:\/\//, ""))}</a></p>` : ""}
         <p class="pay-ref">Please use <b>${esc(inv.number || "the invoice number")}</b> as your payment reference.</p></div>` : ""}
-      ${inv.notes ? `<div><h2>Notes</h2><p>${nl2br(inv.notes)}</p></div>` : ""}
+      ${inv.notes ? `<div><h2>Notes</h2><p>${nl2br(updateNote(inv.notes))}</p></div>` : ""}
       ${terms ? `<div><h2>Terms &amp; conditions</h2><p>${nl2br(terms)}</p></div>` : ""}
     </div>
     <table class="inv-totals"><tbody>
@@ -167,15 +166,14 @@ export const paidWith = p => p.method === "paystack" ? `${CHANNEL[p.channel] || 
 
 /** Receipt for one payment on an invoice, in the same A4 layout. */
 export function renderReceiptDoc(inv, payment, bizIn = {}, { origin = "" } = {}) {
-  const biz = { ...INVOICE_DEFAULTS, ...bizIn };
-  for (const k of ["phone", "email", "footer"]) biz[k] = updateContact(biz[k]);
+  const biz = updateBiz({ ...INVOICE_DEFAULTS, ...bizIn });
   const list = inv.payments || [], upTo = list.slice(0, list.indexOf(payment) + 1), t = computeTotals({ ...inv, payments: upTo });
   const accent = /^#[0-9a-f]{6}$/i.test(biz.accent || "") ? biz.accent : "#0A60EE", fee = Number(payment.fee) || 0;
   const row = (k, v, cls = "") => `<tr${cls ? ` class="${cls}"` : ""}><th>${k}</th><td>${v}</td></tr>`;
   return `<article class="inv-doc rct" style="--inv-accent:${accent}">
   <header class="inv-top">
     <div class="inv-from"><img class="inv-logo" src="${esc(safeUrl(biz.logo || "") || `${origin}/assets/img/brand/icon-512.png`)}" alt="" width="56" height="56">
-      <div><h2>${esc(biz.businessName || "ProfJero")}</h2><p>${nl2br([biz.address, [biz.phone, biz.email].filter(Boolean).join(" · "), biz.website].filter(Boolean).join("\n"))}</p>${biz.tin ? `<p><b>TIN:</b> ${esc(biz.tin)}</p>` : ""}</div></div>
+      <div><h2>${esc(biz.businessName || "ProfJero Hub")}</h2><p>${nl2br([biz.address, [biz.phone, biz.email].filter(Boolean).join(" · "), biz.website].filter(Boolean).join("\n"))}</p>${biz.tin ? `<p><b>TIN:</b> ${esc(biz.tin)}</p>` : ""}</div></div>
     <div class="inv-title"><h1>RECEIPT</h1><table class="inv-meta"><tbody>${row("Receipt no.", `${esc(inv.number || "")}-R${upTo.length}`)}${row("Date paid", fmtDay(payment.date))}${row("Invoice no.", esc(inv.number || ""))}</tbody></table></div>
   </header>
   <section class="inv-parties"><div><h2>Received from</h2><p><b>${esc(inv.clientName || "")}</b>${inv.clientCompany ? `<br>${esc(inv.clientCompany)}` : ""}<br>${esc(inv.email || "")}</p></div>

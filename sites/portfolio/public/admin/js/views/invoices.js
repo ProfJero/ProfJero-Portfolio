@@ -9,6 +9,7 @@ import { renderFields, bindFields, readFields } from "../forms.js";
 import { clientPickerHtml, readClientPicker, bindClientPickers } from "../clientpicker.js";
 import { renderInvoiceDoc, computeTotals, displayStatus, STATUS_LABEL, TAX_PRESETS, TERMS, PAY_METHODS, money, fmtDay, lineAmount, INVOICE_DEFAULTS as BIZ_DEFAULTS, paidWith, ONLINE_FEE_PCT } from "/assets/js/invoice-doc.js";
 import { SITE } from "/assets/js/config.js";
+import { updateBiz } from "/assets/js/contact.js";
 import { notifyClient } from "/assets/js/notify.js";
 import { DEFAULT_SETTINGS, DEFAULT_PRODUCTS, DEFAULT_STUDIOS } from "/assets/js/defaults.js";
 import { timeAgo, toDate } from "/assets/js/utils.js";
@@ -22,7 +23,7 @@ const priceNum = s => Number(String(s ?? "").replace(/[^\d.]/g, "")) || 0;
 let biz = null;
 async function loadBiz(force = false) {
   if (biz && !force) return biz;
-  try { const s = await fb.getDoc(fb.doc(fb.db, "settings", "invoice")); const d = s.exists() ? s.data() : {}; biz = { ...BIZ_DEFAULTS, ...d, payment: { ...BIZ_DEFAULTS.payment, ...(d.payment || {}) } }; }
+  try { const s = await fb.getDoc(fb.doc(fb.db, "settings", "invoice")); const d = updateBiz(s.exists() ? s.data() : {}); biz = { ...BIZ_DEFAULTS, ...d, payment: { ...BIZ_DEFAULTS.payment, ...(d.payment || {}) } }; }
   catch { biz = { ...BIZ_DEFAULTS }; }
   return biz;
 }

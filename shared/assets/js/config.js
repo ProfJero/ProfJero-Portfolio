@@ -22,6 +22,10 @@ export const CONTACT = {
   phone: "+233 55 136 5207"          // international format; the tel: and wa.me links are derived from it
 };
 
+// The name clients see on the Hub's SMS. It must be approved in ProfJero Connect and assigned to
+// the project that owns the "Hub portal SMS" key (at most 11 characters).
+export const SMS_SENDER = "PROFJERO";
+
 const common = {
   hubUrl: "https://profjerohub.pages.dev",
   portfolioUrl: "https://profjero.pages.dev",

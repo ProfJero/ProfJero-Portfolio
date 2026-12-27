@@ -304,6 +304,8 @@ The service runs inside the Hub at `/api/portal`. Its keys are secrets in Cloudf
 | `GMAIL_USER`, `GMAIL_APP_PASSWORD` | The Gmail address that sends admin emails, and a Google app password for it. |
 | `SMS_TEST_TO` | Preview only, optional: the one phone number that preview SMS may go to. |
 
+The sender name on every portal SMS is `SMS_SENDER` in `shared/assets/js/config.js`. It must be approved in ProfJero Connect and assigned to the project that owns the key.
+
 - **Fee:** clients pay 0.5% when they pay online (`ONLINE_FEE_PCT` in `shared/assets/js/invoice-doc.js`). Mobile Money sent directly has no fee.
 - **Webhook:** Paystack → Settings → API Keys & Webhooks → `https://<hub address>/api/portal/pay/webhook`. Payments are also confirmed when the client returns, and by the morning job.
 - **Alerts:** a payment stays in the bell until you open its invoice. "Check an online payment" means the amount did not match, so nothing was added to the invoice.

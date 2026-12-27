@@ -46,7 +46,7 @@ test("sends once, through Connect, with the key only in the header", async () =>
   const s = setup({ "bookings/PJBTEST123": booking() });
   await s.event("bookings", "PJBTEST123"); await s.event("bookings", "PJBTEST123");
   assert.equal(s.calls.length, 1);
-  assert.deepEqual(s.calls[0].body.recipients, ["233240000000"]); assert.equal(s.calls[0].body.senderId, "PJ-Connect");
+  assert.deepEqual(s.calls[0].body.recipients, ["233240000000"]); assert.equal(s.calls[0].body.senderId, "PROFJERO");
   assert.equal(s.calls[0].init.headers.authorization, "Bearer secret"); assert.ok(s.calls[0].init.headers["Idempotency-Key"]);
 });
 
@@ -92,4 +92,25 @@ test("a preview only reads preview records and only texts the test number", asyn
   const from = "https://x.profjerohub.pages.dev";
   assert.equal((await s.event("bookings", "PJBTEST123", "ama", from)).status, 404);
   await s.event("bookings", "PJBTEST124", "ama", from); assert.deepEqual(s.calls.map(c => c.body.recipients[0]), ["233551365207"]);
+});
+
+test("test SMS: preview only, only to the test number, once a day, and shows why Connect refused", async () => {
+  const post = env => handle(new Request("https://w/api/portal/sms-test", { method: "POST" }), env, "sms-test");
+  const live = setup({}); assert.equal((await post(live.env)).status, 404); assert.equal(live.calls.length, 0);
+  const s = setup({}, { LIVE: false, SMS_TEST_TO: "0240000009" });
+  assert.equal((await (await post(s.env)).json()).result, "sent"); assert.equal((await (await post(s.env)).json()).result, "already sent today");
+  assert.equal(s.calls.length, 1); assert.deepEqual(s.calls[0].body.recipients, ["233240000009"]); assert.equal(s.calls[0].body.senderId, "PROFJERO"); assert.ok(s.calls[0].body.message.length <= 160);
+  let n = 0; const no = setup({}, { LIVE: false, SMS_TEST_TO: "0240000009", FETCH: async () => { n++; return new Response("not assigned", { status: 403 }); } });
+  for (let i = 0; i < 5; i++) assert.match((await (await post(no.env)).json()).error, /403 not assigned/);
+  assert.equal(n, 3);
+});
+
+test("old saved business details show as ProfJero Hub; anything else typed in the admin wins", async () => {
+  const { renderInvoiceDoc, renderReceiptDoc } = await import("../../../shared/assets/js/invoice-doc.js");
+  const saved = { businessName: "ProfJero", website: "profjero.pages.dev", address: "Cape Coast, Central Region, Ghana", signatureTitle: "Founder, ProfJero" };
+  const pay = { id: "a", amount: 100, date: today, method: "momo" }, inv = invoice({ payments: [pay], notes: "Thank you for choosing ProfJero. We appreciate your business!" });
+  for (const html of [renderInvoiceDoc(inv, saved), renderInvoiceDoc(inv), renderReceiptDoc(inv, pay, saved)]) {
+    assert.match(html, /<h2>ProfJero Hub<\/h2>/); assert.match(html, /profjerohub\.pages\.dev/); assert.doesNotMatch(html, /profjero\.pages\.dev|ProfJero(?! Hub)/); assert.match(html, /Cape Coast/); assert.match(html, /055 136 5207|55 136 5207/);
+  }
+  assert.match(renderInvoiceDoc(inv, { ...saved, businessName: "Other Ltd" }), /<h2>Other Ltd<\/h2>/);
 });
