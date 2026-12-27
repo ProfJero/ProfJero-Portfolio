@@ -117,3 +117,25 @@ test("old saved business details show as ProfJero Hub; anything else typed in th
   for (const html of [renderInvoiceDoc(inv, updateBiz({})), renderReceiptDoc(inv, pay, updateBiz(saved))]) assert.match(html, /\+233 55 136 5207 · profjero\.org@gmail\.com/);
   assert.match(renderInvoiceDoc(inv, { ...saved, businessName: "Other Ltd" }), /<h2>Other Ltd<\/h2>/);
 });
+
+const messages = (s, body = {}, as = "staff") => handle(new Request("https://w/api/portal/messages", { method: "POST", headers: { Origin: "https://profjero.pages.dev", authorization: `Bearer ${as}` }, body: JSON.stringify(body) }), s.env, "messages").then(async r => ({ status: r.status, ...(await r.json()) }));
+
+test("phone boxes people really fill in", () => {
+  for (const p of ["551365207", "55 136 5207", "0551365207 / 0201234567", "N/A or 0551365207"]) assert.equal(ghanaNumber(p), "233551365207", p);
+  for (const p of ["", "12345", "+44 7700 900123", "05513652"]) assert.equal(ghanaNumber(p), "", p);
+});
+
+test("message log: staff with invoice access only; shows why Connect refused; sends again once with a new key", async () => {
+  let reply = () => new Response(JSON.stringify({ message: "Insufficient units." }), { status: 402 });
+  const sends = [], s = setup({ "invoices/inv1": invoice(), "admins/s@example.com": { role: "custom", perms: { invoices: true } } });
+  s.env.FETCH = async (url, init) => { if (url.endsWith("/v1/me")) return Response.json({ projectName: "Hub", keyName: "Hub portal SMS" }); if (url.endsWith("/v1/balance")) return Response.json({ availableUnits: 0 }); if (url.includes("/batches/")) return Response.json({ records: [{ status: "delivered" }] }); sends.push(init.headers["Idempotency-Key"]); return reply(); };
+  s.DB.query = (q => async (c, w, o) => w[0]?.[1] === ">=" ? q.call(s.DB, c, [], o) : q.call(s.DB, c, w, o))(s.DB.query);
+  await s.event("invoices", "inv1", "staff");
+  assert.equal((await messages(s, {}, "ama")).status, 403);
+  let d = await messages(s); assert.equal(d.messages.length, 1); assert.equal(d.messages[0].status, "failed"); assert.match(d.messages[0].note, /no SMS units left/); assert.equal(d.connect.ok, false); assert.ok(!JSON.stringify(d).includes("secret")); assert.match(d.messages[0].to, /…/);
+  reply = () => new Response("{}", { status: 201 });
+  assert.equal((await messages(s, { retry: d.messages[0].id })).result, "sent"); assert.equal((await messages(s, { retry: d.messages[0].id })).status, 409);
+  assert.equal(new Set(sends).size, 2);            // a refused message needs a new key, or Connect only repeats its first answer
+  d = await messages(s); assert.equal(d.messages[0].delivery, "delivered");
+  s.DB.docs["admins/s@example.com"].perms = { blog: true }; assert.equal((await messages(s)).status, 403);
+});

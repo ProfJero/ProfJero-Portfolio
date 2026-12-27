@@ -4,7 +4,7 @@
 // The webhook, the page the client returns to and the daily check all call settle(). The payment
 // and the invoice change in one atomic commit that fails if either changed meanwhile, so a payment
 // can only ever be added to its invoice once.
-import { computeTotals, payOptions, withFee, ONLINE_FEE_PCT, money } from "../../../shared/assets/js/invoice-doc.js";
+import { computeTotals, payOptions, customRange, withFee, ONLINE_FEE_PCT, money } from "../../../shared/assets/js/invoice-doc.js";
 import { initialize, verify } from "./paystack.js";
 import { emailAdmin } from "./mail.js";
 import { now } from "./firestore.js";
@@ -17,7 +17,7 @@ export class PayError extends Error { constructor(status, message, extra) { supe
 const payable = i => i && i.kind !== "quote" && !["draft", "void", "converted"].includes(i.status);
 
 /** { url } to send the client to, or { paid, reference } when an earlier payment turns out to have gone through. */
-export async function start(env, store, { key, publicId, option, expect, origin }, after) {
+export async function start(env, store, { key, publicId, option, amount: chosen, expect, origin }, after) {
   let inv = await store.get(`invoices/${key}`);
   if (!payable(inv)) throw new PayError(404, "This invoice can't be paid online.");
   // A payment may have gone through without the client coming back: never charge twice for it.
@@ -27,9 +27,15 @@ export async function start(env, store, { key, publicId, option, expect, origin 
     const r = await settle(env, store, p.ref, after); states.set(p.ref, r.gateway);
     if (r.state === "paid") return { paid: true, reference: p.ref };
     // Mobile Money prompt still on the client's phone.
-    if (["ongoing", "pending", "processing", "queued"].includes(r.gateway) && age(p) < 10 * 6e4 && p.option !== option) throw new PayError(409, "A payment for this invoice is still being confirmed. Please wait a few minutes, then refresh.");
+    if (["ongoing", "pending", "processing", "queued"].includes(r.gateway) && age(p) < 10 * 6e4 && (p.option !== option || p.total !== Number(expect))) throw new PayError(409, "A payment for this invoice is still being confirmed. Please wait a few minutes, then refresh.");
   }
-  const pick = payOptions(inv).find(o => o.key === option);
+  let pick = payOptions(inv).find(o => o.key === option);
+  if (option === "custom") {
+    const range = customRange(inv), n = Number(chosen);
+    if (!range) throw new PayError(409, "Please pay the full balance that is left.");
+    if (!Number.isFinite(n) || Math.abs(n * 100 - Math.round(n * 100)) > 1e-6 || n < range.min || n > range.max) throw new PayError(400, `Enter an amount from ${money(range.min)} to ${money(range.max)}.`);
+    pick = { key: "custom", amount: n };
+  }
   if (!pick) throw new PayError(409, "Nothing is left to pay for that option. Please refresh the page.");
   const cost = withFee(pick.amount), amount = pesewas(cost.amount), fee = pesewas(cost.fee), total = amount + fee;
   if (Number(expect) !== total) throw new PayError(409, "The amount has changed. Please refresh the page and check it.", { changed: true });
@@ -99,7 +105,10 @@ export async function notices(env, store, ref) {
   try { await store.commit([{ path: `payments/${ref}`, data: { notices: "sending", noticeTries: (p.noticeTries || 0) + 1, updatedAt: now() }, merge: true, updateTime: p._updateTime }]); }
   catch { return; }                                      // another request is doing it
   const inv = await store.get(`invoices/${p.invoice}`), out = { mail: p.mail || "", mailError: "" };
-  if (inv && env.onPaid) await env.onPaid(inv, ref).catch(e => console.error("[sms]", e.message));
+  if (inv && env.onPaid) {
+    const r = await env.onPaid(inv, ref).catch(e => ({ sms: "failed", smsError: String(e.message).slice(0, 200) }));
+    if (r?.sms && r.sms !== "already sent") Object.assign(out, { sms: r.sms, smsError: r.smsError || "" });
+  }
   if (out.mail !== "sent") {
     const t = inv ? computeTotals(inv) : null, amount = money(cedis(p.amount));
     try {

@@ -1,6 +1,6 @@
-// Asks the portal service (workers/portal-api) to text the client about a record that just
-// changed. Only the record's place is sent: the service reads it, decides which SMS is due,
-// respects the client's "SMS updates" switch and never sends the same one twice.
+// Asks the portal service (workers/portal-api) to text and email the client about a record that just
+// changed. Only the record's place is sent: the service reads it, decides which messages are due,
+// respects the client's SMS and email switches and never sends the same one twice.
 import { PORTAL_API_URL } from "./config.js";
 
 export async function notifyClient(fb, collection, id) {
@@ -9,4 +9,13 @@ export async function notifyClient(fb, collection, id) {
     const token = await fb.auth.currentUser.getIdToken();
     await fetch(`${PORTAL_API_URL}/events`, { method: "POST", keepalive: true, headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify({ collection, id }) });
   } catch { /* an SMS is extra: never block the change itself */ }
+}
+
+/** Admin only: the message log, or { retry: id } to send a failed message again. */
+export async function portalMessages(fb, body = {}) {
+  const token = await fb.auth.currentUser.getIdToken();
+  const r = await fetch(`${PORTAL_API_URL}/messages`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(d.error || r.status), { shown: d.error });
+  return d;
 }

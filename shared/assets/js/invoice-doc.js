@@ -74,6 +74,12 @@ export function payOptions(inv) {
   if (inv.kind === "quote" || t.balance <= 0) return [];
   return [...(deposit > 0 && deposit < t.balance ? [{ key: "deposit", label: t.paid > 0 ? "Rest of the 50% deposit" : "Deposit (50%)", amount: deposit }] : []), { key: "balance", label: t.paid > 0 ? "Full balance" : "Full amount", amount: t.balance }];
 }
+/** The client may also choose an amount: from GH₵ 50 up to what is left. Not offered when GH₵ 50 or less is left. */
+export const CUSTOM_MIN = 50;
+export function customRange(inv) {
+  const { balance } = computeTotals(inv);
+  return inv.kind !== "quote" && balance > CUSTOM_MIN ? { min: CUSTOM_MIN, max: balance } : null;
+}
 export const withFee = amount => { const fee = r2(amount * ONLINE_FEE_PCT / 100); return { amount: r2(amount), fee, total: r2(amount + fee) }; };
 
 /** Status shown to people: overdue is derived from the due date, never stored. */

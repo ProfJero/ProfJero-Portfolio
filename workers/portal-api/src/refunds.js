@@ -41,7 +41,7 @@ export async function checkRefunds(env, store, ref, { expectProcessed = false } 
       // The invoice amount goes back first; anything above it is the online payment fee.
       const part = Math.min(Number(x.amount) || 0, Math.max(0, p.amount - towards));
       done[`r${x.id}`] = { amount: Number(x.amount) || 0, towards: part }; towards += part; fresh += Number(x.amount) || 0;
-      entries.push({ id: `${ref}-RF${x.id}`, kind: "refund", refundOf: ref, amount: -cedis(part), date: String(x.refunded_at || x.updatedAt || now()).slice(0, 10), method: "paystack", channel: p.channel || "", reference: ref, note: "", recordedBy: "Paystack" });
+      entries.push({ id: `${ref}-RF${x.id}`, kind: "refund", refundOf: ref, amount: -cedis(part), charged: cedis(x.amount), date: String(x.refunded_at || x.updatedAt || now()).slice(0, 10), method: "paystack", channel: p.channel || "", reference: ref, note: "", recordedBy: "Paystack" });
     }
     const inv = entries.length ? await store.get(`invoices/${p.invoice}`) : null;
     let result = "";
@@ -68,6 +68,7 @@ export async function checkRefunds(env, store, ref, { expectProcessed = false } 
       : { danger: false, title: `Refund to ${who} started`, detail: `${sum}. The invoice changes when Paystack completes it.` };
     writes.push({ path: `payments/${ref}`, data: { refunded: done, refundState: state, refundCheck: open, notice: { kind: "refund", ...notice }, bell: true, eventAt: now(), updatedAt: now() }, merge: true, updateTime: p._updateTime });
     try { await store.commit(writes); } catch (e) { if (changed(e)) { await pause(attempt); continue; } throw e; }
+    if (entries.length && env.onRefund) after?.(env.onRefund(p.invoice, entries.map(x => x.id)));
     if (expectProcessed && !list.some(x => x.status === "processed")) throw new Error(`Paystack still lists the refund for ${ref} as ${last.status}`);
     return entries.length ? "refunded" : last.status;
   }

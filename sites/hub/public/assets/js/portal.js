@@ -595,7 +595,7 @@ function renderProfile() {
       <div class="field"><label for="pf-phone">Phone / WhatsApp</label><input id="pf-phone" type="tel" maxlength="30" value="${esc(profile.phone || "")}"></div>
       <div class="field"><label for="pf-company">Company / organisation</label><input id="pf-company" maxlength="120" value="${esc(profile.company || "")}"></div>
       <div class="field full"><label>Notifications</label>
-        <label class="switch"><input type="checkbox" id="pf-n-email" ${n.email !== false ? "checked" : ""}><span class="track"></span>Email me about bookings, quotes and projects</label>
+        <label class="switch"><input type="checkbox" id="pf-n-email" ${n.email !== false ? "checked" : ""}><span class="track"></span>Email me quotes, invoices, payment receipts and refunds</label>
         <label class="switch" style="margin-top:8px"><input type="checkbox" id="pf-n-wa" ${n.whatsapp !== false ? "checked" : ""}><span class="track"></span>WhatsApp updates are OK</label>
         <label class="switch" style="margin-top:8px"><input type="checkbox" id="pf-n-sms" ${n.sms !== false ? "checked" : ""}><span class="track"></span>SMS updates about bookings, quotes, invoices and projects</label></div>
     </div><div class="form-foot"><button type="button" class="btn btn-ghost btn-sm" id="pf-reset"><i class="fa-solid fa-key"></i> Change password</button><button class="btn btn-primary" type="submit"><i class="fa-solid fa-floppy-disk"></i> Save profile</button></div></form>`;

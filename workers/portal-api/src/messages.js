@@ -12,10 +12,13 @@ const day = d => new Date(`${String(d).slice(0, 10)}T00:00:00Z`).toLocaleDateStr
 const keyPart = t => String(t).replace(/[^A-Za-z0-9-]/g, "");
 const slot = b => keyPart(`${b.date}T${b.time}`);
 
-/** Ghana mobile number as 233XXXXXXXXX, or "" when it isn't one. */
+/** Ghana mobile number as 233XXXXXXXXX, or "" when it isn't one. Of several numbers in one box, the first that fits. */
 export function ghanaNumber(phone) {
-  const d = String(phone || "").replace(/\D/g, "").replace(/^00/, "").replace(/^2330/, "233").replace(/^0(?=\d{9}$)/, "233");
-  return /^233[25]\d{8}$/.test(d) ? d : "";
+  for (const part of String(phone || "").split(/[\/,;|&]| or /i)) {
+    const d = part.replace(/\D/g, "").replace(/^00/, "").replace(/^2330/, "233").replace(/^0(?=\d{9}$)/, "233").replace(/^(?=[25]\d{8}$)/, "233");
+    if (/^233[25]\d{8}$/.test(d)) return d;
+  }
+  return "";
 }
 
 /**
@@ -38,10 +41,10 @@ export function dueNotices(collection, r, { sent = [], today = isoDay() } = {}) 
   if (collection === "invoices" && r.kind !== "quote" && !["draft", "void", "converted"].includes(r.status)) {
     const t = computeTotals(r), out = [];
     // Older invoices edited later don't count as newly issued.
-    if (r.status === "sent" && t.paid <= 0 && String(r.issueDate || "") >= isoDay(Date.parse(today) - 7 * 864e5))
+    if (r.status === "sent" && !r.payments?.length && String(r.issueDate || "") >= isoDay(Date.parse(today) - 7 * 864e5))
       out.push({ key: "issued", text: `ProfJero: invoice ${ref} for ${money(t.balance)} is ready${r.dueDate ? `, due ${day(r.dueDate)}` : ""}. View it at ${PORTAL}` });
-    const last = (r.payments || []).filter(p => p.kind !== "refund").at(-1);
-    if (last && String(last.date || today) >= isoDay(Date.parse(today) - 7 * 864e5))
+    const last = (r.payments || []).filter(p => p.kind !== "refund").at(-1), back = last?.id && r.payments.some(p => p.refundOf === last.id);
+    if (last && !back && String(last.date || today) >= isoDay(Date.parse(today) - 7 * 864e5))
       out.push({ key: `paid-${keyPart(last.id || last.reference || r.payments.length)}`, text: `ProfJero: we received ${money(last.amount)} for invoice ${ref}. ${t.balance > 0 ? `Left to pay: ${money(t.balance)}.` : "Paid in full."} Thank you.` });
     return out;
   }

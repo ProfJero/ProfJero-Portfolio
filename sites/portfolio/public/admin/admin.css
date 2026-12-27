@@ -577,6 +577,10 @@ input[type=date]::-webkit-calendar-picker-indicator, input[type=time]::-webkit-c
 .pay-list { display: grid; gap: 8px; }
 .pay-row { display: flex; align-items: center; gap: 10px; }
 .pay-row small { display: block; color: var(--muted); font-size: .76rem; }
+.ml-top { margin-bottom: 18px; }
+.ml { gap: 16px; } .ml .pay-row { align-items: flex-start; } .ml small { margin-top: 2px; overflow-wrap: anywhere; }
+.ml-bad { color: color-mix(in srgb, var(--red) 70%, var(--text)); } .ml-ok { color: color-mix(in srgb, var(--green) 45%, var(--text)); }
+@media (max-width: 600px) { .ml .pay-row { flex-wrap: wrap; } .ml .pay-row .grow { flex: 1 1 calc(100% - 50px); } .ml .pay-row .btn { margin-left: 40px; } }
 .pay-dot { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--green) 16%, transparent); color: #047857; font-size: .7rem; flex: none; }
 .activity { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--line); display: grid; gap: 8px; font-size: .84rem; color: var(--text-2); }
 .activity li { position: relative; }

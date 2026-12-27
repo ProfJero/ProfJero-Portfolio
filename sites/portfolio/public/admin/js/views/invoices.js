@@ -10,7 +10,7 @@ import { clientPickerHtml, readClientPicker, bindClientPickers } from "../client
 import { renderInvoiceDoc, computeTotals, displayStatus, STATUS_LABEL, TAX_PRESETS, TERMS, PAY_METHODS, money, fmtDay, lineAmount, INVOICE_DEFAULTS as BIZ_DEFAULTS, paidWith, isRefund, ONLINE_FEE_PCT } from "/assets/js/invoice-doc.js";
 import { SITE } from "/assets/js/config.js";
 import { updateBiz } from "/assets/js/contact.js";
-import { notifyClient } from "/assets/js/notify.js";
+import { notifyClient, portalMessages } from "/assets/js/notify.js";
 import { DEFAULT_SETTINGS, DEFAULT_PRODUCTS, DEFAULT_STUDIOS } from "/assets/js/defaults.js";
 import { timeAgo, toDate } from "/assets/js/utils.js";
 
@@ -53,6 +53,7 @@ export async function render(view, { params = [] }) {
   await loadBiz();
   const [a, b] = params;
   if (a === "log") return auditView(view);
+  if (a === "messages") return messagesView(view);
   if (a === "business") return businessView(view);
   if (a === "new" || a === "new-quote") return editor(view, null, a === "new-quote" ? "quote" : "invoice");
   if (a && b === "edit") return editor(view, a);
@@ -70,6 +71,7 @@ async function list(view) {
       <label class="search"><i class="fa-solid fa-magnifying-glass"></i><input id="iv-q" type="search" placeholder="Search number, client, email…"></label>
       <span class="spacer"></span>
       <a class="btn btn-ghost btn-sm" href="#/invoices/log"><i class="fa-solid fa-clock-rotate-left"></i> Audit log</a>
+      <a class="btn btn-ghost btn-sm" href="#/invoices/messages"><i class="fa-solid fa-comment-sms"></i> Message log</a>
       <a class="btn btn-ghost btn-sm" href="#/invoices/business"><i class="fa-solid fa-store"></i> Business details</a>
       <button class="btn btn-ghost btn-sm" id="iv-csv"><i class="fa-solid fa-file-csv"></i> Export</button>
       <a class="btn btn-ghost btn-sm" href="#/invoices/new-quote"><i class="fa-solid fa-file-signature"></i> New quotation</a>
@@ -305,6 +307,32 @@ async function auditView(view) {
     const s = await fb.getDocs(fb.query(fb.collection(fb.db, "auditLog"), fb.orderBy("at", "desc"), fb.limit(200)));
     box.innerHTML = s.empty ? '<p class="muted">Nothing yet.</p>' : `<ul class="activity">${s.docs.map(d => d.data()).map(l => `<li><a href="#/invoices/${encodeURIComponent(l.invoice)}">${esc(l.number || "Invoice")}</a>: ${esc(l.text)} <small class="muted">${esc(l.by)}, ${new Date(l.at).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}</small></li>`).join("")}</ul>`;
   } catch { box.innerHTML = '<p class="muted">The audit log couldn\'t be loaded. Please try again.</p>'; }
+}
+
+// ============================ MESSAGE LOG ============================
+const SMS_STATE = { delivered: ["ok", "Delivered"], failed: ["bad", "Not delivered"], undelivered: ["bad", "Not delivered"], rejected: ["bad", "Not delivered"], expired: ["bad", "Not delivered"] };
+const msgState = m => m.status === "failed" ? ["bad", "Not sent"] : m.status === "sending" ? ["", "Sending"] : m.kind === "email" ? ["ok", "Sent"] : SMS_STATE[m.delivery] || ["", "Accepted by Connect"];
+const recordLink = r => { const [c, id] = String(r).split("/"); return ["invoices", "bookings", "orders", "clientProjects"].includes(c) ? `#/${c}/${encodeURIComponent(id)}` : ""; };
+/** SMS and emails the Hub sent to clients, what became of them, and why any failed. */
+async function messagesView(view) {
+  view.innerHTML = `<div class="toolbar"><a class="btn btn-ghost btn-sm" href="#/invoices"><i class="fa-solid fa-arrow-left"></i> All invoices</a><span class="spacer"></span><button class="btn btn-ghost btn-sm" id="ml-re"><i class="fa-solid fa-rotate"></i> Refresh</button></div>
+    <section class="card"><h3 style="margin-top:0">Message log</h3><p class="muted small">Automatic SMS and emails to clients from the last 60 days.</p><div id="ml-top" class="ml-top"></div><div id="ml-list" aria-live="polite"><p class="muted">Loading…</p></div></section>`;
+  const top = $("#ml-top", view), box = $("#ml-list", view);
+  const load = async () => {
+    try {
+      const d = await portalMessages(fb), c = d.connect;
+      top.innerHTML = `<ul class="activity"><li><b>SMS:</b> ${c.ok ? `working. Sender ${esc(c.sender)}, project “${esc(c.project || "")}”, key “${esc(c.key || "")}”${c.units == null ? "" : `, <b>${Number(c.units).toLocaleString()}</b> units left`}` : `<b class="ml-bad">not working.</b> ${esc(c.note)}`}</li>
+        <li><b>Email:</b> ${d.email === "on" ? "on" : "off until GMAIL_USER and GMAIL_APP_PASSWORD are added in Cloudflare. Emails are skipped."}</li></ul>`;
+      box.innerHTML = d.messages.length ? `<div class="pay-list ml">${d.messages.map(m => { const [cls, label] = msgState(m), to = recordLink(m.record); return `<div class="pay-row"><span class="pay-dot"><i class="fa-solid ${m.kind === "sms" ? "fa-comment-sms" : "fa-envelope"}"></i></span><div class="grow"><b>${m.kind === "sms" ? "SMS" : "Email"} to ${esc(m.to)}: <span class="ml-${cls || "wait"}">${label}</span></b><small>${esc(m.text)}</small>${m.note ? `<small><b>Reason:</b> ${esc(m.note)}</small>` : ""}<small>${new Date(m.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}${to ? ` · <a href="${to}">Open the record</a>` : ""}</small></div>${m.status === "failed" ? `<button class="btn btn-ghost btn-sm" data-again="${esc(m.id)}">Send again</button>` : ""}</div>`; }).join("")}</div>` : '<p class="muted">No messages yet.</p>';
+    } catch (e) { box.innerHTML = `<p class="muted">${esc(e.shown || "The message log couldn't be loaded. Please try again.")}</p>`; }
+  };
+  $("#ml-re", view).onclick = load;
+  box.onclick = async e => {
+    const b = e.target.closest("[data-again]"); if (!b) return; b.disabled = true; b.textContent = "Sending…";
+    try { const r = await portalMessages(fb, { retry: b.dataset.again }); toast(r.result === "sent" ? "Sent" : r.error || "It still couldn't be sent.", r.result === "sent" ? "success" : "error"); } catch (x) { toast(x.shown || "It couldn't be sent.", "error"); }
+    load();
+  };
+  await load();
 }
 
 // ============================ DETAIL ============================

@@ -16,8 +16,8 @@ let n = 0, txn = Date.now();
 const newId = () => "inv_" + `T${Date.now()}${++n}`.padEnd(20, "x").slice(0, 20);
 
 function setup(extra = {}) {
-  const refunds = [], bank = new Map(), mails = [], texts = [], jobs = [];
-  const env = { DB, LIVE: true, PAYSTACK_SECRET_KEY: KEY, CONNECT_API_KEY: "k", CONNECT_URL: "https://connect.test", GMAIL_USER: "a@example.com", GMAIL_APP_PASSWORD: "x", MAIL: async m => { mails.push(m); },
+  const refunds = [], bank = new Map(), mails = [], clientMails = [], texts = [], jobs = [];
+  const env = { DB, LIVE: true, PAYSTACK_SECRET_KEY: KEY, CONNECT_API_KEY: "k", CONNECT_URL: "https://connect.test", GMAIL_USER: "a@example.com", GMAIL_APP_PASSWORD: "x", MAIL: async m => { (/^\[TEST\] (Receipt|Refund|Invoice)|^(Receipt|Refund|Invoice|Your)/.test(m.subject) ? clientMails : mails).push(m); },
     FETCH: async (url, init = {}) => {
       const reply = (s, d) => new Response(JSON.stringify(d), { status: s });
       if (url.startsWith("https://connect.test")) { texts.push(JSON.parse(init.body)); return reply(201, {}); }
@@ -31,7 +31,7 @@ function setup(extra = {}) {
   const hook = (ref, key = KEY) => { const raw = JSON.stringify({ event: "charge.success", data: { reference: ref } }); return call("pay/webhook", raw, { Origin: "", "x-paystack-signature": createHmac("sha512", key).update(raw).digest("hex") }); };
   const event = (event, data) => { const raw = JSON.stringify({ event, data }); return call("pay/webhook", raw, { Origin: "", "x-paystack-signature": createHmac("sha512", env.PAYSTACK_SECRET_KEY).update(raw).digest("hex") }); };
   const refund = (ref, amount, status = "processed") => { const x = { id: ++txn, transaction: bank.get(ref).id, amount, status, currency: "GHS", domain: env.LIVE ? "live" : "test" }; refunds.push(x); return x; };
-  return { event, refund, refunds, bank, mails, texts, env, call, hook, settled: async () => { while (jobs.length) await jobs.shift(); }, succeed: (ref, o) => Object.assign(bank.get(ref), { status: "success" }, o) };
+  return { event, refund, refunds, bank, mails, clientMails, texts, env, call, hook, settled: async () => { while (jobs.length) await jobs.shift(); }, succeed: (ref, o) => Object.assign(bank.get(ref), { status: "success" }, o) };
 }
 async function invoice(o = {}) {
   const id = newId();
@@ -207,4 +207,61 @@ test("a refund on a preview only touches preview records", async () => {
   s.refund(a.reference, 226125); await s.event("refund.processed", { transaction_reference: a.reference });
   const r = await s.call("pay/confirm", { ...body, reference: a.reference }); assert.equal(r.refunds.length, 1); assert.equal(r.refunds[0].amount, -2250);
   assert.equal((await DB.query("auditLog", [["ref", "==", a.reference]])).length, 0); assert.equal((await DB.query("preview_auditLog", [["ref", "==", a.reference]])).length, 2);
+});
+
+// ---------- custom amounts ----------
+test("custom amount: limits, fee, and each part recorded", async () => {
+  const s = setup(), id = await invoice(), pay = (amount, expect) => s.call("pay/start", { invoice: id, option: "custom", amount, expect });
+  for (const bad of [49.99, 0, -5, 4500.01, 100.005, "abc", null, undefined, 1e9]) { const r = await pay(bad, 1); assert.equal(r.status, 400, String(bad)); assert.match(r.error, /GH₵ 50\.00 to GH₵ 4,500\.00/); }
+  assert.equal((await pay(1000, 100000)).changed, true);                                  // the fee must have been shown
+  const a = await pay(1000, 100500); s.succeed(a.reference); await s.hook(a.reference); await s.hook(a.reference);
+  let inv = await read(id); assert.equal(inv.status, "partial"); assert.equal(inv.balance, 3500); assert.equal(inv.payments[0].fee, 5);
+  assert.equal((await pay(3500.01, 351751)).status, 400);
+  const b = await pay(3460.5, 347780); s.succeed(b.reference); await s.hook(b.reference);   // fee 17.30
+  inv = await read(id); assert.equal(inv.balance, 39.5); assert.deepEqual(inv.payments.map(p => p.amount), [1000, 3460.5]);
+  assert.equal((await pay(39.5, 3970)).status, 409);                                       // GH₵ 50 or less left: only the full balance
+  const c = await s.call("pay/start", { invoice: id, option: "balance", expect: 3970 }); s.succeed(c.reference); await s.hook(c.reference);
+  inv = await read(id); assert.equal(inv.status, "paid"); assert.equal(inv.payments.length, 3); await s.settled(); assert.equal(s.clientMails.length, 3);
+});
+test("a different custom amount can't be started while a Mobile Money prompt is waiting", async () => {
+  const s = setup(), id = await invoice(), pay = (amount, expect) => s.call("pay/start", { invoice: id, option: "custom", amount, expect });
+  const a = await pay(100, 10050); s.bank.get(a.reference).status = "ongoing"; assert.equal((await pay(200, 20100)).status, 409); assert.equal((await pay(100, 10050)).reference, a.reference);
+});
+
+// ---------- emails to clients ----------
+const notify = (s, id, collection = "invoices") => { s.env.VERIFY = async () => ({ sub: "x", email: "profjero947@gmail.com", email_verified: true }); return s.call("events", { collection, id }, { authorization: "Bearer t" }).then(async r => { await s.settled(); return r; }); };
+test("receipt email after an online payment: once, right totals, receipt link", async () => {
+  const s = setup(), id = await invoice(), a = await s.call("pay/start", { invoice: id, option: "deposit", expect: 226125 }); s.succeed(a.reference); await s.hook(a.reference); await s.settled(); await notify(s, id);
+  assert.equal(s.clientMails.length, 1); const m = s.clientMails[0], v = Object.fromEntries(m.rows);
+  assert.equal(m.to, "ama@example.com"); assert.match(m.subject, /^Receipt: GH₵ 2,250\.00 for invoice INV-2026-0100/); assert.equal(v["Total charged"], "GH₵ 2,261.25"); assert.equal(v["Left to pay"], "GH₵ 2,250.00");
+  assert.equal(m.button.url, `https://profjerohub.pages.dev/invoice/?id=${id}&receipt=${a.reference}`); assert.equal((await DB.get(`payments/${a.reference}`)).sms, "sent");
+});
+test("a confirmed MoMo payment, a new invoice and a ready quote are emailed once", async () => {
+  const s = setup(), id = await invoice(); await notify(s, id); await notify(s, id); assert.equal(s.clientMails.length, 1); assert.match(s.clientMails[0].subject, /^Invoice INV-2026-0100/);
+  await DB.set(`invoices/${id}`, { status: "partial", payments: [{ id: "momo-1", amount: 500, date: isoDay(), method: "momo", reference: "TX1" }] }, { merge: true }); await notify(s, id); await notify(s, id);
+  assert.equal(s.clientMails.length, 2); assert.equal(Object.fromEntries(s.clientMails[1].rows)["Paid with"], "Mobile Money");
+  const o = `O${Date.now()}`; await DB.create("orders", { ref: o, uid: "ama", email: "ama@example.com", name: "Ama", product: "T-shirts", quantity: 20, status: "requested", quoteAmount: null }, o); await notify(s, o, "orders"); assert.equal(s.clientMails.length, 2);
+  await DB.set(`orders/${o}`, { status: "quoted", quoteAmount: 900 }, { merge: true }); await notify(s, o, "orders"); await notify(s, o, "orders"); assert.equal(s.clientMails.length, 3); assert.match(s.clientMails[2].subject, /Your quote is ready/);
+  const draft = await invoice({ status: "draft" }), old = await invoice({ issueDate: "2020-01-01" }); await notify(s, draft); await notify(s, old); assert.equal(s.clientMails.length, 3);
+});
+test("refund completed is emailed once, with what was really returned, and never a new 'invoice issued'", async () => {
+  const s = setup(), [id, ref] = await paidInvoice(s); s.refund(ref, 452250); await s.event("refund.processed", { transaction_reference: ref }); await s.event("refund.processed", { transaction_reference: ref }); await s.settled(); await notify(s, id);
+  assert.deepEqual(s.clientMails.map(m => m.subject.split(":")[0]), ["Receipt", "Refund completed for invoice INV-2026-0100"]); assert.equal(Object.fromEntries(s.clientMails[1].rows).Refunded, "GH₵ 4,522.50"); assert.equal(s.texts.length, 1);
+});
+test("the client's email switch, missing Gmail keys and previews", async () => {
+  const uid = `u${Date.now()}`; await DB.create("users", { notify: { email: false } }, uid);
+  let s = setup(), id = await invoice({ uid }); await notify(s, id); assert.equal(s.clientMails.length, 0); assert.equal(s.texts.length, 1);
+  s = setup({ GMAIL_APP_PASSWORD: "" }); id = await invoice(); await notify(s, id); assert.equal((await DB.query("emailLog", [["record", "==", `invoices/${id}`]])).length, 0);
+  s = setup({ LIVE: false, PAYSTACK_SECRET_KEY: "sk_test_x" }); const demo = "mailmailmail2345", mine = "inv_DemoUnpaidInvoice001", a = await s.call("pay/start", { invoice: mine, option: "custom", amount: 100, expect: 10050, demo }); s.succeed(a.reference); await s.call("pay/confirm", { invoice: mine, reference: a.reference, demo }); await s.settled();
+  assert.deepEqual(s.clientMails.map(m => m.to), ["a@example.com"]); assert.match(s.clientMails[0].subject, /^\[TEST\] Receipt/);
+});
+test("a failed client email is sent again by the daily job, and a refused SMS shows on the payment", async () => {
+  const s = setup({ NOW: Date.parse(`${isoDay()}T10:00:00Z`) }), good = s.env.MAIL, f = s.env.FETCH; s.env.MAIL = async () => { throw new Error("Gmail down"); };
+  s.env.FETCH = async (u, i) => u.startsWith("https://connect.test") ? new Response('{"message":"Sender ID not assigned"}', { status: 400 }) : f(u, i);
+  const [id, ref] = await paidInvoice(s); const p = await DB.get(`payments/${ref}`); assert.equal(p.sms, "failed"); assert.match(p.smsError, /Sender ID not assigned/); assert.equal((await read(id)).status, "paid");
+  s.env.MAIL = good; await DB.set("jobs/daily", { last: "" }, { merge: true }); await daily(s.env); assert.equal(s.clientMails.filter(m => m.rows.some(r => r[1] === ref)).length, 1);
+});
+test("email HTML can't be broken by a client's text", () => {
+  const raw = buildMessage({ user: "a@example.com", fromName: "ProfJero Hub", to: "b@example.com", subject: "x", text: "Hello <img src=x>", rows: [["For", "<script>1</script>"]], button: { label: "Open", url: "https://x/?a=1&b=2" }, foot: "bye" });
+  const html = Buffer.from(raw.split("text/html")[1].split("\r\n\r\n")[1].split("--pj-")[0].replace(/\s/g, ""), "base64").toString(); assert.ok(!/<script|<img/.test(html)); assert.match(html, /a=1&amp;b=2/); assert.match(Buffer.from(raw.split("text/plain")[1].split("\r\n\r\n")[1].split("--pj-")[0].replace(/\s/g, ""), "base64").toString(), /For: <script>/);
 });

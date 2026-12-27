@@ -301,12 +301,15 @@ The service runs inside the Hub at `/api/portal`. Its keys are secrets in Cloudf
 | `PAYSTACK_SECRET_KEY` | Preview: `sk_test_…` only. Production: `sk_live_…` only. The wrong kind is refused. |
 | `FIREBASE_SERVICE_ACCOUNT` | The whole contents of the key file for `jerohub-1`. |
 | `CONNECT_API_KEY` | ProfJero Connect API key "Hub portal SMS". |
-| `GMAIL_USER`, `GMAIL_APP_PASSWORD` | The Gmail address that sends admin emails, and a Google app password for it. |
+| `GMAIL_USER`, `GMAIL_APP_PASSWORD` | The Gmail address that sends emails to you and to clients, and a Google app password for it. Until both are set, emails are skipped and nothing else changes. |
 | `SMS_TEST_TO` | Preview only, optional: the one phone number that preview SMS may go to. |
 
 The sender name on every portal SMS is `SMS_SENDER` in `shared/assets/js/config.js`. It must be approved in ProfJero Connect and assigned to the project that owns the key.
 
 - **Fee:** clients pay 0.5% when they pay online (`ONLINE_FEE_PCT` in `shared/assets/js/invoice-doc.js`). Mobile Money sent directly has no fee.
+- **Custom amount:** clients can also pay any amount from GH₵ 50 (`CUSTOM_MIN` in the same file) up to what is left. When GH₵ 50 or less is left, only the full balance is offered.
+- **Emails to clients:** invoice issued, quote ready, payment receipt (online, or when you record a payment) and refund completed. Each is sent once, unless the client switched emails off in their profile. Previews only ever email `GMAIL_USER`.
+- **Message log:** **Invoices → Message log** lists every SMS and email, whether it arrived, and why any failed, with a **Send again** button. It also shows whether Connect accepts the key and how many SMS units are left.
 - **Webhook:** Paystack → Settings → API Keys & Webhooks → `https://<hub address>/api/portal/pay/webhook`. Payments are also confirmed when the client returns, and by the morning job.
 - **Alerts:** a payment stays in the bell until you open its invoice. "Check an online payment" means the amount did not match, so nothing was added to the invoice.
 - **Refunds:** make them in the Hub's Paystack business. When Paystack completes one, the invoice's paid amount goes down automatically (once), the bell rings and it is added to **Invoices → Audit log**. The invoice then shows money owed again, so void it if the work is cancelled. Clients get no automatic "due soon" SMS for an invoice that had a refund.
