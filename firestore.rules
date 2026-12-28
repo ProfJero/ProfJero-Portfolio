@@ -395,6 +395,59 @@ service cloud.firestore {
         && data().idleMinutes is int && data().idleMinutes >= 5 && data().idleMinutes <= 480;
     }
 
+    // ---------- Finance (the owner's private money) ----------
+    // One account only, by user ID and as super admin. No other admin can read or write any of it, whatever
+    // their role. The Hub's server adds invoice income with its own key and isn't subject to these rules.
+    function financeOwner() { return signedIn() && request.auth.uid == 'jfN9Vmp4dcTP4zIiYhGIydqtj252' && isOwner(); }
+    match /finance/{uid} {
+      function mine() { return uid == 'jfN9Vmp4dcTP4zIiYhGIydqtj252' && financeOwner(); }
+      function whole(n) { return n is int && n >= 0 && n <= 10000000000; }
+      function sum4(m) { return m.tithe + m.living + m.savings + m.growth; }
+      function four(m) { return m is map && m.keys().hasOnly(['tithe', 'living', 'savings', 'growth']) && whole(m.tithe) && whole(m.living) && whole(m.savings) && whole(m.growth); }
+      function splitOk(e) { return four(e.split) && sum4(e.split) == e.amt && four(e.pct) && sum4(e.pct) == 100; }
+      function studioOk(e) { return e.studio in ['digital', 'creative', 'other']; }
+      function entryOk(e) {
+        return e.keys().hasOnly(['book', 'type', 'amt', 'date', 'sort', 'source', 'cat', 'studio', 'pot', 'kind', 'note', 'split', 'pct', 'moved', 'splitAt', 'pair', 'receipt', 'deleted', 'rev', 'createdAt', 'updatedAt'])
+          && whole(e.amt) && (e.amt > 0 || e.type == 'opening')
+          && e.date is string && e.date.matches('^20[0-9]{2}-[01][0-9]-[0-3][0-9]$') && e.date >= '2027-01-01'
+          && e.sort is string && e.sort[0:10] == e.date && e.sort.size() <= 40
+          && e.note is string && e.note.size() <= 300
+          && e.deleted is bool && e.rev is int && e.updatedAt == request.time
+          && (e.type == 'opening' ? (e.book == 'business' ? !('pot' in e) : (e.book == 'personal' && e.pot in ['tithe', 'living', 'savings', 'growth']))
+            : e.book == 'business' ? (
+                (e.type == 'income' && studioOk(e) && e.source in ['connect', 'edupro', 'cash', 'other'])
+                || (e.type == 'expense' && studioOk(e) && e.cat in ['hosting', 'sms', 'data', 'domains', 'equipment', 'printing', 'transport', 'marketing', 'fees', 'other'])
+                || (e.type == 'pay' && e.pair is string))
+            : e.book == 'personal' && (
+                (e.type == 'income' && e.source in ['business', 'gift', 'salary', 'other'] && splitOk(e))
+                || (e.type == 'expense' && e.pot in ['tithe', 'living', 'savings', 'growth'] && e.kind in ['need', 'want', 'gave']
+                    && e.cat in ['food', 'transport', 'data', 'rent', 'family', 'church', 'clothing', 'health', 'fun', 'other'])));
+      }
+      // Balances, percentages, wallets and known costs.
+      allow read: if mine();
+      allow create, update: if mine() && (!('pct' in data()) || (four(data().pct) && sum4(data().pct) == 100));
+
+      // `rev` goes up by one with every change, so a change based on an old copy (another phone, or
+      // one that was offline) is refused as a whole instead of upsetting the balances.
+      // Deleting only marks an entry, so it can be put back. Entries from invoices belong to the server.
+      match /entries/{id} {
+        allow read: if mine();
+        allow create: if mine() && entryOk(data()) && data().rev == 1 && data().createdAt == request.time;
+        allow update: if mine() && entryOk(data()) && !('auto' in resource.data) && data().rev == resource.data.rev + 1
+          && data().book == resource.data.book && data().type == resource.data.type && data().createdAt == resource.data.createdAt;
+      }
+      match /years/{year} { allow read, create, update: if mine() && year.matches('^20[0-9]{2}$'); }
+      // Who changed what, before and after. Nobody can edit or delete a line.
+      match /history/{id} {
+        allow read: if mine();
+        allow create: if mine() && data().keys().hasOnly(['at', 'by', 'action', 'entry', 'text', 'before', 'after']) && data().at == request.time && data().by == authEmail() && str(data().text, 1, 300);
+      }
+      match /receipts/{id} {
+        allow read, delete: if mine();
+        allow create, update: if mine() && data().keys().hasOnly(['data', 'size', 'createdAt']) && str(data().data, 30, 300000) && data().data[0:23] == 'data:image/jpeg;base64,' && data().createdAt == request.time;
+      }
+    }
+
     // Everything else is closed by default.
   }
 }

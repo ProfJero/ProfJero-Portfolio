@@ -14,6 +14,8 @@ import { dueNotices, reminder, owes, ghanaNumber, isoDay } from "./messages.js";
 import { validSignature } from "./paystack.js";
 import { start, settle, sweep, PayError } from "./payments.js";
 import { isRefundEvent, isDisputeEvent, eventReference, checkRefunds, recordDispute, sweepRefunds } from "./refunds.js";
+import { syncQuietly, checkFinance } from "./finance.js";
+import { FINANCE_UID } from "../../../sites/portfolio/public/admin/js/finance-core.js";
 import { demoDocs } from "../../../sites/hub/public/assets/js/demo-data.js";
 import { CONTACT, SMS_SENDER } from "../../../shared/assets/js/config.js";
 
@@ -28,6 +30,8 @@ export class PreviewStore {
   set(path, ...a) { return this.s.set(this.p(path), ...a); }
   create(col, ...a) { return this.s.create(this.p(col), ...a); }
   query(col, ...a) { return this.s.query(this.p(col), ...a); }
+  queryIn(parent, ...a) { return this.s.queryIn(this.p(parent), ...a); }
+  async getAll(paths) { const m = await this.s.getAll(paths.map(p => this.p(p))); return new Map([...m].map(([k, v]) => [k.replace(/^preview_/, ""), v])); }
   commit(writes) { return this.s.commit(writes.map(w => ({ ...w, path: this.p(w.path) }))); }
 }
 const db = env => {
@@ -43,6 +47,7 @@ export async function handle(request, rawEnv, path, after = () => { }) {
   const env = { ...rawEnv, CONTACT_EMAIL: CONTACT.email }, origin = request.headers.get("Origin") || "", self = new URL(request.url).origin;
   if (path === "status") return json(200, { pay: payMode(env) });
   if (path === "events") return events(request, env, origin, after);
+  if (path === "finance") return finance(request, env, origin, after);
   if (path === "messages") return messageLog(request, env, origin);
   if (path.startsWith("admin/")) return adminSecurity(request, env, path.slice(6), origin);
   if (path === "sms-test" && request.method === "POST" && !env.LIVE) return smsTest(env);
@@ -127,11 +132,31 @@ async function events(request, env, origin, after) {
   if (!COLLECTIONS.includes(collection) || !/^[\w-]{1,80}$/.test(id || "")) return json(400, { error: "Unknown record" }, cors);
   const store = db(env), record = await store.get(`${collection}/${id}`);
   if (!record || !await mayNotify(store, who, record)) return json(404, { error: "Unknown record" }, cors);
+  if (collection === "invoices") after(syncQuietly(env, store, id));
   const before = await store.query("smsLog", [["record", "==", `${collection}/${id}`]]);
   const results = [];
   for (const n of dueNotices(collection, record, { sent: before.map(x => x.key) })) results.push(await sendOnce(env, store, collection, record, n));
   if (mailOn(env)) after((async () => { for (const m of dueEmails(collection, record, { site: site(env, request) })) await emailOnce(env, store, collection, record, m); })().catch(e => console.error("[email]", e.message)));
   return json(200, { ok: true, results }, cors);
+}
+
+/**
+ * Finance (finance.js). { invoice } after an admin changes something that sends no message, such as a test
+ * mark; {} when the owner opens Finance. The reply never says anything about the money.
+ */
+async function finance(request, env, origin, after) {
+  const { stop, cors, who } = await signedIn(request, env, origin);
+  if (stop) return stop;
+  const { invoice } = await request.json().catch(() => ({})), store = db(env);
+  if (invoice !== undefined) {
+    if (!/^[\w-]{1,80}$/.test(invoice)) return json(400, { error: "Unknown record" }, cors);
+    if (!await canSee(store, who)) return json(403, { error: "You don't have access to this." }, cors);
+    after(syncQuietly(env, store, invoice));
+    return json(200, { ok: true }, cors);
+  }
+  if (who.sub !== FINANCE_UID || !who.email_verified || who.email !== OWNER || !await secondStepOk(store, who)) return json(403, { error: "You don't have access to this." }, cors);
+  after(checkFinance(env, store).catch(e => console.error("[finance]", e.message)));
+  return json(200, { ok: true }, cors);
 }
 
 /** Preview only: one text a day per sender ID, always to SMS_TEST_TO. If Connect refuses, says why (at most 3 tries). */
@@ -149,6 +174,7 @@ async function smsTest(env) {
 const site = (env, request) => env.LIVE ? "https://profjerohub.pages.dev" : request ? new URL(request.url).origin : "https://profjerohub.pages.dev";
 /** What payments.js and refunds.js call once a payment or refund is safely saved. */
 function hooks(env, store) {
+  env.onMoney = (id, fees) => syncQuietly(env, store, id, { fees });
   env.onPaid = (inv, ref) => paidNotices(env, store, inv, ref);
   env.onRefund = (id, refundIds) => refundEmails(env, store, id, refundIds).catch(e => console.error("[email]", e.message));
 }
@@ -189,6 +215,7 @@ export async function daily(env) {
     hooks(env, store); await sweep({ ...env, CONTACT_EMAIL: CONTACT.email }, store);
     const jobs = []; await sweepRefunds(env, store, j => jobs.push(j)); await Promise.allSettled(jobs);
   }
+  await checkFinance(env, store, { force: true }).catch(e => console.error("[finance]", e.message));
   return { ok: true };
 }
 

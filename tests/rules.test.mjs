@@ -2,6 +2,8 @@
 // Run:  npm i -D firebase-tools @firebase/rules-unit-testing firebase
 //       npx firebase emulators:exec --only firestore "node tests/rules.test.mjs"
 import * as fs from "firebase/firestore";
+import { financeStore } from "../sites/portfolio/public/admin/js/finance-data.js";
+import * as F from "../sites/portfolio/public/admin/js/finance-core.js";
 import { audited } from "../sites/portfolio/public/admin/js/audit.js";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
@@ -10,7 +12,7 @@ import { doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch, increment, serve
 
 const env = await initializeTestEnvironment({
   projectId: "jerohub-1",
-  firestore: { rules: readFileSync(new URL("../firestore.rules", import.meta.url), "utf8"), host: "127.0.0.1", port: 8080 }
+  firestore: { rules: readFileSync(new URL("../firestore.rules", import.meta.url), "utf8"), host: "127.0.0.1", port: Number(process.env.RULES_PORT) || 8080 }
 });
 
 const owner = env.authenticatedContext("owner", { email: "profjero947@gmail.com", email_verified: true }).firestore();
@@ -344,6 +346,53 @@ await t("but can still see that it is required, and their own admin record", asy
 await t("and with a code everything works", async () => { await assertSucceeds(getDocs(collection(ownerCode, "invoices"))); await assertSucceeds(getDocs(collection(deskCode, "bookings"))); await assertSucceeds(setDoc(doc(deskCode, "adminLog/l9"), log("desk@gmail.com"))); });
 await t("visitors and clients are unaffected", async () => { await assertSucceeds(getDoc(doc(anon, "settings/site"))); await assertSucceeds(getDoc(doc(alice, "users/alice"))); });
 await t("it can be turned off again by someone with a code", () => assertSucceeds(setDoc(doc(ownerCode, "private/security"), sec())));
+
+console.log("Finance (the owner's private money)");
+{
+  const U = F.FINANCE_UID, as = (uid, email, more = {}) => env.authenticatedContext(uid, { email, email_verified: true, ...more }).firestore(), me = as(U, OWNER);
+  await env.withSecurityRulesDisabled(async c => { const d = c.firestore(); await setDoc(doc(d, "admins/second@example.com"), { role: "full" }); await setDoc(doc(d, "admins/books@example.com"), { role: "accounts", perms: { invoices: true, clients: true, settings: true } });
+    await setDoc(doc(d, `finance/${U}`), { bal: { business: 0 } }); await setDoc(doc(d, `finance/${U}/entries/inv_auto`), { book: "business", type: "income", source: "invoice", amt: 500, date: "2027-01-01", sort: "2027-01-01T00", studio: "digital", note: "", auto: true, deleted: false, createdAt: new Date(), updatedAt: new Date() });
+    for (const x of ["years/2027", "history/h1", "receipts/r1", "links/l1"]) await setDoc(doc(d, `finance/${U}/${x}`), { a: 1 }); });
+  const others = { "a second full admin": as("second", "second@example.com"), "an accounts admin": as("books", "books@example.com"), "a client": alice, "a visitor": anon, "the owner's email on another account": as("other-uid", OWNER), "the owner's ID without a verified email": env.authenticatedContext(U, { email: OWNER, email_verified: false }).firestore(), "the owner's ID with another email": as(U, "second@example.com") };
+  for (const [who, d] of Object.entries(others)) await t(`${who} can't read or write anything in Finance`, async () => {
+    for (const x of ["", "/entries/inv_auto", "/years/2027", "/history/h1", "/receipts/r1", "/links/l1"]) { const r = doc(d, `finance/${U}${x}`); await assertFails(getDoc(r)); await assertFails(setDoc(r, { a: 2 })); await assertFails(updateDoc(r, { a: 2 })); await assertFails(deleteDoc(r)); }
+    for (const x of ["entries", "years", "history", "receipts", "links"]) await assertFails(getDocs(collection(d, `finance/${U}/${x}`)));
+    await assertFails(getDocs(fs.collectionGroup(d, "entries"))); await assertFails(getDocs(collection(d, "finance"))); await assertFails(setDoc(doc(d, "finance/second"), { a: 1 }));
+  });
+  await t("the owner can't write what the server keeps, or open the preview's books", async () => { await assertFails(setDoc(doc(me, `finance/${U}/links/l1`), { a: 2 })); await assertFails(getDoc(doc(me, `finance/${U}/links/l1`))); await assertFails(updateDoc(doc(me, `finance/${U}/entries/inv_auto`), { amt: 1, rev: 1, updatedAt: serverTimestamp() })); await assertFails(getDoc(doc(me, `preview_finance/${U}`))); });
+  // The admin's own saving code, against the real rules.
+  let failed = null; const today = "2027-03-10", st = financeStore({ ...fs, db: me, auth: {} }, { email: () => OWNER, onError: e => { failed = e; } }), realNow = Date.now;
+  const done = async () => { await fs.waitForPendingWrites(me); await new Promise(r => setTimeout(r, 30)); const e = failed; failed = null; if (e) throw e; };
+  const list = async () => (await getDocs(collection(me, `finance/${U}/entries`))).docs.map(d => ({ id: d.id, ...d.data() })), one = async id => (await list()).find(e => e.id === id);
+  const exact = async () => { const want = F.delta((await list()).filter(e => !e.auto).map(after => ({ after }))), got = {}, walk = (o, at) => { for (const [k, v] of Object.entries(o || {})) typeof v === "number" ? v && k !== "a" && (got[`${at}.${k}`] = v) : v && typeof v === "object" && walk(v, `${at}.${k}`); }; walk((await getDoc(doc(me, `finance/${U}`))).data().bal, "bal"); walk((await getDoc(doc(me, `finance/${U}/years/2027`))).data().m, "y.2027.m"); assert.deepEqual(got, want); };
+  Date.now = () => Date.parse(`${today}T12:00:00Z`);
+  try {
+    let pay, food;
+    await t("add income, an expense, opening amounts, and pay myself", async () => {
+      for (const [id, pot, amt] of [["opening_business", null, 100000], ["opening_tithe", "tithe", 0]]) st.save([{ id, before: null, after: { book: pot ? "personal" : "business", type: "opening", ...(pot ? { pot } : {}), amt, date: F.START } }]);
+      st.add({ book: "business", type: "income", source: "connect", studio: "digital", amt: 250000, date: today }); st.add({ book: "business", type: "expense", cat: "sms", studio: "digital", amt: 30000, date: today, note: "Top up" });
+      pay = st.payMyself({ amt: 150055, date: today, pct: F.DEFAULT_PCT }); food = st.add({ book: "personal", type: "expense", cat: "food", pot: "living", kind: "need", amt: 2500, date: today }); st.addPersonalIncome({ amt: 333, date: today, source: "gift", pct: F.DEFAULT_PCT });
+      await done(); assert.equal((await getDoc(doc(me, `finance/${U}`))).data().bal.business, 100000 + 250000 - 30000 - 150055); await exact();
+    });
+    await t("edit, delete and put back: balances stay exact and the history is kept", async () => {
+      st.change([await one(food)], e => ({ ...e, amt: 9999, date: "2027-02-28", kind: "want" })); await done(); await exact();
+      st.change([await one(food)], e => ({ ...e, deleted: true })); await done(); await exact(); st.change([await one(food)], e => ({ ...e, deleted: false })); await done(); await exact();
+      const both = [await one(pay), await one((await one(pay)).pair)]; st.change(both, e => ({ ...e, amt: 777, ...(e.split ? { split: F.split(777, e.pct) } : {}) })); await done(); await exact(); assert.equal((await one(pay)).split.savings, 777 - 77 - 349 - 155);
+      st.change([await one(pay)], e => ({ ...e, moved: { ...e.moved, tithe: true } }), { action: "moved" }); await done(); await exact();
+      const h = (await getDocs(collection(me, `finance/${U}/history`))).docs.map(d => d.data()).filter(x => x.by); assert.equal(h.length, 6); const x = h.find(y => y.entry === food && y.action === "edited"); assert.equal(x.before.amt, 2500); assert.equal(x.after.amt, 9999); assert.equal(x.by, OWNER); assert.ok(x.at);
+    });
+    await t("a change based on an old copy is refused as a whole", async () => { const old = await one(food); st.change([old], e => ({ ...e, amt: 1 })); await done(); st.change([old], e => ({ ...e, amt: 5000 })); await assert.rejects(done, /permission/i); await exact(); assert.equal((await one(food)).amt, 1); });
+    await t("percentages must total 100", async () => { st.setPct({ tithe: 10, living: 40, savings: 30, growth: 20 }, F.DEFAULT_PCT); await done(); st.setPct({ tithe: 10, living: 40, savings: 30, growth: 21 }, F.DEFAULT_PCT); await assert.rejects(done, /permission/i); });
+    await t("receipts: small photos only", async () => { const b = writeBatch(me); st.receiptInto("r9", { data: "data:image/jpeg;base64," + "A".repeat(200000), size: 150000 })(b); await assertSucceeds(b.commit()); await assertSucceeds(getDoc(doc(me, `finance/${U}/receipts/r9`))); await assertFails(setDoc(doc(me, `finance/${U}/receipts/r9`), { data: "data:image/jpeg;base64," + "A".repeat(400000), size: 1, createdAt: serverTimestamp() })); await assertFails(setDoc(doc(me, `finance/${U}/receipts/r9`), { data: "data:text/html;base64," + "A".repeat(40), size: 1, createdAt: serverTimestamp() })); });
+    const ok = { book: "business", type: "expense", cat: "sms", studio: "digital", amt: 5, date: today, sort: `${today}T1`, note: "", deleted: false, rev: 1, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }, put = (o, id = "bad") => setDoc(doc(me, `finance/${U}/entries/${id}`), { ...ok, ...o });
+    await t("the rules refuse decimals, early dates, wrong splits, fake invoice income and changed history", async () => {
+      await assertSucceeds(put({}, "good")); const s = { book: "personal", type: "income", source: "gift", split: F.split(5, F.DEFAULT_PCT), pct: F.DEFAULT_PCT }, noBiz = o => { const e = { ...ok, ...s, ...o }; delete e.cat; delete e.studio; return setDoc(doc(me, `finance/${U}/entries/${o.id || "bad"}`), (delete e.id, e)); };
+      await assertSucceeds(noBiz({ id: "good2" })); await assertFails(noBiz({ amt: 6 })); await assertFails(noBiz({ pct: { ...F.DEFAULT_PCT, tithe: 9 } }));
+      for (const o of [{ amt: 5.5 }, { amt: 0 }, { amt: -5 }, { date: "2026-12-31", sort: "2026-12-31T1" }, { book: "both" }, { cat: "food" }, { auto: true }, { type: "income", source: "invoice" }, { rev: 2 }, { extra: 1 }]) await assertFails(put(o));
+      await assertFails(deleteDoc(doc(me, `finance/${U}/entries/good`))); await assertFails(updateDoc(doc(me, `finance/${U}/history/h1`), { a: 2 })); await assertFails(deleteDoc(doc(me, `finance/${U}/history/h1`)));
+    });
+  } finally { Date.now = realNow; }
+}
 
 await env.cleanup();
 console.log(`\n${passed} passed${process.exitCode ? ", some FAILED" : ""}`);

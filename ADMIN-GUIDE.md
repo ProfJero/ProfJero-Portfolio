@@ -40,7 +40,7 @@ The rules allow:
 - **Visitors who are signed in** (silently and anonymously, or with Google): like posts and comments, comment, reply, and delete their own comments. Each person can like something only once.
 - **Admins only:** read messages and subscribers, and change content, each limited to the areas their role allows (see *Admins, roles & permissions*).
 
-> The rules come with 141 automated tests ([`tests/rules.test.mjs`](tests/rules.test.mjs)). Run them with `npm run test:rules`.
+> The rules come with 227 automated checks ([`tests/rules.test.mjs`](tests/rules.test.mjs)). Run them with `npm run test:rules`.
 
 ### 1.2 Turn on sign-in methods
 
@@ -180,6 +180,21 @@ Studios (services, packages, FAQs and highlights for each studio page) are edite
 Other actions: **Duplicate**, **Convert quotation to invoice**, mark a quote **Accepted/Declined**, **Void** (numbers are never reused), **Print/PDF**, and **Export CSV** of the list. Numbers look like `INV-2026-0001` and `QT-2026-0001` and restart each year.
 
 > These are professional invoices, but they are **not GRA E-VAT certified invoices**. If you are VAT-registered and issue an E-VAT invoice through GRA's system, put its number in the **E-VAT invoice no.** field.
+
+### Finance (private: only the owner's account)
+
+Finance holds your business and personal money. The database rules open it for **one account only, by its user ID**. No other admin can read or write it, whatever their role, and it is left out of the backup, the exports, the general audit log and the public sites. This browser keeps a copy so that it works offline, so sign in only on devices that are yours.
+
+- **Start date:** 1 January 2027. Nothing dated earlier counts. On that day, enter what the business and each pot has under **Pots & percentages → Opening amounts**.
+- **Add expense** is on every admin page: at the bottom on phones, at the top on computers. Enter the amount, choose business or personal and a category, then save. The category you used last comes first. Without a connection it is saved on the device and sent later; you'll see "waiting to sync".
+- **Invoices come in by themselves**, online or recorded by hand. Refunds, edits, removed payments and test marks correct themselves: straight away, when you open Finance, and every morning. Don't add invoice payments by hand.
+- **Online payments make three entries:** the invoice amount, the 0.5% fee the client paid on top, and Paystack's actual fee as an expense. Together they equal what Paystack pays you.
+- **Pay myself** splits an amount by your percentages. Every pot is rounded down and leftover pesewas go to Savings. Tick each amount once you've moved the real money. Each split keeps the percentages used at the time.
+- **All entries:** open an entry to edit, delete or put it back. **History of changes** keeps the values before and after.
+- **Known costs** warn you when the business balance can't cover the next 30 days. **Paid** records the expense and moves a repeating cost to its next date.
+- **Receipt photos** are optional and made smaller than about 150 KB on your device before they are saved.
+
+For developers: the sums are in `admin/js/finance-core.js`, saving is in `finance-data.js`, and the server part is `workers/portal-api/src/finance.js`. The user ID and the start date are in `finance-core.js` **and** `firestore.rules`. Run `npm run test:finance`, `npm run test:finance-server` and `npm run test:rules`.
 
 ### Alerts (deadlines and things waiting on you)
 

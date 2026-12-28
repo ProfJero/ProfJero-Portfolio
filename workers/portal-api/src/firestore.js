@@ -99,7 +99,10 @@ export class Firestore {
   }
 
   /** Simple equality query on one collection: where = [[field, op, value], ...]. */
-  async query(collection, where = [], { orderBy, limit } = {}) {
+  async query(collection, where = [], o = {}) { return this.queryIn('', collection, where, o); }
+
+  /** The same for a collection inside a document (`parent` = its path). */
+  async queryIn(parent, collection, where = [], { orderBy, limit } = {}) {
     const filters = where.map(([field, op, value]) => ({
       fieldFilter: { field: { fieldPath: field }, op: { '==': 'EQUAL', '!=': 'NOT_EQUAL', '<': 'LESS_THAN', '<=': 'LESS_THAN_OR_EQUAL', '>': 'GREATER_THAN', '>=': 'GREATER_THAN_OR_EQUAL', in: 'IN', 'array-contains': 'ARRAY_CONTAINS' }[op], value: toValue(value) },
     }));
@@ -108,7 +111,7 @@ export class Firestore {
     else if (filters.length > 1) structuredQuery.where = { compositeFilter: { op: 'AND', filters } };
     if (orderBy) structuredQuery.orderBy = [{ field: { fieldPath: orderBy[0] }, direction: orderBy[1] === 'desc' ? 'DESCENDING' : 'ASCENDING' }];
     if (limit) structuredQuery.limit = limit;
-    const res = await this.req('POST', this.url('', ':runQuery'), { structuredQuery });
+    const res = await this.req('POST', this.url(parent, ':runQuery'), { structuredQuery });
     return res.filter((r) => r.document).map((r) => docToObject(r.document));
   }
 

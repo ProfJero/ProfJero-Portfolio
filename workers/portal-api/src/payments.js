@@ -91,6 +91,7 @@ export async function settle(env, store, ref, after = () => { }) {
       if (e.status === 409 || e.status === 412 || (e.status === 400 && /FAILED_PRECONDITION|precondition|base version/i.test(e.message))) { await new Promise(r => setTimeout(r, 40 * (attempt + 1) + Math.random() * 60)); continue; }
       throw e;
     }
+    if (env.onMoney) after(env.onMoney(p.invoice, Number.isInteger(g.fees) ? { [ref]: g.fees } : {}));
     after(notices(env, store, ref));
     return { state: "paid", payment: { ...p, ...paid } };
   }

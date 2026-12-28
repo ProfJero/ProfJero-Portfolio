@@ -6,7 +6,7 @@ import {
   persistentLocalCache, persistentMultipleTabManager, connectFirestoreEmulator,
   collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
   query, where, orderBy, limit, writeBatch, increment, serverTimestamp,
-  Timestamp, onSnapshot, collectionGroup, getCountFromServer, runTransaction, arrayUnion, deleteField
+  Timestamp, onSnapshot, collectionGroup, getCountFromServer, runTransaction, arrayUnion, deleteField, waitForPendingWrites
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {
   getAuth, onAuthStateChanged, signInAnonymously, signInWithPopup, GoogleAuthProvider,
@@ -72,7 +72,7 @@ export function startAnalytics() {
 export {
   collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
   query, where, orderBy, limit, writeBatch, increment, serverTimestamp,
-  Timestamp, onSnapshot, collectionGroup, getCountFromServer, runTransaction, arrayUnion, deleteField,
+  Timestamp, onSnapshot, collectionGroup, getCountFromServer, runTransaction, arrayUnion, deleteField, waitForPendingWrites,
   onAuthStateChanged, signInAnonymously, signInWithPopup, GoogleAuthProvider,
   signInWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail,
   signOut, updateProfile, createUserWithEmailAndPassword, updatePassword,

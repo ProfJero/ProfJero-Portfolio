@@ -1,5 +1,6 @@
 // Made-up records for the sample admin on a preview (/admin/?demo=1). Nobody here is real.
 // Left out of the live site by scripts/build.mjs.
+import { FINANCE_UID, DEFAULT_PCT, split, perDocument, nest, delta } from "../../admin/js/finance-core.js";
 export const DEMO_USER = { uid: "demo-admin", email: "profjero947@gmail.com", emailVerified: true, displayName: "Sample Admin", photoURL: "" };
 
 const DAY = 864e5, iso = ms => new Date(ms).toISOString().slice(0, 10);
@@ -63,5 +64,24 @@ export function demoDocs(ts) {
   out["signinAlerts/s1"] = { kind: "failed", email: DEMO_USER.email, count: 4, lastAt: new Date(now - 3 * 36e5).toISOString(), country: "GH", bell: true };
   out["admins/helper@example.com"] = { name: "Sample Helper", role: "support", perms: { requests: true, chat: true }, createdAt: at(-30) };
   out["private/security"] = { requireMfa: false, idleMinutes: 30 };
+  // ---------- Finance: made-up amounts. Totals are worked out from the entries, as the admin does. ----------
+  const F = `finance/${FINANCE_UID}`, entries = [], start = on(-60);
+  const entry = (id, e) => { const x = { note: "", deleted: false, rev: 1, sort: `${e.date}T10:00:0${entries.length % 10}`, createdAt: ts(Date.parse(e.date)), updatedAt: ts(Date.parse(e.date)), ...e }; if (x.split) x.splitAt = x.sort; entries.push(x); out[`${F}/entries/${id}`] = x; };
+  const biz = o => ({ book: "business", studio: "digital", ...o }), own = o => ({ book: "personal", type: "expense", pot: "living", kind: "need", ...o });
+  entry("opening_business", { book: "business", type: "opening", amt: 120000, date: start });
+  for (const [pot, amt] of [["tithe", 0], ["living", 18000], ["savings", 90000], ["growth", 12500]]) entry(`opening_${pot}`, { book: "personal", type: "opening", pot, amt, date: start });
+  [["Sample Bakery website", 2250, -40, "digital", 11.25, 44.1], ["Branded polo shirts", 1800, -24, "creative"], ["School management system", 4500, -12, "digital", 22.5, 88.2], ["Logo and brand guide", 1500, -4, "creative"], ["Website changes", 850, 0, "digital"]].forEach(([, amount, d, studio, cfee, fee], i) => {
+    const base = { ...biz({ studio }), auto: true, invoice: "inv_Demo", number: `INV-${on(d).slice(0, 4)}-00${i + 11}`, client: PEOPLE[i][0], date: on(d) };
+    entry(`inv_${i}`, { ...base, type: "income", source: "invoice", amt: amount * 100 });
+    if (cfee) { entry(`cfee_${i}`, { ...base, type: "income", source: "onlinefee", amt: cfee * 100 }); entry(`fee_${i}`, { ...base, type: "expense", source: "invoice", cat: "fees", amt: Math.round(fee * 100) }); }
+  });
+  entry("b1", biz({ type: "income", source: "connect", amt: 42000, date: on(-8), note: "Profit for the month" }));
+  [["sms", 15000, -20, "SMS units top-up"], ["printing", 38000, -10, "Polo prints", "creative"], ["hosting", 9500, -6, ""], ["transport", 3000, -3, "Client meeting"], ["data", 12000, -2, ""], ["marketing", 5000, 0, "Flyers", "creative"]].forEach(([cat, amt, d, note, studio = "digital"], i) => entry(`x${i}`, biz({ type: "expense", cat, amt, note, studio, date: on(d) })));
+  [[200000, -30], [150055, -7]].forEach(([amt, d], i) => { entry(`pay${i}`, { book: "business", type: "pay", amt, date: on(d), pair: `pay${i}_in` }); entry(`pay${i}_in`, { book: "personal", type: "income", source: "business", amt, date: on(d), pair: `pay${i}`, pct: DEFAULT_PCT, split: split(amt, DEFAULT_PCT), moved: { tithe: true, living: true, savings: !i, growth: !i } }); });
+  [["food", 2500, 0], ["transport", 1200, 0], ["data", 2000, -1], ["food", 4850, -2], ["clothing", 18000, -3, "want"], ["fun", 6000, -4, "want"], ["family", 20000, -5, "gave"], ["rent", 80000, -6], ["church", 15005, -6, "gave", "tithe"], ["health", 7500, -9], ["food", 9000, -14], ["other", 30000, -5, "want", "growth", "Online course"]].forEach(([cat, amt, d, kind = "need", pot = "living", note = ""], i) => entry(`p${i}`, own({ cat, amt, kind, pot, note, date: on(d) })));
+  const total = perDocument(delta(entries.map(after => ({ after }))));
+  out[F] = { ...nest(total.state), start, opened: true, pct: DEFAULT_PCT, wallets: { tithe: "Church MoMo", living: "MTN MoMo", savings: "Bank savings", growth: "Telecel Cash" }, costs: [{ id: "c1", name: "Hosting", amt: 9500, due: on(9), repeat: "monthly", cat: "hosting", studio: "digital" }, { id: "c2", name: "Office laptop", amt: 950000, due: on(20), repeat: "no", cat: "equipment", studio: "digital" }, { id: "c3", name: "Domain renewal", amt: 18000, due: on(75), repeat: "yearly", cat: "domains", studio: "other" }] };
+  for (const [yr, t] of Object.entries(total.years)) out[`${F}/years/${yr}`] = nest(t);
+  out[`${F}/history/h1`] = { at: at(-2), by: DEMO_USER.email, action: "edited", entry: "p3", text: "Food", before: { ...own({ cat: "food", amt: 4580, date: on(-2) }) }, after: { ...own({ cat: "food", amt: 4850, date: on(-2) }) } };
   return out;
 }

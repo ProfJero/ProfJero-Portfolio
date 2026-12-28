@@ -1,0 +1,165 @@
+// Finance on every admin page: the "Add expense" button, the entry forms, and the shared live balances.
+// Only loaded for the one account that may see Finance (app.js); the database rules refuse everyone else.
+import { $, $$, fb, state as app, esc, toast } from "./core.js";
+import { PORTAL_API_URL } from "/assets/js/config.js";
+import { financeStore, shrinkReceipt } from "./finance-data.js";
+import { START, POTS, POT_KEYS, STUDIO, CATS, KINDS, SOURCES, DEFAULT_PCT, guess, toPesewas, plain, money, split, leftover, isoDay, problem, titleOf, shortDay, longDay } from "./finance-core.js";
+
+export const fin = financeStore(fb, { onError: e => {
+  console.error(e);
+  const denied = e.code === "permission-denied";
+  toast(denied ? "Finance couldn't save or load this. It may have changed on another device: check it and try again. If it keeps happening, publish the latest database rules." : e.message, "error", 8000);
+} });
+
+// ---------- live balances, read once and shared by the pages and the forms ----------
+export const live = { pct: DEFAULT_PCT, wallets: {}, costs: [], bal: {}, start: START, ready: false };
+const readers = new Set(); let off = null;
+export function onState(f) {
+  readers.add(f); if (live.ready) f(live);
+  off ||= fin.onState(s => { Object.assign(live, s, { ready: true }); readers.forEach(r => r(live)); });
+  return () => readers.delete(f);
+}
+export const today = () => isoDay();
+export const open = () => today() >= live.start;
+
+/** Asks the Hub's server to add invoice payments that aren't in Finance yet. Only this browser's sign-in is sent. */
+export async function askServer(body = {}) {
+  if (!PORTAL_API_URL || fb.db.demo) return;
+  try { await fetch(`${PORTAL_API_URL}/finance`, { method: "POST", keepalive: true, headers: { "content-type": "application/json", authorization: `Bearer ${await fb.auth.currentUser.getIdToken()}` }, body: JSON.stringify(body) }); } catch { /* the morning check does the same */ }
+}
+
+// ---------- last used choices, on this device ----------
+const KEY = "pj_fin_last";
+const last = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
+const remember = e => { try { const l = last(), b = l[e.book] ||= {}; l.book = e.book; b.cats = [e.cat, ...(b.cats || []).filter(c => c !== e.cat)]; if (e.book === "personal") (b.how ||= {})[e.cat] = { pot: e.pot, kind: e.kind }; else b.studio = e.studio; localStorage.setItem(KEY, JSON.stringify(l)); } catch { } };
+const ordered = book => { const used = (last()[book]?.cats || []).filter(c => CATS[book][c]); return [...used, ...Object.keys(CATS[book]).filter(c => !used.includes(c))]; };
+const savedNote = amt => toast(navigator.onLine === false ? `${money(amt)} saved on this device. It syncs when you're back online.` : `${money(amt)} saved`);
+
+// ---------- the sheet: slides up from the bottom on phones, a normal dialog on computers ----------
+export function sheet(title, body, { submit = "Save", danger = "", onOpen, onSubmit, onDanger }) {
+  const d = document.createElement("dialog"); d.className = "fx-sheet"; d.setAttribute("aria-labelledby", "fx-t");
+  d.innerHTML = `<form novalidate><div class="fx-head"><h3 id="fx-t">${esc(title)}</h3><button type="button" class="icon-btn" data-x aria-label="Close"><i class="fa-solid fa-xmark"></i></button></div><div class="fx-body">${body}</div>
+    <p class="fx-err" role="alert"></p><div class="fx-foot">${danger ? `<button type="button" class="btn btn-ghost danger" data-danger>${esc(danger)}</button>` : ""}${submit ? `<button type="submit" class="btn btn-primary">${esc(submit)}</button>` : ""}</div></form>`;
+  const close = () => { d.close(); d.remove(); }, err = m => { $(".fx-err", d).textContent = m; };
+  let typed = false; d.addEventListener("input", () => { typed = true; err(""); });
+  const ask = () => { if (!typed || !submit || confirm("Discard what you've entered?")) close(); };
+  $("[data-x]", d).onclick = ask; d.addEventListener("cancel", e => { e.preventDefault(); ask(); });
+  $("form", d).addEventListener("submit", async e => { e.preventDefault(); const b = $("[type=submit]", d); if (!b || b.disabled) return; b.disabled = true; try { if (await onSubmit(d, err) === false) { b.disabled = false; return; } close(); } catch (x) { b.disabled = false; err(x.message); } });
+  if (danger) $("[data-danger]", d).onclick = async () => { if (await onDanger(d) !== false) close(); };
+  document.body.append(d); d.showModal(); onOpen?.(d, close); return d;
+}
+export const amountField = (value = "", label = "Amount in GH₵") => `<label class="fx-amt"><span aria-hidden="true">GH₵</span><input name="amt" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-label="${label}" value="${value}" maxlength="13"></label>`;
+export const readAmount = d => { const n = toPesewas($("[name=amt]", d).value); if (!n) { $("[name=amt]", d).focus(); throw new Error($("[name=amt]", d).value.trim() ? "Enter the amount like 25 or 25.50." : "Enter an amount."); } return n; };
+const choices = (name, map, on, cls = "") => `<div class="fx-seg ${cls}" role="radiogroup" aria-label="${name}">${Object.entries(map).map(([k, l]) => `<label><input type="radio" name="${name}" value="${k}" ${k === on ? "checked" : ""}><span>${esc(l)}</span></label>`).join("")}</div>`;
+const pick = (d, n) => $(`[name="${n}"]:checked`, d)?.value ?? $(`select[name="${n}"]`, d)?.value;
+const options = (map, on) => Object.entries(map).map(([k, l]) => `<option value="${k}" ${k === on ? "selected" : ""}>${esc(l)}</option>`).join("");
+const dateNote = (e, noteLabel = "Note (optional)") => `<div class="f"><label for="fx-date">Date</label><input id="fx-date" name="date" type="date" value="${e.date || today()}" min="${live.start}" max="${today()}"></div><div class="f"><label for="fx-note">${noteLabel}</label><input id="fx-note" name="note" maxlength="300" value="${esc(e.note || "")}"></div>`;
+const val = (d, n) => $(`[name="${n}"]`, d)?.value ?? "";
+const notYet = () => { if (open()) return false; toast(`Finance starts on ${longDay(live.start)}.`, "info", 5000); return true; };
+/** Runs `f` once the start date and balances are known (at once, unless this is the first use). */
+const ready = f => { if (live.ready) return f(); let ran = false; const go = () => { if (ran) return; ran = true; stop?.(); f(); }; const stop = onState(() => setTimeout(go)); setTimeout(go, 600); };
+
+// ---------- expense ----------
+/** `edit` = an entry to change; `cost` = a known cost being paid. */
+export const expense = (o = {}) => ready(() => expenseForm(o));
+function expenseForm({ book, edit, cost } = {}) {
+  if (!edit && notYet()) return;
+  const start = edit || (cost ? { book: "business", amt: cost.amt, cat: cost.cat, studio: cost.studio, note: cost.name } : {}), fixed = !!(edit || cost);
+  let at = start.book || book || last().book || "personal", photo = null, drop = false;
+  const cat0 = b => start.cat && b === start.book ? start.cat : ordered(b)[0];
+  const body = () => {
+    const c = cat0(at), h = edit ? start : { ...guess(c), ...(last().personal?.how?.[c] || {}) }, list = ordered(at), show = list.indexOf(c) < 5 ? 5 : list.length;
+    return `<div class="fx-cats" role="radiogroup" aria-label="Category">${list.map((k, i) => `<label ${i >= show ? "hidden" : ""}><input type="radio" name="cat" value="${k}" ${k === c ? "checked" : ""}><span><i class="fa-solid fa-${CATS[at][k][1]}" aria-hidden="true"></i>${CATS[at][k][0]}</span></label>`).join("")}${show < list.length ? '<button type="button" data-all><i class="fa-solid fa-ellipsis" aria-hidden="true"></i>More</button>' : ""}</div>
+      ${at === "personal" ? choices("kind", KINDS, h.kind, "small") : ""}
+      <details class="fx-more" ${fixed ? "open" : ""}><summary><span data-sum></span><b>Change</b></summary><div class="fields">
+        ${at === "personal" ? `<div class="f"><label for="fx-pot">Pot</label><select id="fx-pot" name="pot">${POT_KEYS.map(k => `<option value="${k}" ${k === h.pot ? "selected" : ""}>${POTS[k].label}${live.ready ? `: ${money(live.bal?.[k] || 0)} left` : ""}</option>`).join("")}</select></div>`
+        : `<div class="f"><label for="fx-studio">Studio</label><select id="fx-studio" name="studio">${options(STUDIO, start.studio || last().business?.studio || "other")}</select></div>`}
+        ${dateNote(start)}
+        ${at === "business" ? `<div class="f"><label for="fx-photo">Receipt photo (optional)</label><input id="fx-photo" name="photo" type="file" accept="image/*"><span class="help" data-photo>${start.receipt ? 'A photo is saved. Choosing another replaces it. <button type="button" class="link-btn" data-drop>Remove photo</button>' : "Made smaller on your device before it is saved."}</span></div>` : ""}</div></details>`;
+  };
+  sheet(edit ? "Edit expense" : "Add expense", `${amountField(start.amt ? plain(start.amt) : "")}${fixed ? "" : `<div data-book>${choices("book", { business: "Business", personal: "Personal" }, at, "book")}</div>`}<div data-rest>${body()}</div>`, {
+    onOpen: d => {
+      const rest = $("[data-rest]", d);
+      const sum = () => { const dt = val(d, "date"), when = dt === today() ? "Today" : dt ? shortDay(dt) : "No date"; $("[data-sum]", d).textContent = at === "personal" ? `From ${POTS[pick(d, "pot")].label} · ${when}` : `${STUDIO[pick(d, "studio")] === "Not set" ? "No studio" : STUDIO[pick(d, "studio")]} · ${when}`; };
+      sum(); $("[name=amt]", d).focus();
+      d.addEventListener("change", async e => {
+        if (e.target.name === "book") { at = e.target.value; photo = null; rest.innerHTML = body(); }
+        if (e.target.name === "cat" && at === "personal" && !edit) { const h = { ...guess(e.target.value), ...(last().personal?.how?.[e.target.value] || {}) }; $(`[name=kind][value=${h.kind}]`, d).checked = true; $("[name=pot]", d).value = h.pot; }
+        if (e.target.name === "photo") { const tip = $("[data-photo]", d); photo = null; if (e.target.files[0]) { tip.textContent = "Making it smaller…"; try { photo = await shrinkReceipt(e.target.files[0]); drop = false; tip.textContent = `Ready: ${Math.round(photo.size / 1024)} KB`; } catch (x) { tip.textContent = x.message; e.target.value = ""; } } }
+        sum();
+      });
+      d.addEventListener("click", e => { if (e.target.closest("[data-all]")) { $$(".fx-cats label", d).forEach(l => l.hidden = false); e.target.closest("[data-all]").remove(); } if (e.target.closest("[data-drop]")) { drop = true; $("[data-photo]", d).textContent = "The photo is removed when you save."; } });
+    },
+    onSubmit: d => {
+      if ($("[data-photo]", d)?.textContent === "Making it smaller…") throw new Error("The photo is still being made smaller. Try again in a moment.");
+      const e = { book: at, type: "expense", amt: readAmount(d), cat: pick(d, "cat"), date: val(d, "date"), note: val(d, "note"), ...(at === "personal" ? { pot: pick(d, "pot"), kind: pick(d, "kind") } : { studio: pick(d, "studio"), receipt: photo ? true : drop ? undefined : edit?.receipt }) };
+      const bad = problem(e, live.start); if (bad) throw new Error(bad);
+      const id = edit?.id || fin.newId(), costs = cost && live.costs.flatMap(c => c.id !== cost.id ? [c] : cost.next ? [{ ...c, due: cost.next, day: c.day || Number(c.due.slice(8)) }] : []);
+      const also = b => { if (photo) fin.receiptInto(id, photo)(b); if (drop) fin.dropReceipt(id)(b); if (cost) fin.withCosts(costs)(b); }, o = { start: live.start, also };
+      if (edit) fin.change([edit], b => ({ ...b, ...e }), o); else { fin.save([{ id, before: null, after: e }], o); remember(e); }
+      savedNote(e.amt);
+    }
+  });
+}
+
+// ---------- income ----------
+const splitTable = (amt, pct) => { if (!amt) return '<p class="muted small" style="margin:0">Enter an amount to see the split.</p>'; const s = split(amt, pct), x = leftover(amt, pct); return `<div class="fx-split">${POT_KEYS.map(k => `<div class="fx-row"><span>${POTS[k].label} <small>${pct[k]}%${k === "savings" && x ? `, plus ${x} leftover pesewa${x > 1 ? "s" : ""}` : ""}</small></span><b>${money(s[k])}</b></div>`).join("")}<div class="fx-row fx-total"><span>Total</span><b>${money(amt)}</b></div></div>`; };
+export { splitTable };
+export const income = (book, edit) => ready(() => {
+  if (!edit && notYet()) return;
+  const e0 = edit || {}, sources = Object.fromEntries(Object.entries(SOURCES[book]).filter(([k]) => !["invoice", "onlinefee", "business"].includes(k))), pct = edit?.pct || live.pct;
+  sheet(`${edit ? "Edit" : "Add"} ${book} income`, `${amountField(edit ? plain(edit.amt) : "")}
+    ${choices("source", sources, e0.source || Object.keys(sources)[0], "wrap")}
+    ${book === "business" ? '<p class="muted small">Paid Hub invoices are added by themselves. Don\'t add them here.</p>' : `<div data-split>${splitTable(edit?.amt, pct)}</div>`}
+    <div class="fields">${book === "business" ? `<div class="f"><label for="fx-studio">Studio</label><select id="fx-studio" name="studio">${options(STUDIO, e0.studio || "other")}</select></div>` : ""}${dateNote(e0)}</div>`, {
+    onOpen: d => { $("[name=amt]", d).focus(); if (book === "personal") $("[name=amt]", d).addEventListener("input", e => { $("[data-split]", d).innerHTML = splitTable(toPesewas(e.target.value), pct); }); },
+    onSubmit: d => {
+      const amt = readAmount(d), more = { amt, source: pick(d, "source"), date: val(d, "date"), note: val(d, "note") }, o = { start: live.start };
+      if (edit) fin.change([edit], b => ({ ...b, ...more, ...(book === "business" ? { studio: pick(d, "studio") } : { split: split(amt, b.pct) }) }), o);
+      else if (book === "business") fin.add({ book, type: "income", studio: pick(d, "studio"), ...more }, o);
+      else { fin.addPersonalIncome({ ...more, pct }, o); location.hash = "#/pay"; }
+      savedNote(amt);
+    }
+  });
+});
+
+/** Both halves of "Pay myself", whichever one was opened. */
+const withPair = async e => e.pair ? [e, await fin.entry(e.pair)].filter(Boolean) : [e];
+export function edit(e) {
+  if (e.type === "expense") return expense({ edit: e });
+  if (e.type === "income" && !e.pair) return income(e.book, e);
+  const opening = e.type === "opening";
+  sheet(opening ? titleOf(e) : "Edit “Paid to myself”", `${amountField(plain(e.amt))}${opening ? "" : `<p class="muted small">The split keeps the percentages used at the time.</p><div class="fields">${dateNote(e)}</div>`}`, {
+    onOpen: d => $("[name=amt]", d).select(),
+    onSubmit: async d => {
+      const amt = opening ? toPesewas(val(d, "amt") || "0") : readAmount(d); if (amt === null) throw new Error("Enter the amount like 25 or 25.50.");
+      const list = await withPair(e); if (e.pair && list.length < 2) throw new Error("The other half of this transfer couldn't be loaded. Check your connection and try again.");
+      const date = opening ? e.date : val(d, "date"), note = opening ? e.note : val(d, "note");
+      fin.change(list, b => ({ ...b, amt, date, note, ...(b.split ? { split: split(amt, b.pct) } : {}) }), { start: live.start }); savedNote(amt);
+    }
+  });
+}
+/** Deletes or puts back (both halves of a transfer together). */
+export async function setDeleted(e, deleted) {
+  const list = await withPair(e); if (e.pair && list.length < 2) { toast("The other half of this transfer couldn't be loaded. Try again.", "error"); return; }
+  fin.change(list.filter(x => !!x.deleted !== deleted), b => ({ ...b, deleted }), { start: live.start }); toast(deleted ? "Deleted. The balances are corrected." : "Put back");
+}
+
+// ---------- the button on every page ----------
+export function startFinance() {
+  if ($("#fx-dock")) return;
+  const plus = '<i class="fa-solid fa-plus" aria-hidden="true"></i> Add expense';
+  $(".bell-wrap").insertAdjacentHTML("beforebegin", `<button type="button" class="btn btn-primary fx-add" id="fx-top">${plus}</button>`);
+  $("#app").insertAdjacentHTML("beforeend", `<div class="fx-dock" id="fx-dock"><button type="button" class="btn btn-primary">${plus}</button></div>`);
+  document.body.insertAdjacentHTML("beforeend", '<div class="fx-wait" id="fx-wait" role="status" hidden></div>');
+  for (const b of [$("#fx-top"), $("#fx-dock button")]) b.onclick = () => expense();
+  const show = () => { const on = open(); document.body.classList.toggle("has-dock", on); $("#fx-top").hidden = !on; };
+  live.start = fb.db.demo ? "2000-01-01" : START; show();
+  onState(show); const timerId = setInterval(show, 6e4); stopTimer = () => clearInterval(timerId);
+  // Tells you while something is saved here but not in the database yet.
+  let count = 0, before = false, timer; const paint = () => { const w = $("#fx-wait"), n = count || before; w.hidden = !n; w.innerHTML = n ? `<i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i> ${count ? `${count} ${count === 1 ? "change" : "changes"}` : "Some changes"} waiting to sync` : ""; };
+  fin.waiting(n => { count = n; clearTimeout(timer); if (n) timer = setTimeout(paint, 1500); else paint(); });
+  if (fb.waitForPendingWrites) { const t = setTimeout(() => { before = true; paint(); }, 2500); fb.waitForPendingWrites(fb.db).then(() => { clearTimeout(t); before = false; paint(); }, () => { }); }
+}
+let stopTimer = null;
+export function stopFinance() { stopTimer?.(); off?.(); off = null; readers.clear(); live.ready = false; $("#fx-dock")?.remove(); $("#fx-top")?.remove(); $("#fx-wait")?.remove(); $$(".fx-sheet").forEach(d => d.remove()); document.body.classList.remove("has-dock"); }

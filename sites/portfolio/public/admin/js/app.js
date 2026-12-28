@@ -9,6 +9,7 @@ import { NAV, ITEMS, SCOPES, accessFor, allowed } from "./nav.js";
 import { startAlerts, stopAlerts } from "./alerts.js";
 import { loadSecurity } from "./views/security.js";
 import { needsCode, finishWithCode, codeError, askCodeWith, adminApi, enrolled, usedCode, setUp } from "./two-step.js";
+import { FINANCE_UID } from "./finance-core.js";
 import { idleMinutes, expired, startIdle, stopIdle, forget } from "./idle.js";
 
 initTheme();
@@ -26,6 +27,7 @@ const VIEWS = {
   clients: () => import("./views/clients.js"), clientProjects: () => import("./views/collections.js"), chat: () => import("./views/chat.js"),
   reviews: () => import("./views/reviews.js"), products: () => import("./views/collections.js"), hub: () => import("./views/hubsettings.js"),
   profile: () => import("./views/profile.js"), media: () => import("./views/media.js"), subscribers: () => import("./views/subscribers.js"),
+  ...Object.fromEntries(["money", "pay", "entries", "pots", "costs"].map(k => [k, () => import("./views/finance.js")])),
   admins: () => import("./views/admins.js"), settings: () => import("./views/settings.js"), account: () => import("./views/account.js")
 };
 
@@ -48,6 +50,7 @@ async function route() {
   old.replaceWith(view);
   current?.destroy?.();
   current = null;
+  if (item.perm === "finance" && !allowed(state.access, item)) { location.replace("#/dashboard"); return; }   // nobody else learns it exists
   if (!allowed(state.access, item)) {
     view.innerHTML = `<div class="empty-page"><i class="fa-solid fa-lock"></i><h2>You don't have access to ${esc(item.label)}</h2><p class="muted">Ask the super admin to add this to your role in <b>Admins &amp; roles</b>.</p><a class="btn btn-primary" href="#/dashboard">Back to dashboard</a></div>`;
     return;
@@ -109,7 +112,7 @@ function renderNav() {
     if (!items.length) return "";
     return `<section class="nav-group" data-group="${g.id}" aria-label="${esc(g.label)}">
       <button class="nav-group-head" type="button" aria-expanded="false" aria-controls="ng-${g.id}" data-tip="${esc(g.label)}">
-        <i class="${g.icon} g-icon" aria-hidden="true"></i><span class="g-label">${esc(g.label)}</span>
+        <i class="${g.icon} g-icon" aria-hidden="true"></i><span class="g-label">${esc(g.label)}${g.private ? ' <i class="fa-solid fa-lock g-lock" aria-hidden="true"></i><span class="sr-only"> (only you can see this)</span>' : ""}</span>
         <span class="group-badge" data-gbadge="${g.id}" hidden></span><i class="fa-solid fa-chevron-down chev" aria-hidden="true"></i>
       </button>
       <div class="nav-group-body" id="ng-${g.id}"><div class="fly-title" aria-hidden="true">${esc(g.label)}</div><div class="nav-group-inner">
@@ -264,8 +267,8 @@ askCodeWith(async finish => {
     actions: [{ label: "Cancel", value: null, cls: "btn-ghost" }, { label: "Confirm", value: "ok", cls: "btn-primary", handler: async b => { try { result = await finish($("#cid-code", b).value); } catch (e) { $("#cid-msg", b).textContent = codeError(e); return false; } } }] });
   return result;
 });
-const leave = async msg => { stopIdle(); stopAlerts(); subs.splice(0).forEach(f => f()); forget(); state.access = null; pendingMsg = msg; await fb.signOut(fb.auth); };
-let pendingMsg = "";
+const leave = async msg => { stopIdle(); stopAlerts(); finance?.stopFinance(); subs.splice(0).forEach(f => f()); forget(); state.access = null; pendingMsg = msg; await fb.signOut(fb.auth); };
+let pendingMsg = "", finance = null;
 /** True when this admin may go in. Otherwise shows what they have to do first. */
 async function secondStep(u, sec) {
   if (sec.requireMfa !== true || await usedCode(u)) return true;
@@ -290,6 +293,7 @@ async function startApp(u, rec) {
   if (!await secondStep(u, sec)) return;
   state.user = u;
   state.access = accessFor(u.email.toLowerCase(), SITE.ownerEmail, rec);
+  state.access.finance = state.access.owner && (u.uid === FINANCE_UID || !!fb.db.demo);
   if (state.access.owner && !state.access.name) {
     try { const s = await fb.getDoc(fb.doc(fb.db, "settings", "site")); state.ownerName = s.exists() ? s.data().name || "" : ""; } catch { }
   }
@@ -337,6 +341,8 @@ async function startApp(u, rec) {
   if (state.access.owner) markTestInvoiceOnce();
   startAlerts({ onCount: n => { setBadge("alerts", n); const c = $("#bell-count"); c.textContent = n > 99 ? "99+" : n; c.hidden = !n; } });
   route();
+  // Loaded early, together with its pages, so adding an expense also works when the connection is gone.
+  if (state.access.finance) import("./finance-app.js").then(m => { finance = m; m.startFinance(); return import("./views/finance.js"); }).catch(e => console.error("Finance:", e));
 }
 
 fb.onAuthStateChanged(fb.auth, async u => {

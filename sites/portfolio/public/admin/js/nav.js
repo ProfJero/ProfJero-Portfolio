@@ -30,12 +30,20 @@ export const ROLES = {
   custom: { label: "Custom", desc: "Pick exactly what they can do", perms: [] }
 };
 
-// perm: null = any admin; "owner" = super admin only.
+// perm: null = any admin; "owner" = super admin only; "finance" = the owner's own account only.
 export const NAV = [
   { id: "overview", label: "Overview", icon: "fa-solid fa-house", items: [
     { key: "dashboard", label: "Dashboard", icon: "fa-solid fa-chart-line", scope: "both", perm: null },
     { key: "alerts", label: "Alerts", icon: "fa-regular fa-bell", scope: "both", perm: null, badge: "alerts" },
     { key: "messages", label: "Inbox", icon: "fa-solid fa-inbox", scope: "both", perm: "messages", badge: "messages" }
+  ] },
+  // The owner's private money. Only one account ever sees it (accessFor below, firestore.rules).
+  { id: "finance", label: "Finance", private: true, icon: "fa-solid fa-wallet", items: [
+    { key: "money", label: "Money overview", icon: "fa-solid fa-chart-pie", scope: "both", perm: "finance" },
+    { key: "pay", label: "Pay myself", icon: "fa-solid fa-right-left", scope: "both", perm: "finance" },
+    { key: "entries", label: "All entries", icon: "fa-solid fa-list", scope: "both", perm: "finance" },
+    { key: "pots", label: "Pots & percentages", icon: "fa-solid fa-jar", scope: "both", perm: "finance" },
+    { key: "costs", label: "Known costs", icon: "fa-solid fa-calendar-days", scope: "both", perm: "finance" }
   ] },
   { id: "sales", label: "Clients & sales", icon: "fa-solid fa-handshake", items: [
     { key: "bookings", label: "Bookings", icon: "fa-regular fa-calendar-check", scope: "hub", perm: "requests", badge: "bookings" },
@@ -85,4 +93,4 @@ export function accessFor(email, ownerEmail, rec) {
   return { owner: false, role, roleLabel: ROLES[role]?.label || "Admin", perms: new Set(perms), name: rec?.name || "" };
 }
 
-export const allowed = (access, item) => !item || item.perm === null || (item.perm === "owner" ? access.owner : access.perms.has(item.perm));
+export const allowed = (access, item) => !item || item.perm === null || (item.perm === "owner" ? access.owner : item.perm === "finance" ? access.owner && access.finance === true : access.perms.has(item.perm));

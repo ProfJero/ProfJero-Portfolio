@@ -11,7 +11,7 @@ import { renderInvoiceDoc, computeTotals, displayStatus, STATUS_LABEL, TAX_PRESE
 import { moneyRows, STUDIOS, studioOf } from "../numbers.js";
 import { SITE } from "/assets/js/config.js";
 import { updateBiz } from "/assets/js/contact.js";
-import { notifyClient, portalMessages } from "/assets/js/notify.js";
+import { notifyClient, portalMessages, invoiceChanged } from "/assets/js/notify.js";
 import { DEFAULT_SETTINGS, DEFAULT_PRODUCTS, DEFAULT_STUDIOS } from "/assets/js/defaults.js";
 import { timeAgo, toDate } from "/assets/js/utils.js";
 
@@ -414,7 +414,7 @@ async function detail(view, rawId) {
   // These two never reach the client, so no message is sent about them.
   view.addEventListener("change", async e => {
     const patch = e.target.id === "iv-test" ? { test: e.target.checked } : e.target.id === "iv-st2" ? { studio: e.target.value } : null; if (!patch) return;
-    try { await fb.updateDoc(ref, { ...patch, updatedAt: fb.serverTimestamp() }); toast("test" in patch ? (patch.test ? "Marked as test" : "No longer marked as test") : "Studio saved"); } catch (err) { toast(err.message, "error"); paint(); }
+    try { await fb.updateDoc(ref, { ...patch, updatedAt: fb.serverTimestamp() }); invoiceChanged(fb, id); toast("test" in patch ? (patch.test ? "Marked as test" : "No longer marked as test") : "Studio saved"); } catch (err) { toast(err.message, "error"); paint(); }
   });
 
   const sendDialog = async () => {
@@ -502,7 +502,7 @@ async function detail(view, rawId) {
     const rp = e.target.closest("[data-rmpay]"), tp = e.target.closest("[data-testpay]");
     if (tp) {
       const it = (inv.payments || [])[+tp.dataset.testpay], hit = p => it.id ? p.id === it.id : JSON.stringify(p) === JSON.stringify(it);
-      try { await fb.runTransaction(fb.db, async tx => { const now = (await tx.get(ref)).data(); tx.update(ref, { payments: (now.payments || []).map(p => hit(p) ? { ...p, test: !it.test } : p), updatedAt: fb.serverTimestamp() }); }); toast(it.test ? "Counts again" : "Marked as a test payment"); } catch (err) { toast(err.message, "error"); }
+      try { await fb.runTransaction(fb.db, async tx => { const now = (await tx.get(ref)).data(); tx.update(ref, { payments: (now.payments || []).map(p => hit(p) ? { ...p, test: !it.test } : p), updatedAt: fb.serverTimestamp() }); }); invoiceChanged(fb, id); toast(it.test ? "Counts again" : "Marked as a test payment"); } catch (err) { toast(err.message, "error"); }
       return;
     }
     const gone = rp && (inv.payments || [])[+rp.dataset.rmpay];

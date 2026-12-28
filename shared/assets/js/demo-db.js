@@ -101,12 +101,9 @@ export const getDoc = async ref => snapOf(ref.path, docs[ref.path]);
 export const getDocs = async q => setSnap(run(q)).snap;
 export const getCountFromServer = async q => ({ data: () => ({ count: run(q).length }) });
 export async function setDoc(ref, value, { merge } = {}) {
-  const out = merge ? { ...(docs[ref.path] || {}) } : {};
-  for (const [k, v] of Object.entries(value)) {
-    const plain = merge && v && Object.getPrototypeOf(v) === Object.prototype;
-    put(out, [k], plain ? { ...(out[k] || {}), ...v } : v);
-  }
-  docs[ref.path] = out; done();
+  // As in Firestore, a merge reaches into maps and also works out increments inside them.
+  const into = (old, v) => { const o = { ...(old || {}) }; for (const [k, x] of Object.entries(v)) merge && x && Object.getPrototypeOf(x) === Object.prototype ? o[k] = into(o[k], x) : put(o, [k], x); return o; };
+  docs[ref.path] = into(merge ? docs[ref.path] : null, value); done();
 }
 export async function updateDoc(ref, value) {
   if (!docs[ref.path]) throw Object.assign(new Error("No document to update"), { code: "not-found" });
@@ -139,4 +136,5 @@ export const signInAnonymously = off, signInWithPopup = off, signInWithEmailAndP
 export const multiFactor = () => ({ enrolledFactors: [] }), getMultiFactorResolver = () => null, TotpMultiFactorGenerator = {};
 export class GoogleAuthProvider { }
 export class EmailAuthProvider { }
+export const waitForPendingWrites = async () => { };
 export const startAnalytics = () => { };

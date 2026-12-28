@@ -11,6 +11,12 @@ export async function notifyClient(fb, collection, id) {
   } catch { /* an SMS is extra: never block the change itself */ }
 }
 
+/** Admin only: something changed on an invoice that clients aren't told about (a test mark, the studio). */
+export async function invoiceChanged(fb, invoice) {
+  if (!PORTAL_API_URL || fb.db?.demo) return;
+  try { await fetch(`${PORTAL_API_URL}/finance`, { method: "POST", keepalive: true, headers: { "content-type": "application/json", authorization: `Bearer ${await fb.auth.currentUser.getIdToken()}` }, body: JSON.stringify({ invoice }) }); } catch { /* checked again every morning */ }
+}
+
 /** Admin only: the message log, or { retry: id } to send a failed message again. */
 export async function portalMessages(fb, body = {}) {
   const token = await fb.auth.currentUser.getIdToken();
