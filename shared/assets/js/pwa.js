@@ -3,7 +3,7 @@
 // It also watches for new versions and offers a refresh, which never loses unsynced or typed work.
 // On iPhone/iPad (no prompt API) the button explains "Share → Add to Home Screen".
 const VERSION = new URL(import.meta.url).searchParams.get("b") || "dev";
-let deferred = null;
+let deferred = null, storing = null;
 
 export const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 export const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -16,7 +16,7 @@ function paint() {
 export function initPWA({ app, scope, onIOSHelp, synced }) {
   const secure = location.protocol === "https:" || ["localhost", "127.0.0.1"].includes(location.hostname);
   if ("serviceWorker" in navigator && secure) {
-    installed(app, scope, VERSION);
+    storing = installed(app, scope, VERSION);
   }
   try { sessionStorage.removeItem("pj_boot"); } catch { }
   if (VERSION !== "dev") watch(app, scope, synced);
@@ -62,7 +62,11 @@ function watch(app, scope, synced = async () => true) {
     try {
       const res = await fetch("/version.json", { cache: "no-store" });
       const { version } = res.ok ? await res.json() : {};
-      if (!version || version === VERSION) { failed = 0; if (version && !step) hide(); return; }
+      if (!version || version === VERSION) {
+        failed = 0; if (version && !step) hide();
+        if (version && storing && !await storing) storing = installed(app, scope, VERSION);      // e.g. opened in the middle of a deploy
+        return;
+      }
       // Offer it only when every new file is really there. If storing keeps failing (e.g. no space), offer it anyway.
       if ("serviceWorker" in navigator && !await installed(app, scope, version) && ++failed < 4) { setTimeout(check, GAP + 1000); return; }
       if (Date.now() > quietUntil && !box) show("ask");

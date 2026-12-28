@@ -23,13 +23,19 @@ async function verified(url, v) {
   return res;
 }
 
+// The same, asking again for a few seconds while a deploy rolls out. null: still not there.
+async function patient(url, v) {
+  for (const ms of [0, 1000, 2000, 4000]) { await wait(ms); const res = await verified(url, v).catch(e => { if (ms === 4000) throw e; }); if (res) return res; }
+  return null;
+}
+
 async function install() {
   const live = await (await fetch("/version.json", { cache: "no-store" })).json();
   if (live.version !== VERSION) throw new Error("another version is live");
   const c = await caches.open(CACHE);
   await Promise.all((live.apps[APP] || []).map(async path => {
     const url = new URL(`${path}?b=${VERSION}`, self.location.origin).href;
-    if (!await c.match(url) && !await verified(url, VERSION)) throw new Error(`${path} isn't ready`);
+    if (!await c.match(url) && !await patient(url, VERSION)) throw new Error(`${path} isn't ready`);
   }));
   const page = await fetch(SCOPE, { cache: "no-store" });
   if (!page.ok || !(await page.clone().text()).includes(`?b=${VERSION}"`)) throw new Error("the page isn't ready");
@@ -48,8 +54,7 @@ self.addEventListener("activate", e => {
 async function code(url, v) {
   const hit = await caches.open(cacheOf(v)).then(c => c.match(url)).catch(() => null);
   if (hit) return hit;
-  for (const ms of [0, 1000, 2000, 4000]) { await wait(ms); const res = await verified(url, v); if (res) return res; }
-  return Response.error();                                          // better no file than another version's
+  return await patient(url, v) || Response.error();                 // better no file than another version's
 }
 async function kept(req, name) {
   const hit = await caches.open(name).then(c => c.match(req)).catch(() => null);
