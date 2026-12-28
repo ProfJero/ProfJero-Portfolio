@@ -194,7 +194,7 @@ addEventListener("keydown", e => {
 });
 
 // Tooltips for the slim menu (a fixed element, so the scrolling sidebar can't clip it).
-const tip = Object.assign(document.createElement("div"), { className: "nav-tip", role: "tooltip" });
+const tip = Object.assign(document.createElement("div"), { className: "nav-tip", ariaHidden: "true" });
 document.body.append(tip);
 $("#sidebar").addEventListener("pointerover", e => {
   const el = e.target.closest("[data-tip]");

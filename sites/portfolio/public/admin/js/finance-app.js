@@ -7,7 +7,7 @@ import { PORTAL_API_URL } from "/assets/js/config.js";
 import { financeStore, shrinkReceipt } from "./finance-data.js";
 import { START, POTS, POT_KEYS, STUDIO, CATS, KINDS, SOURCES, AUTO, PLATFORMS, PREPAID, DEFAULT_PCT, guess, toPesewas, plain, money, split, leftover, isoDay, problem, titleOf, shortDay, longDay, monthName, addDays } from "./finance-core.js";
 
-export const fin = financeStore(fb, { onError: e => {
+export const fin = financeStore(fb, { refs: () => live.refs || {}, onError: e => {
   console.error(e);
   const denied = e.code === "permission-denied";
   toast(denied ? "Finance couldn't save or load this. It may have changed on another device: check it and try again. If it keeps happening, publish the latest database rules." : e.message, "error", 8000);
@@ -15,14 +15,14 @@ export const fin = financeStore(fb, { onError: e => {
 
 // ---------- live balances, read once and shared by the pages and the forms ----------
 export const live = { pct: DEFAULT_PCT, wallets: {}, costs: [], bal: {}, start: START, ready: false, items: [], years: {}, itemsReady: false };
-const readers = new Set(); let off = null, offs = [], theYear = "";
+const readers = new Set(); let off = null, offs = [], theYear = "", numbered = false;
 export function onState(f) {
   readers.add(f); if (live.ready) f(live);
   const tell = () => { if (live.ready) readers.forEach(r => r(live)); };
-  off ||= fin.onState(s => { Object.assign(live, s, { ready: true }); tell(); });
+  off ||= fin.onState(s => { Object.assign(live, s, { ready: true }); tell(); if (!numbered && live.itemsReady) { numbered = true; fin.giveRefs(live.items, { start: live.start }); } });
   // Open loans, equipment and investments, and the saved totals of this year and the one before: read once, for every page and the bell.
   const y = today().slice(0, 4);
-  if (theYear !== y) { theYear = y; offs.splice(0).forEach(x => x()); offs.push(fin.onItems(l => { live.items = l; live.itemsReady = true; tell(); })); for (const x of [y, String(y - 1)]) if (x >= live.start.slice(0, 4)) offs.push(fin.onYear(x, d => { live.years[x] = d; tell(); })); }
+  if (theYear !== y) { theYear = y; offs.splice(0).forEach(x => x()); offs.push(fin.onItems(l => { live.items = l; live.itemsReady = true; tell(); if (!numbered && live.ready) { numbered = true; fin.giveRefs(l, { start: live.start }); } })); for (const x of [y, String(y - 1)]) if (x >= live.start.slice(0, 4)) offs.push(fin.onYear(x, d => { live.years[x] = d; tell(); })); }
   return () => readers.delete(f);
 }
 export const today = () => isoDay();

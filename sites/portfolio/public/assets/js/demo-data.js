@@ -3,6 +3,7 @@
 import { FINANCE_UID, DEFAULT_PCT, split, perDocument, nest, delta, addMonths } from "../../admin/js/finance-core.js";
 import { entriesFor, isOpen } from "../../admin/js/finance-items.js";
 import { netWorth } from "../../admin/js/finance-insights.js";
+import { nextRef } from "../../admin/js/finance-share.js";
 export const DEMO_USER = { uid: "demo-admin", email: "profjero947@gmail.com", emailVerified: true, displayName: "Sample Admin", photoURL: "" };
 
 const DAY = 864e5, iso = ms => new Date(ms).toISOString().slice(0, 10);
@@ -93,10 +94,10 @@ export function demoDocs(ts) {
   }
   [["clothing", 9000, -3, "want"], ["family", 9000, -5, "gave"], ["church", 24000, -6, "gave", "tithe"], ["health", 4500, -9], ["other", 30000, -45, "want", "growth", "Online course"], ["family", 5000, -40, "gave"]].forEach(([cat, amt, d, kind = "need", pot = "living", note = ""], i) => entry(`p${i}`, own({ cat, amt, kind, pot, note, date: on(d) })));
   // Loans, equipment and investments make their own entries, exactly as the admin does.
-  const items = [], item = i => { const x = { rev: 1, deleted: false, createdAt: ts(Date.parse(i.date)), updatedAt: ts(Date.parse(i.date)), ...i }, rows = {}; for (const [k, e] of Object.entries(entriesFor(x, start, on(0)))) { const y = entry(`${x.id}_${k}`, e); rows[k] = { ...y }; } x.rows = rows; x.open = isOpen(x, on(0)); const { id, ...rest } = x; items.push(x); out[`${F}/items/${id}`] = rest; };
-  const loan = o => ({ kind: "loan", dir: "out", book: "personal", type: "none", rate: 0, fee: 0, per: "month", term: 0, due: "", phone: "", pot: "savings", pays: [], pen: { type: "none", grace: 0 }, terms: "", sms: false, opening: false, ...o }), back = (id, date, amt, pot = "savings") => ({ id, at: 1, date, amt, pot, pct: D });
+  const items = [], refs = {}, item = i => { const n = i.kind === "loan" ? nextRef(i, refs) : null; if (n) { i.ref = n.ref; refs[n.group] = n.n; out[`${F}/refs/${n.ref}`] = { item: i.id }; } const x = { rev: 1, deleted: false, createdAt: ts(Date.parse(i.date)), updatedAt: ts(Date.parse(i.date)), ...i }, rows = {}; for (const [k, e] of Object.entries(entriesFor(x, start, on(0)))) { const y = entry(`${x.id}_${k}`, e); rows[k] = { ...y }; } x.rows = rows; x.open = isOpen(x, on(0)); const { id, ...rest } = x; items.push(x); out[`${F}/items/${id}`] = rest; };
+  const loan = o => ({ kind: "loan", dir: "out", book: "personal", type: "none", rate: 0, fee: 0, per: "month", term: 0, due: "", phone: "", pot: "savings", pays: [], log: [], pen: { type: "none", grace: 0 }, terms: "", sms: false, opening: false, ...o }), back = (id, date, amt, pot = "savings") => ({ id, at: 1, date, amt, pot, pct: D });
   const kd = on(-68), k2 = addMonths(kd, 1);
-  item(loan({ id: "demo_kojo", person: "Kojo (sample)", amt: 120000, date: kd, type: "flat", rate: 500, term: 6, pen: { type: "fixed", amt: 1000, grace: 5 }, pays: [back("a", k2, 26000)], terms: "Six equal instalments by MoMo, on the same day each month.", sms: true }));
+  item(loan({ id: "demo_kojo", person: "Kojo (sample)", phone: "020 000 0001", amt: 120000, date: kd, type: "flat", rate: 500, term: 6, pen: { type: "fixed", amt: 1000, grace: 5 }, pays: [back("a", k2, 26000)], terms: "Six equal instalments by MoMo, on the same day each month.", sms: true }));
   item(loan({ id: "demo_esi", person: "Esi (sample)", amt: 8000, date: on(-20), due: on(9), pot: "living", pays: [back("a", on(-6), 3000, "living")] }));
   item(loan({ id: "demo_yaw", person: "Yaw (sample)", dir: "in", amt: 20000, date: on(-25), due: on(5), pot: "living", type: "fee", fee: 1000 }));
   item(loan({ id: "demo_biz", dir: "biz", amt: 100000, date: on(-80), due: on(60), pays: [back("a", on(-15), 35000)] }));
@@ -104,7 +105,7 @@ export function demoDocs(ts) {
   item({ id: "demo_laptop", kind: "asset", name: "Laptop (sample)", amt: 480000, date: later(mon(-14), 9), years: 4, use: "digital", opening: true }); item({ id: "demo_press", kind: "asset", name: "Heat press (sample)", amt: 185000, date: on(-52), years: 5, use: "creative", opening: false });
   item({ id: "demo_tbill", kind: "invest", name: "91-day treasury bill (sample)", type: "tbill", amt: 100000, date: on(-86), due: on(5), expect: 3900, pot: "savings", opening: false });
   const total = perDocument(delta(entries.map(after => ({ after }))));
-  out[F] = { ...nest(total.state), start, opened: true, pct: D, wallets: { tithe: "Church MoMo", living: "MTN MoMo", savings: "Bank savings", growth: "Telecel Cash" }, salary: [{ from: mon(-4), amt: 150000, day: 1 }], limits: { lend: 100000, give: 15000 }, emails: { weekly: false, monthly: false },
+  out[F] = { ...nest(total.state), start, opened: true, refs, momo: { number: "020 000 0009", name: "Sample Owner" }, pct: D, wallets: { tithe: "Church MoMo", living: "MTN MoMo", savings: "Bank savings", growth: "Telecel Cash" }, salary: [{ from: mon(-4), amt: 150000, day: 1 }], limits: { lend: 100000, give: 15000 }, emails: { weekly: false, monthly: false },
     prepaid: { ordermart: { checked: on(-3) }, dataplug: { checked: on(-3) }, elitedata: { checked: on(-3) }, arkesel: { checked: on(-3) } }, goals: { g1: { name: "Laptop", target: 240000, saved: 90000, by: addMonths(on(0), 8), done: false }, g2: { name: "Emergency fund", target: 150000, saved: 45000, by: "", done: false } },
     costs: [{ id: "c1", name: "Hosting", amt: 9500, due: on(9), repeat: "monthly", cat: "hosting", studio: "digital" }, { id: "c2", name: "SMS units", amt: 45000, due: on(6), repeat: "monthly", book: "business", acct: "arkesel", cat: "sms", studio: "digital" }, { id: "c3", name: "Domain renewal", amt: 18000, due: on(75), repeat: "yearly", cat: "domains", studio: "other" }, { id: "c4", name: "ORC business name renewal", amt: 7000, due: on(140), repeat: "yearly", book: "business", cat: "legal", studio: "other" }, { id: "c5", name: "ECG", amt: 6000, due: on(1), repeat: "monthly", book: "personal", cat: "utilities", pot: "living", kind: "need" }, { id: "c6", name: "Rent", amt: 40000, due: on(24), repeat: "monthly", book: "personal", cat: "rent", pot: "living", kind: "need" }] };
   const now0 = netWorth({ state: out[F], items, today: on(0) }).total;

@@ -447,9 +447,19 @@ service cloud.firestore {
       // Loans, equipment and investments, each with the entries it made. Same `rev` guard. Never deleted, only marked.
       match /items/{id} {
         function itemOk(i) { return i.kind in ['loan', 'asset', 'invest'] && whole(i.amt) && i.amt > 0 && i.open is bool && i.deleted is bool && i.rows is map && i.updatedAt == request.time; }
+        // A loan's reference is given once, never changed, and reserved in /refs in the same save.
+        function refOk(i, old) {
+          return i.get('ref', '') == old || (old == '' && i.kind == 'loan' && i.ref.matches('^PJ[PBO]-[0-9]{2}(0[1-9]|1[0-2])-[0-9]{3,4}$')
+            && getAfter(/databases/$(database)/documents/finance/$(uid)/refs/$(i.ref)).data.item == id);
+        }
         allow read: if mine();
-        allow create: if mine() && key(id) && itemOk(data()) && data().rev == 1 && data().createdAt == request.time;
-        allow update: if mine() && itemOk(data()) && data().rev == resource.data.rev + 1 && data().kind == resource.data.kind && data().createdAt == resource.data.createdAt;
+        allow create: if mine() && key(id) && itemOk(data()) && refOk(data(), '') && data().rev == 1 && data().createdAt == request.time;
+        allow update: if mine() && itemOk(data()) && refOk(data(), resource.data.get('ref', '')) && data().rev == resource.data.rev + 1 && data().kind == resource.data.kind && data().createdAt == resource.data.createdAt;
+      }
+      // Every loan reference ever given. One can't be changed, removed or given again.
+      match /refs/{ref} {
+        allow read: if mine();
+        allow create: if mine() && ref.matches('^PJ[PBO]-[0-9]{2}(0[1-9]|1[0-2])-[0-9]{3,4}$') && data().keys().hasOnly(['item', 'at']) && key(data().item) && data().at == request.time;
       }
       match /years/{year} { allow read, create, update: if mine() && year.matches('^20[0-9]{2}$'); }
       // Who changed what, before and after. Nobody can edit or delete a line.
@@ -461,6 +471,19 @@ service cloud.firestore {
         allow read, delete: if mine();
         allow create, update: if mine() && data().keys().hasOnly(['data', 'size', 'createdAt']) && str(data().data, 30, 300000) && data().data[0:23] == 'data:image/jpeg;base64,' && data().createdAt == request.time;
       }
+    }
+
+    // One loan's repayment summary, for the borrower who was given its link. The id is the secret: it can
+    // be opened, but never listed or searched. Only the owner of Finance can make, change or remove one.
+    match /loanReceipts/{token} {
+      function n(v) { return v is int && v >= 0 && v <= 100000000000; }
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if financeOwner() && token.matches('^[A-Za-z0-9]{32}$')
+        && data().keys().hasOnly(['ref', 'person', 'amt', 'repaid', 'left', 'day', 'next', 'state', 'changes', 'pays', 'at'])
+        && str(data().ref, 0, 20) && str(data().person, 1, 80) && n(data().amt) && n(data().repaid) && n(data().left)
+        && data().pays is list && data().pays.size() <= 150 && data().at == request.time;
+      allow delete: if financeOwner();
     }
 
     // Push notifications: addresses, settings and what was sent. Only the Hub's server may open these.

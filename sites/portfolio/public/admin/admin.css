@@ -102,7 +102,7 @@ body.admin { background: var(--bg); min-height: 100vh; }
 /* Alerts bell */
 .bell-wrap { position: relative; }
 .bell { position: relative; }
-.bell-count { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; background: var(--red); color: #fff; font-size: .66rem; font-weight: 800; display: grid; place-items: center; border: 2px solid var(--bg); }
+.bell-count { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; background: #C4262C; color: #fff; font-size: .66rem; font-weight: 800; display: grid; place-items: center; border: 2px solid var(--bg); }
 .bell-pop { position: absolute; right: 0; top: calc(100% + 10px); width: min(400px, 92vw); max-height: 70vh; overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow-lg); z-index: 60; animation: pop-in .18s var(--ease); }
 @keyframes pop-in { from { opacity: 0; transform: translateY(-6px) scale(.98); } }
 .bell-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--surface); }
@@ -792,3 +792,7 @@ html:has(.has-dock) { scroll-padding-bottom: 96px; } .fx-dock { display: none; }
 .push-setup { padding-left: 18px; } .push-setup li { margin: 10px 0; } .push-key { display: flex; gap: 8px; margin-top: 6px; } .push-key input { flex: 1; min-width: 0; font-family: monospace; } .push-key .btn { flex: none; }
 .push-devices ul + p { margin-top: 12px; } .push-form .switch { padding-top: 3px; padding-bottom: 3px; }
 .push-jump { display: none; margin-bottom: 14px; } @media (max-width: 760px) { .push-jump { display: inline-flex; } } #view .card:has(#push-card) { scroll-margin-top: 80px; }
+/* Sharing a repayment request or a receipt */
+.fx-share { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .fx-share .btn { min-height: 48px; padding-inline: 8px; }
+.fx-sheet textarea[name=msg] { min-height: 190px; resize: vertical; }
+@media (max-width: 400px) { .fx-share { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fx-share .btn-primary { grid-column: 1 / -1; } }

@@ -6,6 +6,8 @@ import { shrinkReceipt } from "./finance-data.js";
 import { fin, live, today, sheet, amountField, readAmount, choices, pick, options, dateNote, val, notYet, ready, savedNote, expense, prepaid, platforms } from "./finance-app.js";
 import { POTS, POT_KEYS, STUDIO, CATS, KINDS, AUTO, money, plain, toPesewas, shortDay, longDay, monthName, addDays, addMonths, isDay, nextDue } from "./finance-core.js";
 import { INTEREST, INSTALMENTS, INVEST, loanView, loanProblem, summary, itemProblem } from "./finance-items.js";
+import { HOW, phoneOf, waUrl, smsUrl, owing, requestText, receiptText, newToken, receiptUrl } from "./finance-share.js";
+import { INVOICE_DEFAULTS } from "/assets/js/invoice-doc.js";
 import { overLimit, lentIn, advances, salaryFor, averageMonth, changeSalary } from "./finance-insights.js";
 
 export const F = (label, name, o = {}) => `<div class="f ${o.full ? "full" : ""}" ${o.wrap || ""}><label for="ff-${name}">${label}</label>${o.options ? `<select id="ff-${name}" name="${name}">${o.options}</select>` : `<input id="ff-${name}" name="${name}" type="${o.type || "text"}" ${o.attrs || ""} value="${esc(o.value ?? "")}">`}${o.help ? `<span class="help">${o.help}</span>` : ""}</div>`;
@@ -48,7 +50,7 @@ export const loanForm = (dir, edit) => ready(() => {
   const e = edit || { dir, book: "personal", type: "none", per: "month", pot: dir === "biz" ? "savings" : "living", date: today(), pays: [], pen: { type: "none", grace: 0 } }, d0 = e.dir, own = ["biz", "adv"].includes(d0), pen = e.pen || { type: "none", grace: 0 }, id = edit?.id || fin.newId(); let photo;
   const potLabel = { out: "From pot", in: "Goes into pot", biz: "From pot", adv: "Goes to pot" }[d0];
   sheet(edit ? "Edit this loan" : TITLES[d0], `${amountField(edit ? plain(e.amt) : "")}
-    ${own ? "" : `<div class="fields">${F("Person", "person", { value: e.person, attrs: 'maxlength="80" autocomplete="off"' })}${F("Phone (optional)", "phone", { value: e.phone, type: "tel", attrs: 'maxlength="30" autocomplete="off"', help: "For you only. They are never messaged." })}</div>`}
+    ${own ? "" : `<div class="fields">${F("Person", "person", { value: e.person, attrs: 'maxlength="80" autocomplete="off"' })}${F("Phone (optional)", "phone", { value: e.phone, type: "tel", attrs: 'maxlength="30" autocomplete="off"', help: "Used only when you choose to send a request or receipt." })}</div>`}
     ${own || edit ? "" : choices("book", { personal: "My money", business: "Business money" }, e.book, "small")}
     <div class="fields">${F(potLabel, "pot", { options: potOptions(e.pot), wrap: `data-pot ${e.book === "business" && !own ? "hidden" : ""}` })}${dated(d0 === "out" || d0 === "biz" ? "Date lent" : "Date borrowed", "date", e.date)}</div>
     ${edit ? "" : had(false)}
@@ -94,16 +96,67 @@ const fbBatch = () => { const batch = fb.writeBatch(fb.db); return { batch, send
 
 /** Records a repayment, or changes one. */
 export function repayForm(l, old) {
-  const pid = old?.id || `p${Date.now().toString(36)}`, others = (l.pays || []).filter(p => p.id !== pid), needsPot = !(l.book === "business" && ["out", "in"].includes(l.dir)), mine = ["out", "biz"].includes(l.dir), base = { ...l, pays: others };
+  const pid = old?.id || `p${Date.now().toString(36)}`, others = (l.pays || []).filter(p => p.id !== pid), needsPot = !(l.book === "business" && ["out", "in"].includes(l.dir)), mine = ["out", "biz"].includes(l.dir), people = ["out", "in"].includes(l.dir), base = { ...l, pays: others };
   const next = loanView(base, today()), suggest = old ? old.amt : Math.min(next.owed.total, (next.next?.left || next.owed.total) + next.owed.penalty);
-  const build = d => ({ id: pid, at: old?.at || Date.now(), amt: toPesewas(val(d, "amt")) || 0, date: val(d, "date"), pot: needsPot ? val(d, "pot") : "", note: val(d, "note").trim(), pct: old?.pct || { ...live.pct }, ...(old?.moved ? { moved: old.moved } : {}) });
-  sheet(old ? "Edit repayment" : mine ? "Record a repayment to you" : "Record what you repaid", `${amountField(suggest ? plain(suggest) : "")}<p class="muted small" data-now></p><div class="fields">${needsPot ? F(mine ? "Goes back to pot" : "From pot", "pot", { options: potOptions(old?.pot || l.pot) }) : ""}${dateNote(old || {})}</div><div data-sum aria-live="polite"></div>`, {
+  const build = d => ({ id: pid, at: old?.at || Date.now(), amt: toPesewas(val(d, "amt")) || 0, date: val(d, "date"), pot: needsPot ? val(d, "pot") : "", note: val(d, "note").trim(), ...(people ? { how: pick(d, "how"), txn: pick(d, "how") === "cash" ? "" : val(d, "txn").trim() } : {}), pct: old?.pct || { ...live.pct }, ...(old?.moved ? { moved: old.moved } : {}) });
+  sheet(old ? "Edit repayment" : mine ? "Record a repayment to you" : "Record what you repaid", `${amountField(suggest ? plain(suggest) : "")}<p class="muted small" data-now></p>${people ? `${choices("how", HOW, old?.how || "momo", "small")}<div class="fields">${F("Transaction ID (optional)", "txn", { value: old?.txn, attrs: 'maxlength="40" autocomplete="off"', wrap: "data-txn" })}</div>` : ""}<div class="fields">${needsPot ? F(mine ? "Goes back to pot" : "From pot", "pot", { options: potOptions(old?.pot || l.pot) }) : ""}${dateNote(old || {})}</div><div data-sum aria-live="polite"></div>`, {
     danger: old ? "Remove" : "",
-    onOpen: d => { $("[name=amt]", d).select(); const paint = () => { const p = build(d); if (!isDay(p.date) || p.date > today()) return; const now = loanView({ ...base, pays: others.filter(x => x.date <= p.date) }, p.date).owed; $("[data-now]", d).textContent = `Owed on ${shortDay(p.date)}: ${money(now.total)}.`; const bad = p.amt && loanProblem({ ...base, pays: [...others, p] }, live.start), v = p.amt && !bad && loanView({ ...base, pays: [...others, p] }, today()).pays.find(x => x.id === pid); $("[data-sum]", d).innerHTML = v ? `<div class="fx-split">${row("Penalty", money(v.penalty))}${row(`Interest <small>${mine ? "income" : "expense"}</small>`, money(v.interest))}${row("Original amount", money(v.principal))}</div>` : bad ? `<p class="bad small">${bad}</p>` : ""; }; d.addEventListener("input", paint); d.addEventListener("change", paint); paint(); },
-    onSubmit: d => { readAmount(d); const p = build(d), after = { ...l, pays: [...others, p] }; const bad = loanProblem(after, live.start); if (bad) throw new Error(bad); fin.saveItem(l, after, { ...o(), note: old && { text: `${name(l)}: repayment changed` } }); savedNote(p.amt); },
+    onOpen: d => { $("[name=amt]", d).select(); const paint = () => { const p = build(d); if (people) $("[data-txn]", d).hidden = pick(d, "how") === "cash"; if (!isDay(p.date) || p.date > today()) return; const now = loanView({ ...base, pays: others.filter(x => x.date <= p.date) }, p.date).owed; $("[data-now]", d).textContent = `Owed on ${shortDay(p.date)}: ${money(now.total)}.`; const bad = p.amt && loanProblem({ ...base, pays: [...others, p] }, live.start), v = p.amt && !bad && loanView({ ...base, pays: [...others, p] }, today()).pays.find(x => x.id === pid); $("[data-sum]", d).innerHTML = v ? `<div class="fx-split">${row("Penalty", money(v.penalty))}${row(`Interest <small>${mine ? "income" : "expense"}</small>`, money(v.interest))}${row("Original amount", money(v.principal))}</div>` : bad ? `<p class="bad small">${bad}</p>` : ""; }; d.addEventListener("input", paint); d.addEventListener("change", paint); paint(); },
+    onSubmit: d => { readAmount(d); const p = build(d), after = { ...l, pays: [...others, p] }; if (p.txn && others.some(x => x.txn && x.txn.toLowerCase() === p.txn.toLowerCase())) throw new Error("A repayment with this transaction ID is already recorded on this loan."); const bad = loanProblem(after, live.start); if (bad) throw new Error(bad); fin.saveItem(l, after, { ...o(), note: old && { text: `${name(l)}: repayment changed` } }); savedNote(p.amt); if (!old && l.dir === "out") setTimeout(() => receiptForm(after, pid)); },
     onDanger: () => { if (!confirm(`Remove this repayment of ${money(old.amt)}? The balances are corrected.`)) return false; const after = { ...l, pays: others }, bad = loanProblem(after, live.start); if (bad) { toast(bad, "error"); return false; } fin.saveItem(l, after, { ...o(), note: { text: `${name(l)}: repayment of ${money(old.amt)} removed` } }); toast("Removed. The balances are corrected."); }
   });
 }
+// ---------- asking for a repayment, and receipts: always sent by hand ----------
+const latest = async id => live.items.find(i => i.id === id) || await fin.item(id);
+/** Adds a line to the loan's own history, and saves anything that goes with it. */
+export async function noteOn(id, line, more = {}) {
+  const l = await latest(id); if (!l) return;
+  fin.saveItem(l, { ...l, ...more, log: [...(l.log || []), { at: Date.now(), ...line }].slice(-100) }, o());
+}
+export const myMomo = () => live.momo?.number && live.momo?.name ? live.momo : null;
+export const momoForm = then => sheet("Your MoMo for repayments", `<p class="muted">Your personal number, shown only in repayment requests for loans from your own money. Invoices keep the business details.</p><div class="fields">${F("MoMo number", "num", { type: "tel", value: live.momo?.number, attrs: 'maxlength="20" autocomplete="off" placeholder="024 123 4567"' })}${F("Name on the account", "who", { value: live.momo?.name, attrs: 'maxlength="80" autocomplete="off"' })}</div>`, {
+  onOpen: d => $("[name=num]", d).focus(),
+  onSubmit: d => { const n = val(d, "num").trim(), who = val(d, "who").trim(); if (!/^233\d{9}$/.test(phoneOf(n))) throw new Error("Enter a Ghana number, like 024 123 4567."); if (who.length < 2) throw new Error("Enter the name on the account."); const momo = { number: `0${phoneOf(n).slice(3)}`.replace(/^(\d{3})(\d{3})(\d{4})$/, "$1 $2 $3"), name: who }; fin.set({ momo }, "Repayment MoMo changed", { momo: live.momo || null }); toast("Saved"); if (then) setTimeout(() => then(momo)); }
+});
+/** Business loans are repaid to the business number on invoices, so the two kinds of money stay apart. */
+async function payTo(l) {
+  if (l.book !== "business") return myMomo();
+  const s = await fb.getDoc(fb.doc(fb.db, "settings", "invoice")).catch(() => null), m = [...(s?.data()?.payment?.momo || []), ...INVOICE_DEFAULTS.payment.momo].find(x => x.number);
+  return { number: m.number, name: m.name || "ProfJero Hub" };
+}
+/** The message, ready to change, with the three ways to share it. `make(d)` writes it again when a choice changes. */
+function shareSheet(title, top, l, make, note) {
+  let text = "", busy = Promise.resolve();
+  sheet(title, `${top}<div class="f full"><label for="ff-msg">Message</label><textarea id="ff-msg" name="msg" rows="9" maxlength="1500"></textarea></div>
+    <div class="fx-share"><a class="btn btn-primary" data-via="whatsapp" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> WhatsApp</a><a class="btn btn-ghost" data-via="sms"><i class="fa-solid fa-comment-sms" aria-hidden="true"></i> SMS</a><button type="button" class="btn btn-ghost" data-via="copy"><i class="fa-regular fa-copy" aria-hidden="true"></i> Copy</button></div>
+    <p class="muted small">Nothing is sent until you press send in WhatsApp or SMS.${phoneOf(l.phone) ? "" : " There is no phone number on this loan, so you choose the person there."}</p>`, {
+    submit: "",
+    onOpen: (d, close) => {
+      const box = $("[name=msg]", d), links = () => { text = box.value.trim(); $("[data-via=whatsapp]", d).href = waUrl(l.phone, text); $("[data-via=sms]", d).href = smsUrl(l.phone, text); };
+      const write = () => { box.value = make(d); links(); }; write(); box.addEventListener("input", links); d.addEventListener("change", e => { if (e.target !== box) write(); });
+      d.addEventListener("click", async e => {
+        const b = e.target.closest("[data-via]"); if (!b) return; const via = b.dataset.via; if (!text) { e.preventDefault(); return void ($(".fx-err", d).textContent = "Write a message first."); }
+        if (via === "copy") { try { await navigator.clipboard.writeText(text); toast("Copied. Paste it where you want to send it."); } catch { box.select(); return toast("It couldn't be copied. Copy the selected text yourself.", "error"); } }
+        busy = busy.then(() => note(d, via)).catch(x => toast(x.message, "error")); if (via !== "copy") setTimeout(close, 400);
+      });
+    }
+  });
+}
+export const VIA = { whatsapp: "opened in WhatsApp", sms: "opened in SMS", copy: "copied" };
+export async function requestForm(l, momo) {
+  const w = owing(l, today()); if (!w) return toast("Nothing is owed on this loan.", "info");
+  const pay = momo || await payTo(l); if (!pay) return momoForm(m => requestForm(l, m));
+  const same = w.next.amt === w.all.amt, asked = d => pick(d, "ask") || "next";
+  shareSheet("Request repayment", `${same ? "" : choices("ask", { next: `${w.next.late || w.next.count ? "Due now" : "Next payment"}: ${money(w.next.amt)}`, all: `Settle today: ${money(w.all.amt)}` }, "next", "small")}<p class="muted small">Paid to ${esc(pay.number)} (${esc(pay.name)}), ${l.book === "business" ? "the business number on your invoices, because this is business money" : "your own MoMo"}.</p>`, l,
+    d => requestText(l, { what: asked(d), pay, today: today() }), (d, via) => noteOn(l.id, { what: "request", via, amt: asked(d) === "all" ? w.all.amt : w.next.amt }));
+}
+export function receiptForm(l, pid) {
+  const p = l.pays.find(x => x.id === pid); if (!p || p.waive) return; let token = l.link || newToken(), on = !!l.link; const wants = d => $("[name=page]", d).checked;
+  shareSheet("Send receipt", `<label class="fx-check"><input type="checkbox" name="page" ${on ? "checked" : ""}> Add a link to a receipt page for this loan</label>`, l,
+    d => receiptText(l, pid, { link: wants(d) ? receiptUrl(token) : "" }), async (d, via) => { const add = wants(d) && !on; if (add) on = true; await noteOn(l.id, { what: "receipt", via, amt: p.amt }, add ? { link: token } : {}); });
+}
+export async function linkSwitch(id, on) { await noteOn(id, { what: on ? "link-on" : "link-off" }, { link: on ? newToken() : undefined }); toast(on ? "Receipt page is on" : "Receipt page is off. The old link no longer works."); }
+
 /** Lets go of some interest or penalties: "unless you choose to reduce it". */
 export function waiveForm(l) {
   const v = loanView(l, today()), most = v.owed.penalty + v.owed.interest;

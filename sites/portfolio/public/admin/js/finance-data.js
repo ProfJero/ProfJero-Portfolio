@@ -3,8 +3,10 @@
 // it is kept in this browser and sent when the connection returns, so nothing here waits for the server.
 import { FINANCE_UID, START, POT_KEYS, DEFAULT_PCT, delta, perDocument, nest, split, isoDay, titleOf, problem } from "./finance-core.js";
 import { entriesFor, itemProblem, isOpen } from "./finance-items.js";
+import { nextRef, publicReceipt } from "./finance-share.js";
 
-export function financeStore(fb, { uid = FINANCE_UID, onError = () => { }, email = () => fb.auth.currentUser?.email || "" } = {}) {
+export function financeStore(fb, { uid = FINANCE_UID, onError = () => { }, email = () => fb.auth.currentUser?.email || "", refs = () => ({}) } = {}) {
+  const given = {};                                      // references given on this page, before the saved totals come back
   const root = () => fb.doc(fb.db, "finance", uid), sub = (name, id) => fb.doc(fb.db, "finance", uid, name, id), col = name => fb.collection(fb.db, "finance", uid, name);
   const newId = () => fb.doc(col("entries")).id;
   const tidy = e => Object.fromEntries(Object.entries(e).filter(([k, v]) => v !== undefined && k !== "id"));
@@ -28,6 +30,15 @@ export function financeStore(fb, { uid = FINANCE_UID, onError = () => { }, email
   function itemInto(b, before, after, { start = START, note } = {}) {
     const i = { ...after, deleted: !!after.deleted, rev: (before?.rev || 0) + 1 };
     const bad = !i.deleted && itemProblem(i, start); if (bad) throw new Error(bad);
+    // A loan gets its reference once. The database refuses one that was ever used before.
+    if (i.kind === "loan" && !i.ref && !i.deleted) {
+      const saved = refs(), r = nextRef(i, Object.fromEntries([...new Set([...Object.keys(saved), ...Object.keys(given)])].map(k => [k, Math.max(saved[k] || 0, given[k] || 0)]))); i.ref = r.ref; given[r.group] = r.n;
+      b.set(sub("refs", r.ref), { item: i.id, at: fb.serverTimestamp() }); b.set(root(), { refs: { [r.group]: r.n } }, { merge: true });
+    }
+    // The borrower's receipt page is its own small record, kept up to date with the loan and removed when it is switched off.
+    if (i.deleted) delete i.link; const page = t => fb.doc(fb.db, "loanReceipts", t);
+    if (before?.link && before.link !== i.link) b.delete(page(before.link));
+    if (i.link) b.set(page(i.link), { ...publicReceipt(i), at: fb.serverTimestamp() });
     const old = before?.rows || {}, now = i.deleted ? {} : entriesFor(i, start), rows = { ...old }, changes = [], clock = new Date().toISOString().slice(11, 23);
     for (const k of new Set([...Object.keys(old), ...Object.keys(now)])) {
       const was = old[k], next = { ...(now[k] ? tidy(now[k]) : was), deleted: !now[k] }; if (was && sameRow(was, next)) continue; if (!was && next.deleted) continue;
@@ -81,6 +92,10 @@ export function financeStore(fb, { uid = FINANCE_UID, onError = () => { }, email
     saveItem(before, after, o) { const b = fb.writeBatch(fb.db); itemInto(b, before, after, o); return send(b); },
     onItems: f => fb.onSnapshot(fb.query(col("items"), fb.where("open", "==", true)), s => f(s.docs.map(d => ({ id: d.id, ...d.data() }))), onError),
     closedItems: async () => (await fb.getDocs(fb.query(col("items"), fb.where("open", "==", false)))).docs.map(d => ({ id: d.id, ...d.data() })).filter(i => !i.deleted),
+    /** Follows one loan or asset, open or finished. */
+    onItem: (id, f) => fb.onSnapshot(sub("items", id), s => f(s.exists() ? { id, ...s.data() } : null), onError),
+    /** Gives a reference to loans saved before there were any, oldest first. */
+    giveRefs(list, o) { for (const l of list.filter(i => i.kind === "loan" && !i.ref && !i.deleted).sort((a, b) => a.date.localeCompare(b.date))) this.saveItem(l, l, o); },
     item: async id => { const s = await fb.getDoc(sub("items", id)); return s.exists() ? { id, ...s.data() } : null; },
     /** Settings kept with the balances. `patch` is merged, so two devices can change different ones. */
     set: (patch, text, before = {}) => setSettings(patch, text, before),
