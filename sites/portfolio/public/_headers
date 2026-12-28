@@ -21,12 +21,16 @@
 /assets/img/*
   Cache-Control: public, max-age=2592000, stale-while-revalidate=86400
 
-# JS/CSS URLs carry ?v=<content hash> (scripts/build.mjs), so they can be cached for good.
+# Kept for 5 minutes only. While a deploy rolls out, a server can send an old file for a new ?b= address, and a long
+# cache would keep that wrong file. Afterwards the browser just asks "has it changed?".
 /assets/css/*
-  Cache-Control: public, max-age=31536000, immutable
+  Cache-Control: public, max-age=300, must-revalidate
 
 /assets/js/*
-  Cache-Control: public, max-age=31536000, immutable
+  Cache-Control: public, max-age=300, must-revalidate
+
+/version.json
+  Cache-Control: no-store
 
 /llms.txt
   Content-Type: text/plain; charset=utf-8
