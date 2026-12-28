@@ -577,6 +577,14 @@ input, select, textarea { font: inherit; color: inherit; }
 @media (max-width: 760px) { .details-grid { grid-template-columns: minmax(0, 1fr); } .demo-stage { height: 70vh; padding: 8px; } .device-switch { display: none; } }
 
 /* ---------- Toast ---------- */
+/* "New version available" (pwa.js) */
+.pj-update { position: fixed; z-index: 90; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; width: max-content; max-width: calc(100vw - 24px); padding: 8px 8px 8px 18px; border-radius: 16px; background: #0B1B3F; color: #fff; border: 1px solid #33466F; box-shadow: 0 14px 40px rgba(2, 8, 28, .38); font-size: .9rem; font-weight: 600; line-height: 1.35; }
+.pj-update span { padding: 8px 6px 8px 0; min-width: 0; }
+.pj-update button { flex-shrink: 0; min-height: 44px; padding: 0 16px; border: 0; border-radius: 11px; background: #fff; color: #0B1B3F; font: inherit; font-weight: 700; cursor: pointer; }
+.pj-update .no { padding: 0 10px; background: none; color: #C9D6F2; }
+.pj-update button:focus-visible { outline: 3px solid #7FB0FF; outline-offset: 2px; }
+@media (max-width: 460px) { .pj-update { flex-wrap: wrap; justify-content: flex-end; width: calc(100vw - 24px); padding: 10px 12px; } .pj-update span { flex: 1 0 100%; padding: 2px 4px 0; } }
+@media print { .pj-update { display: none; } }
 .toasts { position: fixed; z-index: 2000; bottom: 20px; left: 50%; transform: translateX(-50%); display: grid; gap: 10px; width: min(92vw, 420px); }
 .toast { display: flex; gap: 12px; align-items: center; padding: 13px 16px; border-radius: 14px; background: #0B1630; color: #fff; box-shadow: var(--shadow-lg); font-size: .92rem; animation: pop .3s var(--ease); }
 .toast.success i { color: var(--green); }

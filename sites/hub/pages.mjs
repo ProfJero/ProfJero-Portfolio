@@ -512,7 +512,17 @@ function portalPage() {
   return head({ title: "Client Portal — ProfJero Hub", desc: "Sign in to the ProfJero Hub client portal to track bookings, approve quotes, follow project progress, download files and message the team.", path: "/portal/", noindex: true, css: ["/assets/css/invoice.css", "/assets/css/chat.css"], app: { manifest: "/portal/manifest.webmanifest", icon: "/assets/img/brand/app-portal-apple-180.png", title: "ProfJero" } }) + header("portal") + `
   <main id="main" class="portal-main">
     <div id="portal-root"><div class="boot-loader"><img src="/assets/img/brand/mark-192.png" alt="" width="56" height="56"></div></div>
-  </main>` + footer(["/assets/js/portal.js"]);
+  </main>
+  <script>
+    // A file didn't load (often a deploy still rolling out): try again a few times, then say so.
+    function pjBoot() {
+      var n = 3; try { n = +(sessionStorage.pj_boot || 0); sessionStorage.pj_boot = n + 1; } catch (e) { }
+      if (n < 3) return setTimeout(function () { location.reload(); }, 3000 * (n + 1));
+      var b = document.getElementById("portal-root"); b.hidden = false;
+      b.innerHTML = '<div style="text-align:center;padding:24px"><p role="alert" style="margin-bottom:14px">This page couldn\\'t finish loading. Check your connection, then try again.</p><button type="button" class="btn btn-primary">Try again</button></div>';
+      b.querySelector("button").onclick = function () { try { sessionStorage.removeItem("pj_boot"); } catch (e) { } location.reload(); };
+    }
+  </script>` + footer(["/assets/js/portal.js"]).replace('src="/assets/js/portal.js"', 'src="/assets/js/portal.js" onerror="pjBoot()"');
 }
 
 // Public invoice / quotation page (opened from the link the admin sends). Not indexed.

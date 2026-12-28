@@ -18,6 +18,7 @@ import { CAN_DEMO, IS_LOCAL, isDemo, startDemo } from "./preview.js";
 
 initPWA({
   app: "portal", scope: "/portal/",
+  synced: async () => { if (fb) await fb.waitForPendingWrites(fb.db); return true; },
   onIOSHelp: () => openModal("Install the ProfJero app", `<p>On iPhone or iPad, open this page in <b>Safari</b>, tap <b>Share</b> <i class="fa-solid fa-arrow-up-from-bracket"></i>, then <b>Add to Home Screen</b>. The portal then opens like an app, straight to your bookings, quotes and messages.</p>`, { wide: false, pad: true })
 });
 

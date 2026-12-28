@@ -96,6 +96,16 @@
 
   <dialog class="a-dialog" id="dlg"><div class="modal-box"><div class="modal-head"><h3 id="dlg-title"></h3><button class="icon-btn" type="button" data-close aria-label="Close"><i class="fa-solid fa-xmark"></i></button></div><div class="modal-body" id="dlg-body"></div><div class="modal-foot" id="dlg-foot"></div></div></dialog>
 
-  <script type="module" src="/admin/js/app.js"></script>
+  <script>
+    // A file didn't load (often a deploy still rolling out): try again a few times, then say so.
+    function pjBoot() {
+      var n = 3; try { n = +(sessionStorage.pj_boot || 0); sessionStorage.pj_boot = n + 1; } catch (e) { }
+      if (n < 3) return setTimeout(function () { location.reload(); }, 3000 * (n + 1));
+      var b = document.getElementById("boot"); b.hidden = false;
+      b.innerHTML = '<div style="text-align:center;padding:24px"><p role="alert" style="margin-bottom:14px">This page couldn\'t finish loading. Check your connection, then try again.</p><button type="button" class="btn btn-primary">Try again</button></div>';
+      b.querySelector("button").onclick = function () { try { sessionStorage.removeItem("pj_boot"); } catch (e) { } location.reload(); };
+    }
+  </script>
+  <script type="module" src="/admin/js/app.js" onerror="pjBoot()"></script>
 </body>
 </html>

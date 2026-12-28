@@ -1,49 +1,79 @@
 // One service worker for both installable apps (client portal and admin), each
 // registered with its own scope:  /assets/js/pwa-sw.js?app=portal&v=<build>
-// It makes the app open instantly and keeps working on a flaky connection:
-//  • pages: network first, falling back to the last copy (then to the app shell)
-//  • versioned JS/CSS, images, fonts and the Firebase SDK: cache first
-//  • push notifications: shown here, and a tap opens the right page
+// It makes the app open instantly and keeps working on a flaky connection, without ever mixing two versions:
+//  • installing stores every file of one version (list in /version.json), each checked for its build mark; if one
+//    isn't right yet, nothing is installed and the page tries again later
+//  • pages: always from the network; the stored page only when there is no connection
+//  • JS/CSS (?b=…): the stored copy of exactly that version, or the network, checked for the mark
+//  • images: kept per version; fonts and the Firebase SDK (their addresses never change content): kept for good
 //  • everything else (Firestore, Auth, uploads): straight to the network
+// Unsynced database changes live in Firestore's own storage (IndexedDB). Nothing here touches it.
 const params = new URL(self.location).searchParams;
 const APP = params.get("app") || "app";
 const VERSION = params.get("v") || "0";
 const SCOPE = new URL(self.registration.scope).pathname;           // "/portal/" or "/admin/"
-const CACHE = `pj-${APP}-${VERSION}`;
+const NAME = `pj2-${APP}-`, LIB = `${NAME}lib`, cacheOf = v => NAME + v, CACHE = cacheOf(VERSION);
+const wait = ms => new Promise(r => setTimeout(r, ms));
 
-self.addEventListener("install", e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.add(new Request(SCOPE, { cache: "reload" }))).catch(() => { }).then(() => self.skipWaiting()));
-});
+// One JS/CSS file of version v, or null while the server still answers with another version's.
+async function verified(url, v) {
+  const res = await fetch(url, { cache: "no-cache", credentials: "same-origin" });
+  if (!res.ok || !(await res.clone().text()).trimEnd().endsWith(`/*pj-build:${v}*/`)) return null;
+  await caches.open(cacheOf(v)).then(c => c.put(url, res.clone())).catch(() => { });        // storage full: still usable
+  return res;
+}
 
+async function install() {
+  const live = await (await fetch("/version.json", { cache: "no-store" })).json();
+  if (live.version !== VERSION) throw new Error("another version is live");
+  const c = await caches.open(CACHE);
+  await Promise.all((live.apps[APP] || []).map(async path => {
+    const url = new URL(`${path}?b=${VERSION}`, self.location.origin).href;
+    if (!await c.match(url) && !await verified(url, VERSION)) throw new Error(`${path} isn't ready`);
+  }));
+  const page = await fetch(SCOPE, { cache: "no-store" });
+  if (!page.ok || !(await page.clone().text()).includes(`?b=${VERSION}"`)) throw new Error("the page isn't ready");
+  await c.put(SCOPE, page);
+}
+self.addEventListener("install", e => e.waitUntil(install().then(() => self.skipWaiting())));
+
+// Tabs still open on the version before this one keep its files, so they work until they are refreshed.
 self.addEventListener("activate", e => {
-  e.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(k => k.startsWith(`pj-${APP}-`) && k !== CACHE).map(k => caches.delete(k))))
-    .then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(keys => {
+    const before = keys.filter(k => k.startsWith(NAME) && k !== CACHE && k !== LIB).slice(0, -1);
+    return Promise.all([...before, ...keys.filter(k => k.startsWith(`pj-${APP}-`))].map(k => caches.delete(k)));
+  }).then(() => self.clients.claim()));
 });
 
-const cacheable = url =>
-  (url.origin === self.location.origin && (/^\/assets\/(img|fonts|vendor)\//.test(url.pathname) || url.searchParams.has("v"))) ||
-  /^https:\/\/www\.gstatic\.com\/firebasejs\//.test(url.href) ||
-  /^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(url.href);
+async function code(url, v) {
+  const hit = await caches.open(cacheOf(v)).then(c => c.match(url)).catch(() => null);
+  if (hit) return hit;
+  for (const ms of [0, 1000, 2000, 4000]) { await wait(ms); const res = await verified(url, v); if (res) return res; }
+  return Response.error();                                          // better no file than another version's
+}
+async function kept(req, name) {
+  const hit = await caches.open(name).then(c => c.match(req)).catch(() => null);
+  if (hit) return hit;
+  try {
+    const res = await fetch(req);
+    if (res.ok || res.type === "opaque") { const copy = res.clone(); caches.open(name).then(c => c.put(req, copy)).catch(() => { }); }
+    return res;
+  } catch (e) { const old = await caches.match(req); if (old) return old; throw e; }
+}
 
 self.addEventListener("fetch", e => {
   const req = e.request;
   if (req.method !== "GET") return;
-  const url = new URL(req.url);
+  const url = new URL(req.url), own = url.origin === self.location.origin;
 
-  if (req.mode === "navigate" && url.origin === self.location.origin && url.pathname.startsWith(SCOPE)) {
-    e.respondWith(fetch(req).then(res => {
-      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(SCOPE, copy)); }
-      return res;
-    }).catch(async () => (await caches.match(SCOPE)) || new Response("<h1>You're offline</h1><p>Reconnect and try again.</p>", { headers: { "content-type": "text/html" } })));
-    return;
-  }
-
-  if (cacheable(url)) {
-    e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => {
-      if (res.ok || res.type === "opaque") { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
-      return res;
-    })));
+  if (req.mode === "navigate" && own && url.pathname.startsWith(SCOPE)) {
+    e.respondWith(fetch(req).catch(async () => (await caches.open(CACHE).then(c => c.match(SCOPE))) || new Response("<h1>You're offline</h1><p>Reconnect and try again.</p>", { headers: { "content-type": "text/html" } })));
+  } else if (own && /\.(js|css)$/.test(url.pathname) && url.searchParams.has("b") && !url.pathname.endsWith("/pwa-sw.js")) {
+    e.respondWith(code(url.href, url.searchParams.get("b")));
+  } else if (own && url.pathname.startsWith("/assets/img/")) {
+    e.respondWith(kept(req, CACHE));
+  } else if ((own && /^\/assets\/(fonts|vendor)\//.test(url.pathname)) || /^https:\/\/(www\.gstatic\.com\/firebasejs|fonts\.(googleapis|gstatic)\.com)\//.test(url.href)) {
+    e.respondWith(kept(req, LIB));
   }
 });
 

@@ -2,7 +2,7 @@
 //   1. copy shared/          (modules, styles, images used by both sites)
 //   2. overlay sites/<site>/public/   (that site's own pages and files win)
 //   3. run sites/<site>/<hook>.mjs    (pre-render HTML, sitemap, llms.txt …)
-//   4. stamp every local .js/.css URL with ?v=<content hash> so browsers never
+//   4. stamp every local .js/.css URL with ?b=<content hash> so browsers never
 //      mix cached modules from two deployments (that silently breaks all JS)
 //
 //   node scripts/build.mjs portfolio | hub | all
@@ -72,7 +72,10 @@ async function stampVersions(dir) {
   for (const f of code) {
     const src = await readFile(f, "utf8");
     const re = f.endsWith(".html") ? HTML_REF : JS_SPEC;
-    const out = src.replace(re, (_, pre, q, spec) => `${pre}${q}${spec}?v=${v}${q}`);
+    // (?b= and not ?v=: service workers from before December 2026 stored any ?v= file without checking it.)
+    // Each file also says which build it belongs to. While a deploy rolls out, a server can answer a new address with
+    // an old file; the service worker (pwa-sw.js) uses this mark to refuse it.
+    const out = src.replace(re, (_, pre, q, spec) => `${pre}${q}${spec}?b=${v}${q}`) + (f.endsWith(".html") ? "" : `\n/*pj-build:${v}*/\n`);
     if (out !== src) await writeFile(f, out);
   }
   // Guard: fail the build if any local module import was left unversioned.
@@ -80,7 +83,27 @@ async function stampVersions(dir) {
     const left = (await readFile(f, "utf8")).match(new RegExp(String.raw`(?:\bfrom\s*|\bimport\s*\(\s*)["']${LOCAL}["']`, "g"));
     if (left) throw new Error(`Unversioned import in ${f}: ${left[0]}`);
   }
+  await writeAppFiles(dir, v);
   return v;
+}
+
+// version.json: the live version, and every file each installable app needs, so a new version is stored whole or not at all.
+const APPS = { admin: "/admin/", portal: "/portal/" };
+async function writeAppFiles(dir, v) {
+  const apps = {};
+  for (const [app, scope] of Object.entries(APPS)) {
+    const seen = new Set();
+    const visit = async path => {
+      let src; try { src = await readFile(join(dir, path), "utf8"); } catch { return; }      // e.g. the sample data, removed from the live build
+      if (seen.has(path)) return;
+      seen.add(path);
+      for (const m of src.matchAll(new RegExp(String.raw`(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\s(?:src|href)=)["']([^"'?#\s]+\.(?:js|css))\?b=${v}["']`, "g"))) await visit(new URL(m[1], `http://x${path}`).pathname);
+    };
+    await visit(`${scope}index.html`);
+    seen.delete(`${scope}index.html`);
+    if (seen.size) apps[app] = [...seen].sort();
+  }
+  await writeFile(join(dir, "version.json"), JSON.stringify({ version: v, apps }));
 }
 
 // Node 18-compatible recursive count (Cloudflare's default build image).

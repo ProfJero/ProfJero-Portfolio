@@ -20,6 +20,7 @@ if (isDemo()) document.querySelector('link[rel="manifest"]')?.setAttribute("href
 else if (CAN_DEMO) { $("#login-msg").insertAdjacentHTML("afterend", '<button type="button" class="btn btn-ghost btn-sm" id="l-sample">Open the sample admin</button>'); $("#l-sample").onclick = startDemo; }
 initPWA({
   app: "admin", scope: "/admin/",
+  synced: () => fb.waitForPendingWrites(fb.db).then(() => true),      // unsynced entries first, then the new version
   onIOSHelp: () => openDialog({ title: "Install the admin app", body: `<p>On iPhone or iPad, open this page in <b>Safari</b>, tap <b>Share</b> <i class="fa-solid fa-arrow-up-from-bracket"></i>, then <b>Add to Home Screen</b>.</p>` })
 });
 
@@ -68,7 +69,7 @@ async function route() {
     current = mod;
     await mod.render(view, { name: key, params: rest });
   } catch (e) {
-    console.error(e);
+    console.error(e); dispatchEvent(new Event("pj:stale"));      // perhaps a newer version is live
     view.innerHTML = `<div class="callout warn"><i class="fa-solid fa-triangle-exclamation"></i><div><strong>Couldn't load this page.</strong><br>${esc(e.message)}<br><span class="small">If this says “Missing or insufficient permissions”, publish the security rules from <code class="k">firestore.rules</code> (see ADMIN-GUIDE.md).</span></div></div>`;
   }
   view.focus({ preventScroll: true });

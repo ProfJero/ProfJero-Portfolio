@@ -335,7 +335,7 @@ main[data-studio] .process { grid-template-columns: repeat(auto-fit, minmax(min(
   .tab-more .danger, .tab-more .danger i { color: #C53030; }
   [data-theme="dark"] .tab-more .danger, [data-theme="dark"] .tab-more .danger i { color: #FCA5A5; }
   body[data-ptab] .to-top { bottom: calc(82px + env(safe-area-inset-bottom)); }
-  body[data-ptab] :is(.toasts, .toast-wrap, #toasts) { bottom: calc(78px + env(safe-area-inset-bottom)); }
+  body[data-ptab] :is(.toasts, .toast-wrap, #toasts, .pj-update) { bottom: calc(78px + env(safe-area-inset-bottom)); }
   body[data-ptab] .wa-float, body[data-ptab] .cz-toggle { display: none; }
 }
 .demo-bar { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin-top: 14px; padding: 10px 16px; border-radius: 12px; background: color-mix(in srgb, var(--amber) 16%, var(--surface)); border: 1px solid color-mix(in srgb, var(--amber) 45%, transparent); font-size: .88rem; color: var(--text); }

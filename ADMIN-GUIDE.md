@@ -368,3 +368,9 @@ The sender name on every portal SMS is `SMS_SENDER` in `shared/assets/js/config.
 - **Disputes:** the bell rings until Paystack closes the dispute. Answer it in Paystack before the date shown. The invoice changes only if money is refunded.
 - **Previews** keep their own test records (`preview_…`) and can never change a real invoice.
 - **Tests:** `npm run test:portal-api`, `npm run test:payments`, `npm run test:rules`.
+
+## New versions of the admin and the client portal
+- Both check for a new version every 5 minutes, and when you come back to the tab. When every new file has arrived, a bar says **New version available: Tap to refresh**. "Later" hides it for 4 hours. Opening or reloading the page always gets the newest version.
+- **Nothing is lost.** The refresh waits until the database has confirmed every change. If you're offline, it says so and refreshes once they're saved. If you've typed something that isn't saved, it asks first.
+- **Don't clear site data while the admin says "waiting to sync".** Those entries are stored in the browser until they sync, and clearing removes them. A normal reload is safe.
+- For developers: `scripts/build.mjs` marks each JS/CSS file with its build and writes `version.json`; `pwa-sw.js` stores a version only when every file carries the right mark; `pwa.js` shows the bar.
