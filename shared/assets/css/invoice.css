@@ -78,6 +78,9 @@
   .inv-meta td { text-align: left; } .inv-totals { width: 100%; }
   .inv-items .c-n, .inv-items .c-r { display: none; }
 }
+@media (max-width: 420px) {
+  .inv-items th, .inv-items td { padding-inline: 6px; letter-spacing: 0; } .inv-items .c-q { width: 48px; } .inv-items .c-a { width: 78px; }
+}
 @media print {
   @page { size: A4; margin: 12mm; }
   html, body { background: #fff !important; }

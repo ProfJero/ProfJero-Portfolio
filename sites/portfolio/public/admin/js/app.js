@@ -39,7 +39,8 @@ async function route() {
   const key = VIEWS[name] ? name : "dashboard";
   const item = ITEMS[key];
   markActive(key);
-  document.body.classList.remove("side-open");
+  drawer(false, false);
+  $("#page-group").textContent = NAV.find(g => g.id === item.group).label;
   $("#page-title").textContent = item.label; $("#view-title").textContent = item.label;
   document.title = `${item.label} · ProfJero Admin`;
   // Fresh element per route so listeners a view attached don't leak into the next one.
@@ -74,102 +75,129 @@ addEventListener("hashchange", () => {
 });
 addEventListener("beforeunload", e => { if (document.querySelector(".is-dirty")) { e.preventDefault(); e.returnValue = ""; } });
 
-$("#menu-btn").addEventListener("click", () => document.body.classList.toggle("side-open"));
-document.addEventListener("click", e => { if (document.body.classList.contains("side-open") && !e.target.closest(".sidebar, #menu-btn")) document.body.classList.remove("side-open"); });
-
-// ---------- Sidebar: grouped, collapsible, searchable, with a slim "rail" mode ----------
+// ---------- Menu ----------
+// Sections (Overview, Clients & sales…) hold pages. One section is open at a time, and the one you are
+// in opens by itself. On wide screens the menu can shrink to icons: a section's pages then open beside it.
+// Below 960px it is a drawer.
 const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } } };
-let openGroups = store.get("pj_nav_open_v2", {});
+const narrow = matchMedia("(max-width: 960px)"), snug = matchMedia("(max-width: 1180px)");
 const badgeCounts = {};
+const groups = () => $$("#side-nav .nav-group"), isRail = () => document.body.classList.contains("nav-rail-on");
+
+function drawer(open, refocus = true) {
+  const was = document.body.classList.contains("side-open"); if (was === open) return;
+  document.body.classList.toggle("side-open", open);
+  $("#menu-btn").setAttribute("aria-expanded", open);
+  if (open) $("#side-close").focus({ preventScroll: true }); else if (refocus && narrow.matches) $("#menu-btn").focus({ preventScroll: true });
+}
+$("#menu-btn").addEventListener("click", () => drawer(true));
+$("#side-close").addEventListener("click", () => drawer(false));
+document.addEventListener("click", e => {
+  if (!e.target.closest(".sidebar, #menu-btn")) drawer(false);
+  if (!e.target.closest(".nav-group")) flyout(null);
+});
+$("#sidebar").addEventListener("keydown", e => {       // keep Tab inside the open drawer
+  if (e.key !== "Tab" || !document.body.classList.contains("side-open") || !narrow.matches) return;
+  const list = $$("a[href], button, input", $("#sidebar")).filter(x => x.offsetParent && getComputedStyle(x).visibility !== "hidden"), first = list[0], last = list.at(-1);
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+});
 
 function renderNav() {
   const nav = $("#side-nav");
   nav.innerHTML = NAV.map(g => {
     const items = g.items.filter(i => allowed(state.access, i));
     if (!items.length) return "";
-    const scopes = [...new Set(items.map(i => i.scope))];
-    const scope = scopes.length === 1 ? scopes[0] : "mixed";
-    const open = openGroups[g.id] === true;
-    return `<section class="nav-group${open ? " open" : ""}" data-group="${g.id}">
-      <button class="nav-group-head" type="button" aria-expanded="${open}" aria-controls="ng-${g.id}" data-tip="${esc(g.label)}">
-        <i class="${g.icon} g-icon"></i><span class="g-label">${esc(g.label)}</span>
-        ${scope !== "mixed" ? `<span class="scope-dot ${scope}" title="${esc(SCOPES[scope].title)}"></span>` : ""}
-        <span class="group-badge" data-gbadge="${g.id}" hidden></span><i class="fa-solid fa-chevron-down chev"></i>
+    return `<section class="nav-group" data-group="${g.id}" aria-label="${esc(g.label)}">
+      <button class="nav-group-head" type="button" aria-expanded="false" aria-controls="ng-${g.id}" data-tip="${esc(g.label)}">
+        <i class="${g.icon} g-icon" aria-hidden="true"></i><span class="g-label">${esc(g.label)}</span>
+        <span class="group-badge" data-gbadge="${g.id}" hidden></span><i class="fa-solid fa-chevron-down chev" aria-hidden="true"></i>
       </button>
-      <div class="nav-group-body" id="ng-${g.id}"><div class="nav-group-inner">
-        ${items.map(i => `<a class="side-link" href="#/${i.key}" data-key="${i.key}" data-tip="${esc(i.label)}" data-label="${esc(i.label.toLowerCase())}">
-          <i class="${i.icon}"></i><span class="l-text">${esc(i.label)}</span>
-          <span class="scope-tag ${i.scope}" title="${esc(SCOPES[i.scope].title)}">${SCOPES[i.scope].label}</span>
+      <div class="nav-group-body" id="ng-${g.id}"><div class="fly-title" aria-hidden="true">${esc(g.label)}</div><div class="nav-group-inner">
+        ${items.map(i => `<a class="side-link" href="#/${i.key}" data-key="${i.key}" data-label="${esc(`${i.label} ${g.label}`.toLowerCase())}">
+          <i class="${i.icon}" aria-hidden="true"></i><span class="l-text">${esc(i.label)}</span>
+          ${["hubsite", "portfolio"].includes(g.id) ? `<span class="scope-tag ${i.scope}" title="${esc(SCOPES[i.scope].title)}">${SCOPES[i.scope].label}</span>` : ""}
           ${i.badge ? `<span class="side-badge" id="badge-${i.badge}" data-n="0"></span>` : ""}
         </a>`).join("")}
       </div></div>
     </section>`;
-  }).join("") + '<p class="nav-empty muted small" hidden>No page matches.</p>';
+  }).join("") + '<p class="nav-empty small" role="status" hidden>No page matches.</p>';
   Object.entries(badgeCounts).forEach(([k, n]) => setBadge(k, n));
 }
 
 function markActive(key) {
-  $$("#side-nav .side-link").forEach(a => a.classList.toggle("active", a.dataset.key === key));
-
+  $$("#side-nav .side-link").forEach(a => { const on = a.dataset.key === key; a.classList.toggle("active", on); on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); });
+  groups().forEach(g => g.classList.toggle("has-current", g.dataset.group === ITEMS[key].group));
+  flyout(null); openOnly(ITEMS[key].group);
 }
-
-function toggleGroup(g, open = !g.classList.contains("open"), remember = true) {
-  g.classList.toggle("open", open);
-  $(".nav-group-head", g).setAttribute("aria-expanded", open);
-  if (remember) { openGroups[g.dataset.group] = open; store.set("pj_nav_open_v2", openGroups); }
+/** Opens one section and closes the others ("" closes all). */
+function openOnly(id) {
+  groups().forEach(g => { const on = g.dataset.group === id; g.classList.toggle("open", on); if (!isRail()) $(".nav-group-head", g).setAttribute("aria-expanded", on); });
+}
+/** Slim menu: shows one section's pages beside the icons (null hides them). */
+function flyout(g) {
+  groups().forEach(x => { x.classList.toggle("fly", x === g); if (isRail()) $(".nav-group-head", x).setAttribute("aria-expanded", x === g); });
+  if (!g) return;
+  tip.classList.remove("show");
+  const body = $(".nav-group-body", g); body.style.setProperty("--fly-top", "12px");
+  body.style.setProperty("--fly-top", `${Math.max(12, Math.min(g.getBoundingClientRect().top - 4, innerHeight - body.offsetHeight - 12))}px`);
 }
 
 $("#side-nav").addEventListener("click", e => {
-  const head = e.target.closest(".nav-group-head");
-  if (!head) return;
-  if (document.body.classList.contains("nav-rail")) { setRail(false); toggleGroup(head.closest(".nav-group"), true); return; }
-  toggleGroup(head.closest(".nav-group"));
+  const g = e.target.closest(".nav-group-head")?.closest(".nav-group");
+  if (!g) { if (e.target.closest(".side-link")) { flyout(null); drawer(false, false); } return; }
+  if (isRail()) flyout(g.classList.contains("fly") ? null : g);
+  else openOnly(g.classList.contains("open") ? "" : g.dataset.group);
 });
 
-function setRail(on) {
-  document.body.classList.toggle("nav-rail", on);
-  $("#rail-btn").setAttribute("aria-pressed", on);
-  $("#rail-btn").setAttribute("aria-label", on ? "Expand menu" : "Collapse menu");
-  $("#rail-btn").dataset.tip = on ? "Expand menu" : "Collapse menu";
-  store.set("pj_nav_rail", on);
+// The choice is remembered; without one, smaller laptops and tablets start with the slim menu.
+function applyRail() {
+  const on = !narrow.matches && store.get("pj_nav_rail", snug.matches), b = $("#rail-btn");
+  document.body.classList.toggle("nav-rail-on", on);
+  b.setAttribute("aria-label", on ? "Expand menu" : "Collapse menu"); b.dataset.tip = on ? "Expand menu" : "Collapse menu";
+  flyout(null);
+  groups().forEach(g => $(".nav-group-head", g).setAttribute("aria-expanded", !on && g.classList.contains("open")));
 }
-$("#rail-btn").addEventListener("click", () => setRail(!document.body.classList.contains("nav-rail")));
-setRail(store.get("pj_nav_rail", false));
+function setRail(on) { store.set("pj_nav_rail", on); applyRail(); }
+$("#rail-btn").addEventListener("click", () => setRail(!isRail()));
+for (const m of [narrow, snug]) m.addEventListener("change", () => { drawer(false, false); applyRail(); });
 
 // Find a page: filters the menu; Enter opens the first match. Ctrl/⌘+K focuses it.
 $("#nav-q").addEventListener("input", e => {
   const q = e.target.value.trim().toLowerCase();
   let any = false;
-  $$("#side-nav .nav-group").forEach(g => {
+  groups().forEach(g => {
     let hit = false;
     $$(".side-link", g).forEach(a => { const m = !q || a.dataset.label.includes(q); a.hidden = !m; hit ||= m; });
     g.hidden = !hit; any ||= hit;
-    if (q) g.classList.toggle("open", hit); else g.classList.toggle("open", openGroups[g.dataset.group] === true);
+    if (q) { g.classList.toggle("open", hit); $(".nav-group-head", g).setAttribute("aria-expanded", hit); }
   });
+  if (!q) openOnly($("#side-nav .has-current")?.dataset.group || "");
   $(".nav-empty").hidden = any;
 });
 $("#nav-q").addEventListener("keydown", e => {
-  if (e.key === "Enter") { const a = $$("#side-nav .side-link").find(x => !x.hidden && !x.closest(".nav-group").hidden); if (a) { location.hash = a.getAttribute("href"); e.target.value = ""; e.target.dispatchEvent(new Event("input")); e.target.blur(); } }
-  if (e.key === "Escape") { e.target.value = ""; e.target.dispatchEvent(new Event("input")); e.target.blur(); }
+  const clear = () => { e.target.value = ""; e.target.dispatchEvent(new Event("input")); };
+  if (e.key === "Enter") { const a = $$("#side-nav .side-link").find(x => !x.hidden && !x.closest(".nav-group").hidden); if (a) { const to = a.getAttribute("href"); clear(); e.target.blur(); drawer(false, false); location.hash = to; } }
+  if (e.key === "Escape" && e.target.value) { e.stopPropagation(); clear(); }
 });
 addEventListener("keydown", e => {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setRail(false); document.body.classList.add("side-open"); $("#nav-q").focus(); }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && !$("#app").hidden) { e.preventDefault(); if (isRail()) setRail(false); if (narrow.matches) drawer(true); $("#nav-q").focus(); }
+  if (e.key === "Escape") { const g = $("#side-nav .fly"); if (g) { flyout(null); $(".nav-group-head", g).focus(); } drawer(false); }
 });
 
-// Tooltips for the slim rail (a fixed element, so the scrolling sidebar can't clip it).
+// Tooltips for the slim menu (a fixed element, so the scrolling sidebar can't clip it).
 const tip = Object.assign(document.createElement("div"), { className: "nav-tip", role: "tooltip" });
 document.body.append(tip);
 $("#sidebar").addEventListener("pointerover", e => {
   const el = e.target.closest("[data-tip]");
-  if (!el || !document.body.classList.contains("nav-rail") || matchMedia("(max-width: 960px)").matches) return;
+  if (!el || !isRail() || el.closest(".fly")) return;
   const r = el.getBoundingClientRect();
-  const n = el.querySelector(".side-badge")?.dataset.n;
-  tip.textContent = el.dataset.tip + (Number(n) ? ` (${n})` : "");
-  tip.style.left = `${r.right + 10}px`; tip.style.top = `${r.top + r.height / 2 - 15}px`;
+  tip.textContent = el.dataset.tip;
+  tip.style.left = `${r.right + 12}px`; tip.style.top = `${r.top + r.height / 2 - 15}px`;
   tip.classList.add("show");
 });
 $("#sidebar").addEventListener("pointerout", e => { if (!e.relatedTarget?.closest?.("[data-tip]")) tip.classList.remove("show"); });
-$("#sidebar").addEventListener("scroll", () => tip.classList.remove("show"), { passive: true });
+$("#sidebar").addEventListener("scroll", () => { tip.classList.remove("show"); flyout(null); }, { passive: true });
+applyRail();
 
 export function setBadge(key, n) {
   badgeCounts[key] = n;
