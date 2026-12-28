@@ -1,17 +1,17 @@
-import { $, $$, fb, esc, fmtDate, emptyState, confirmDialog, toast, downloadCsv } from "../core.js";
+import { $, $$, fb, esc, fmtDate, emptyState, confirmDialog, toast, downloadCsv, exportData, canExport } from "../core.js";
 import { timeAgo, initials, hueFrom } from "/assets/js/utils.js";
 
 let unsub = null;
 export function destroy() { unsub?.(); unsub = null; }
 
 export async function render(view, { params }) {
-  let all = [], filter = "inbox", q = "", selected = params[0] || null;
+  let all = [], filter = params[0] === "waitlist" ? "waitlist" : "inbox", q = "", selected = params[0] === "waitlist" ? null : params[0] || null;
   view.innerHTML = `
     <div class="toolbar">
       <div class="pill-tabs" id="m-tabs"></div>
       <label class="search"><i class="fa-solid fa-magnifying-glass"></i><input id="m-q" type="search" placeholder="Search name, email, message…"></label>
       <span class="spacer"></span>
-      <button class="btn btn-ghost btn-sm" id="m-export"><i class="fa-solid fa-file-csv"></i> Export CSV</button>
+      ${canExport() ? '<button class="btn btn-ghost btn-sm" id="m-export"><i class="fa-solid fa-file-csv"></i> Export CSV</button>' : ""}
     </div>
     <div class="inbox" id="inbox"><div class="inbox-list" id="m-list"></div><div class="inbox-detail" id="m-detail"></div></div>`;
 
@@ -88,7 +88,7 @@ export async function render(view, { params }) {
   });
   view.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.closest(".msg-item")) e.target.click(); });
   $("#m-q").addEventListener("input", e => { q = e.target.value.trim().toLowerCase(); paint(); });
-  $("#m-export").addEventListener("click", () => downloadCsv(`messages-${new Date().toISOString().slice(0, 10)}.csv`, all.map(({ id, ...m }) => ({ id, ...m }))));
+  $("#m-export")?.addEventListener("click", () => exportData("the inbox messages", all.length, () => downloadCsv(`messages-${new Date().toISOString().slice(0, 10)}.csv`, all.map(({ id, ...m }) => ({ id, ...m })))));
 
   unsub = fb.onSnapshot(fb.query(fb.collection(fb.db, "messages"), fb.orderBy("createdAt", "desc"), fb.limit(500)), snap => {
     all = snap.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }) }));

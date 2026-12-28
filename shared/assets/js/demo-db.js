@@ -1,4 +1,5 @@
-// Test client account for reviewing the portal on a PREVIEW address.
+// Test account for reviewing the client portal (Hub) or the admin (portfolio) on a PREVIEW address.
+// The records come from each website's own demo-data.js.
 // It stands in for ./firebase.js with a small database kept only in this browser, so nothing
 // is read from or written to the real one. Loaded by store.js only when preview.js says so;
 // scripts/build.mjs leaves this file out of the live site.
@@ -55,7 +56,7 @@ export const query = (q, ...parts) => ({ ...q, parts: [...(q.parts || []), ...pa
 
 const snapOf = (path, value) => ({ id: path.split("/").pop(), ref: { kind: "doc", path, id: path.split("/").pop() }, exists: () => value !== undefined, data: () => value === undefined ? undefined : thaw(freeze(value)), metadata: { hasPendingWrites: false, fromCache: false } });
 const field = (v, f) => f.split(".").reduce((o, k) => o?.[k], v);
-const TEST = { "==": (a, b) => a === b, "!=": (a, b) => a !== b, in: (a, b) => b.includes(a), ">": (a, b) => +a > +b, ">=": (a, b) => +a >= +b, "<": (a, b) => +a < +b, "<=": (a, b) => +a <= +b };
+const TEST = { "==": (a, b) => a === b, "!=": (a, b) => a !== b, in: (a, b) => b.includes(a), ">": (a, b) => a > b, ">=": (a, b) => a >= b, "<": (a, b) => a < b, "<=": (a, b) => a <= b };
 
 function run(q) {
   let rows = Object.entries(docs).filter(([p]) => { const s = p.split("/"); s.pop(); return q.group ? s.at(-1) === q.group : s.join("/") === q.path; });
@@ -128,12 +129,14 @@ export const auth = { currentUser: user };
 export const app = {};
 export const onAuthStateChanged = (_, cb) => { setTimeout(() => cb(user), 0); return () => { }; };
 export const currentUser = async () => user;
-export const signOut = async () => { localStorage.removeItem("pj_demo"); location.assign("/portal/"); };
+export const signOut = async () => { localStorage.removeItem("pj_demo"); location.assign(location.pathname.startsWith("/admin") ? "/admin/" : "/portal/"); };
 export const updateProfile = async (u, p) => { Object.assign(u, p); };
 export const sendEmailVerification = async () => { };
 export const sendPasswordResetEmail = async () => { };
 const off = async () => { throw new Error("This isn't available in the test account."); };
 export const signInAnonymously = off, signInWithPopup = off, signInWithEmailAndPassword = off, createUserWithEmailAndPassword = off, updatePassword = off, reauthenticateWithCredential = off, reauthenticateWithPopup = off, linkWithCredential = off;
+// Two-step sign-in belongs to the real sign-in, so the sample account has none.
+export const multiFactor = () => ({ enrolledFactors: [] }), getMultiFactorResolver = () => null, TotpMultiFactorGenerator = {};
 export class GoogleAuthProvider { }
 export class EmailAuthProvider { }
 export const startAnalytics = () => { };

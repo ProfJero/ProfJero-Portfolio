@@ -4,8 +4,12 @@ import { initTheme } from "/assets/js/ui.js";
 import { SITE } from "/assets/js/config.js";
 import { avatar } from "/assets/js/render.js";
 import { initPWA } from "/assets/js/pwa.js";
+import { markTestInvoiceOnce } from "./views/invoices.js";
 import { NAV, ITEMS, SCOPES, accessFor, allowed } from "./nav.js";
-import { startAlerts } from "./alerts.js";
+import { startAlerts, stopAlerts } from "./alerts.js";
+import { loadSecurity } from "./views/security.js";
+import { needsCode, finishWithCode, codeError, askCodeWith, adminApi, enrolled, usedCode, setUp } from "./two-step.js";
+import { idleMinutes, expired, startIdle, stopIdle, forget } from "./idle.js";
 
 initTheme();
 initPWA({
@@ -18,7 +22,7 @@ const VIEWS = {
   posts: () => import("./views/posts.js"), comments: () => import("./views/comments.js"),
   projects: () => import("./views/collections.js"), studios: () => import("./views/collections.js"), skills: () => import("./views/collections.js"),
   testimonials: () => import("./views/collections.js"), experience: () => import("./views/collections.js"), team: () => import("./views/collections.js"),
-  bookings: () => import("./views/requests.js"), orders: () => import("./views/requests.js"), invoices: () => import("./views/invoices.js"),
+  bookings: () => import("./views/requests.js"), orders: () => import("./views/requests.js"), invoices: () => import("./views/invoices.js"), reports: () => import("./views/reports.js"), audit: () => import("./views/audit.js"),
   clients: () => import("./views/clients.js"), clientProjects: () => import("./views/collections.js"), chat: () => import("./views/chat.js"),
   reviews: () => import("./views/reviews.js"), products: () => import("./views/collections.js"), hub: () => import("./views/hubsettings.js"),
   profile: () => import("./views/profile.js"), media: () => import("./views/media.js"), subscribers: () => import("./views/subscribers.js"),
@@ -36,7 +40,7 @@ async function route() {
   const item = ITEMS[key];
   markActive(key);
   document.body.classList.remove("side-open");
-  $("#page-title").textContent = item.label;
+  $("#page-title").textContent = item.label; $("#view-title").textContent = item.label;
   document.title = `${item.label} · ProfJero Admin`;
   // Fresh element per route so listeners a view attached don't leak into the next one.
   const old = $("#view"), view = old.cloneNode(false);
@@ -192,7 +196,56 @@ function showLogin(msg = "") {
   $("#boot").hidden = true;
   $("#app").hidden = true;
   $("#login").hidden = false;
+  $("#login-main").hidden = false; $("#login-step").hidden = true; $("#login-step").innerHTML = "";
   $("#login-msg").innerHTML = msg;
+}
+
+// ---------- Two-step sign-in ----------
+/** A second card in place of the sign-in form: a code, a recovery code, or first-time set-up. */
+function loginStep(html) {
+  $("#boot").hidden = true; $("#app").hidden = true; $("#login").hidden = false; $("#login-main").hidden = true;
+  const box = $("#login-step"); box.hidden = false; box.innerHTML = html; box.querySelector("input")?.focus(); return box;
+}
+function askCode(error, first) {
+  const box = loginStep(`<h1>Enter your code</h1><p class="muted">Open your authenticator app and enter the 6-digit code for ProfJero Admin.</p>
+    <form class="fields" style="grid-template-columns:1fr" novalidate><div class="f"><label for="l-code">Code</label><input id="l-code" class="two-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></div><button class="btn btn-primary btn-block" type="submit">Sign in</button></form>
+    <p class="small muted" id="step-msg" style="margin-top:14px" role="alert"></p>
+    <div class="btn-row"><button type="button" class="btn btn-ghost btn-sm" data-lost>Lost your phone?</button><button type="button" class="btn btn-ghost btn-sm" data-back>Back</button></div>`);
+  $("[data-back]", box).onclick = () => showLogin(); $("[data-lost]", box).onclick = () => useRecovery(error, first);
+  $("form", box).onsubmit = async e => {
+    e.preventDefault(); const b = $("form button", box); b.disabled = true;
+    try { await finishWithCode(fb, error, $("#l-code").value); } catch (err) { b.disabled = false; $("#step-msg").textContent = codeError(err); $("#l-code").select(); }
+  };
+}
+function useRecovery(error, first) {
+  const box = loginStep(`<h1>Use a recovery code</h1><p class="muted">Enter one of the codes you saved. It removes the lost phone, and all your old recovery codes stop working. You then set up a new phone.</p>
+    <form class="fields" style="grid-template-columns:1fr" novalidate><div class="f"><label for="l-rec">Recovery code</label><input id="l-rec" autocomplete="off" autocapitalize="characters" placeholder="XXXX-XXXX-XXXX" required></div><button class="btn btn-primary btn-block" type="submit">Continue</button></form>
+    <p class="small muted" id="step-msg" style="margin-top:14px" role="alert"></p><button type="button" class="btn btn-ghost btn-sm" data-back>Back</button>`);
+  $("[data-back]", box).onclick = () => askCode(error, first);
+  $("form", box).onsubmit = async e => {
+    e.preventDefault(); const b = $("form button", box); b.disabled = true;
+    try { await adminApi(fb, "recover", { ...first(), code: $("#l-rec").value }); showLogin("Your old phone was removed. Sign in again to set up the new one."); }
+    catch (err) { b.disabled = false; $("#step-msg").textContent = err.message; }
+  };
+}
+/** "Is it you?" checks inside the admin also need a code. */
+askCodeWith(async finish => {
+  let result = null;
+  await openDialog({ title: "Enter your code", size: "narrow", body: '<div class="f"><label for="cid-code">6-digit code from your authenticator app</label><input id="cid-code" class="input two-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7"></div><p class="form-msg error" id="cid-msg" role="alert"></p>',
+    onOpen: b => setTimeout(() => $("#cid-code", b)?.focus(), 50),
+    actions: [{ label: "Cancel", value: null, cls: "btn-ghost" }, { label: "Confirm", value: "ok", cls: "btn-primary", handler: async b => { try { result = await finish($("#cid-code", b).value); } catch (e) { $("#cid-msg", b).textContent = codeError(e); return false; } } }] });
+  return result;
+});
+const leave = async msg => { stopIdle(); stopAlerts(); subs.splice(0).forEach(f => f()); forget(); state.access = null; pendingMsg = msg; await fb.signOut(fb.auth); };
+let pendingMsg = "";
+/** True when this admin may go in. Otherwise shows what they have to do first. */
+async function secondStep(u, sec) {
+  if (sec.requireMfa !== true || await usedCode(u)) return true;
+  if (enrolled(fb, u)) { await leave("Please sign in again with a code from your authenticator app."); return false; }
+  const box = loginStep('<h1>Set up two-step sign-in</h1><p class="muted">Every admin needs it. It takes about two minutes.</p><div data-setup></div><button type="button" class="btn btn-ghost btn-sm" data-out style="margin-top:16px">Sign out</button>');
+  $("[data-out]", box).onclick = () => leave("");
+  setUp(fb, $("[data-setup]", box), { done: async () => { await u.getIdToken(true); if (await usedCode(u)) location.reload(); else leave("Two-step sign-in is on. Sign in again with a code from your app."); } });
+  return false;
 }
 
 function paintUserChip() {
@@ -204,6 +257,9 @@ export function refreshIdentity() { paintUserChip(); }
 
 const subs = [];
 async function startApp(u, rec) {
+  const sec = await loadSecurity(), minutes = idleMinutes(sec.idleMinutes);
+  if (expired(minutes)) return leave(`You were signed out after ${minutes} minutes without activity.`);
+  if (!await secondStep(u, sec)) return;
   state.user = u;
   state.access = accessFor(u.email.toLowerCase(), SITE.ownerEmail, rec);
   if (state.access.owner && !state.access.name) {
@@ -249,12 +305,14 @@ async function startApp(u, rec) {
     document.title = document.title.replace(/^\(\d+\) /, "");
     if (n) document.title = `(${n}) ${document.title}`;
   });
+  startIdle(minutes, () => { document.querySelectorAll(".is-dirty").forEach(e => e.classList.remove("is-dirty")); leave("You were signed out because there was no activity."); });
+  if (state.access.owner) markTestInvoiceOnce();
   startAlerts({ onCount: n => { setBadge("alerts", n); const c = $("#bell-count"); c.textContent = n > 99 ? "99+" : n; c.hidden = !n; } });
   route();
 }
 
 fb.onAuthStateChanged(fb.auth, async u => {
-  if (!u || u.isAnonymous) return showLogin();
+  if (!u || u.isAnonymous) { const m = pendingMsg; pendingMsg = ""; return showLogin(esc(m)); }
   const rec = await adminRecord(u);
   if (rec) return startApp(u, rec);
   if (!u.emailVerified && u.providerData.some(p => p.providerId === "password")) {
@@ -267,15 +325,27 @@ fb.onAuthStateChanged(fb.auth, async u => {
 });
 
 $("#login-google").addEventListener("click", async () => {
-  try { await fb.signInWithPopup(fb.auth, new fb.GoogleAuthProvider()); }
-  catch (e) { if (e.code !== "auth/popup-closed-by-user") $("#login-msg").textContent = friendly(e); }
+  try { forget(); await fb.signInWithPopup(fb.auth, new fb.GoogleAuthProvider()); }
+  catch (e) { if (needsCode(e)) return askCode(e, () => ({ email: e.customData?.email || e.customData?._tokenResponse?.email || "", googleToken: fb.GoogleAuthProvider.credentialFromError(e)?.idToken || "" })); if (e.code !== "auth/popup-closed-by-user") $("#login-msg").textContent = friendly(e); }
 });
 $("#login-form").addEventListener("submit", async e => {
   e.preventDefault();
   const btn = $("#login-form button");
   btn.disabled = true;
-  try { await fb.signInWithEmailAndPassword(fb.auth, $("#l-email").value.trim(), $("#l-pass").value); }
-  catch (err) { $("#login-msg").textContent = friendly(err); }
+  const email = $("#l-email").value.trim(), password = $("#l-pass").value;
+  try {
+    const { wait } = await adminApi(fb, "signin", { email }).catch(err => ({ wait: err.wait }));   // if the counter can't be reached, Firebase's own limit still applies
+    if (wait) { $("#login-msg").textContent = tooMany(wait); return; }
+    forget(); await fb.signInWithEmailAndPassword(fb.auth, email, password);
+  }
+  catch (err) {
+    if (needsCode(err)) return askCode(err, () => ({ email, password }));
+    $("#login-msg").textContent = friendly(err);
+    if (["auth/invalid-credential", "auth/invalid-login-credentials", "auth/wrong-password", "auth/user-not-found", "auth/too-many-requests"].includes(err.code)) {
+      const r = await adminApi(fb, "signin", { email, failed: true }).catch(() => ({}));
+      if (r.wait) $("#login-msg").textContent = tooMany(r.wait); else if (r.left <= 2) $("#login-msg").textContent += ` ${r.left} ${r.left === 1 ? "try" : "tries"} left.`;
+    }
+  }
   finally { btn.disabled = false; }
 });
 $("#forgot").addEventListener("click", async e => {
@@ -285,8 +355,9 @@ $("#forgot").addEventListener("click", async e => {
   try { await fb.sendPasswordResetEmail(fb.auth, email); $("#login-msg").textContent = "Password reset email sent."; }
   catch (err) { $("#login-msg").textContent = friendly(err); }
 });
-$("#logout").addEventListener("click", async () => { if (guardLeave()) { await fb.signOut(fb.auth); location.hash = ""; } });
+$("#logout").addEventListener("click", async () => { if (guardLeave()) { document.querySelectorAll(".is-dirty").forEach(e => e.classList.remove("is-dirty")); await leave(""); location.hash = ""; } });
 
+const tooMany = s => `Too many wrong tries. Please wait ${Math.ceil(s / 60)} minute${s > 60 ? "s" : ""}, or use “Continue with Google”.`;
 const WRONG_LOGIN = "Incorrect email or password. If you normally sign in with Google, use “Continue with Google”, or tap “Forgot?” to set a password.";
 
 function friendly(e) {

@@ -1,22 +1,23 @@
 // My account: the name used to greet you, and password management.
 // Password changes always re-check your identity first (Firebase requires a recent sign-in).
 import { $, fb, esc, toast, state, confirmIdentity } from "../core.js";
+import { twoStepCard } from "./security.js";
 import { refreshIdentity } from "../app.js";
 
 const rules = [[p => p.length >= 8, "At least 8 characters"], [p => /[A-Za-z]/.test(p) && /\d/.test(p), "Letters and numbers"], [p => /[^A-Za-z0-9]/.test(p) || p.length >= 12, "A symbol, or 12+ characters"]];
 
 export async function render(view) {
   const u = fb.auth.currentUser;
-  const hasPassword = u.providerData.some(p => p.providerId === "password");
-  const hasGoogle = u.providerData.some(p => p.providerId === "google.com");
+  const hasPassword = (u.providerData || []).some(p => p.providerId === "password");
+  const hasGoogle = (u.providerData || []).some(p => p.providerId === "google.com");
   view.innerHTML = `
     <div class="grid-2" style="align-items:start">
       <section class="card">
         <div class="card-head"><h3><i class="fa-solid fa-user" style="color:var(--brand)"></i> Your profile</h3><p class="muted small" style="margin:4px 0 0">Your name is used to greet you and to sign your chat replies.</p></div>
         <form id="acc-form" class="fields" style="grid-template-columns:1fr" novalidate>
           <div class="f"><label for="acc-name">Your name</label><input id="acc-name" class="input" maxlength="80" value="${esc(state.access.name || u.displayName || "")}" placeholder="e.g. Benjamin Amoako"></div>
-          <div class="f"><label>Email</label><input class="input" value="${esc(u.email)}" disabled></div>
-          <div class="f"><label>Role</label><input class="input" value="${esc(state.access.roleLabel)}" disabled></div>
+          <div class="f"><label>Email</label><input class="input" aria-label="Email" value="${esc(u.email)}" disabled></div>
+          <div class="f"><label>Role</label><input class="input" aria-label="Role" value="${esc(state.access.roleLabel)}" disabled></div>
           <div><button class="btn btn-primary btn-sm" type="submit"><i class="fa-solid fa-floppy-disk"></i> Save name</button></div>
         </form>
         <div class="signin-methods">
@@ -36,7 +37,9 @@ export async function render(view) {
           <div><button class="btn btn-primary btn-sm" type="submit"><i class="fa-solid fa-shield-halved"></i> ${hasPassword ? "Change password" : "Add password"}</button></div>
         </form>
       </section>
+      <section class="card" id="two-card"></section>
     </div>`;
+  twoStepCard($("#two-card"));
 
   $("#acc-form").addEventListener("submit", async e => {
     e.preventDefault();

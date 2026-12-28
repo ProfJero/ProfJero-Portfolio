@@ -1,10 +1,12 @@
 // Firestore security rules tests.
 // Run:  npm i -D firebase-tools @firebase/rules-unit-testing firebase
 //       npx firebase emulators:exec --only firestore "node tests/rules.test.mjs"
+import * as fs from "firebase/firestore";
+import { audited } from "../sites/portfolio/public/admin/js/audit.js";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch, increment, serverTimestamp, collection, getDocs, query, where, orderBy, deleteField } from "firebase/firestore";
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch, increment, serverTimestamp, collection, getDocs, query, where, orderBy, limit, deleteField } from "firebase/firestore";
 
 const env = await initializeTestEnvironment({
   projectId: "jerohub-1",
@@ -300,6 +302,48 @@ console.log("Photos");
 const photo = "data:image/jpeg;base64," + "A".repeat(60000);
 await t("client saves a profile photo (data URL)", () => assertSucceeds(setDoc(doc(alice, "users/alice"), { name: "Alice", email: "a@x.com", photo }, { merge: true })));
 await t("oversized photo rejected", () => assertFails(setDoc(doc(alice, "users/alice"), { name: "Alice", photo: "data:image/jpeg;base64," + "A".repeat(210000) }, { merge: true })));
+
+console.log("Admin portal: audit log, test data, top pages and two-step sign-in");
+const log = (by, o = {}) => ({ by, ts: serverTimestamp(), action: "edited", area: "invoices", record: "x", label: "Invoice INV-1", text: "Invoice INV-1 edited", changes: [{ field: "a", from: "1", to: "2" }], ...o });
+const OWNER = "profjero947@gmail.com", ownerCode = env.authenticatedContext("owner", { email: OWNER, email_verified: true, firebase: { sign_in_second_factor: "totp" } }).firestore();
+const deskCode = env.authenticatedContext("desk", { ...{ email: "desk@gmail.com", email_verified: true }, firebase: { sign_in_second_factor: "totp" } }).firestore();
+await t("a change and its log entry are saved together", () => assertSucceeds((() => { const b = writeBatch(owner); b.set(doc(owner, "products/p9"), { name: "Mug" }); b.set(doc(owner, "adminLog/l1"), log(OWNER, { area: "products" })); return b.commit(); })()));
+await t("an admin logs under their own name", () => assertSucceeds(setDoc(doc(desk, "adminLog/l2"), log("desk@gmail.com"))));
+await t("an admin cannot log as someone else", () => assertFails(setDoc(doc(desk, "adminLog/l3"), log(OWNER))));
+await t("an admin cannot choose the time", () => assertFails(setDoc(doc(desk, "adminLog/l3"), log("desk@gmail.com", { ts: new Date(2020, 1, 1) }))));
+await t("no unknown fields and no huge entries", async () => { await assertFails(setDoc(doc(desk, "adminLog/l3"), log("desk@gmail.com", { extra: 1 }))); await assertFails(setDoc(doc(desk, "adminLog/l3"), log("desk@gmail.com", { changes: Array(41).fill({}) }))); });
+for (const [who, db] of [["client", alice], ["visitor", anon]]) await t(`${who} cannot write or read the log`, async () => { await assertFails(setDoc(doc(db, "adminLog/l4"), log("a@x.com"))); await assertFails(getDoc(doc(db, "adminLog/l1"))); });
+await t("only the super admin reads the log", async () => { await assertSucceeds(getDocs(query(collection(owner, "adminLog"), orderBy("ts", "desc")))); await assertFails(getDoc(doc(desk, "adminLog/l2"))); });
+await t("nobody edits or deletes an entry, not even the owner", async () => { for (const [d, id] of [[owner, "l1"], [desk, "l2"]]) { await assertFails(updateDoc(doc(d, "adminLog/" + id), { text: "x" })); await assertFails(deleteDoc(doc(d, "adminLog/" + id))); } });
+await t("test accounts: client managers and settings admins only", async () => { await assertSucceeds(setDoc(doc(owner, "private/testAccounts"), { emails: ["me@x.co"] })); await assertFails(setDoc(doc(desk, "private/testAccounts"), { emails: [] })); await assertFails(getDoc(doc(alice, "private/testAccounts"))); });
+await t("the admin's own save code writes the change and its log entry", async () => {
+  const fb = audited({ ...fs, db: owner }, () => OWNER), ref = doc(owner, "invoices/inv_AuditLogTest000000001"), last = async () => (await getDocs(query(collection(owner, "adminLog"), orderBy("ts", "desc"), limit(1)))).docs[0].data();
+  const inv = { number: "INV-9", kind: "invoice", status: "draft", clientName: "Ama", email: "ama@x.co", total: 100, amountPaid: 0, payments: [], items: [{ description: "Site", qty: 1, rate: 100 }], createdAt: serverTimestamp() };
+  await assertSucceeds(fb.setDoc(ref, inv)); assert.equal((await last()).text, "Invoice INV-9 created");
+  await assertSucceeds(fb.updateDoc(ref, { status: "sent", sentVia: "email", updatedAt: serverTimestamp() })); assert.equal((await last()).action, "sent");
+  await assertSucceeds(fb.runTransaction(owner, async tx => { const v = (await tx.get(ref)).data(); tx.update(ref, { payments: [...v.payments, { id: "p1", amount: 40, method: "momo", date: "2026-12-01" }], amountPaid: 40, status: "partial" }); }));
+  const e = await last(); assert.equal(e.text, "Payment of GH₵ 40.00 recorded by hand on Invoice INV-9"); assert.ok(e.changes.some(c => c.field === "status" && c.from === "sent" && c.to === "partial"));
+  await assertSucceeds(fb.setDoc(doc(owner, "admins/audit@gmail.com"), { role: "editor" })); await assertSucceeds(fb.updateDoc(doc(owner, "admins/audit@gmail.com"), { role: "support" })); assert.equal((await last()).action, "role");
+  await assertSucceeds(fb.deleteDoc(doc(owner, "admins/audit@gmail.com"))); assert.equal((await last()).action, "deleted");
+  await assertSucceeds(fb.logAction("exported", "export", "Exported the client list (3)")); assert.equal((await last()).area, "export");
+  await assertSucceeds(fb.setDoc(doc(owner, "private/vault"), { a: 1 })); assert.equal((await last()).area, "export", "secrets are never logged");
+  const n = (await getDocs(collection(owner, "adminLog"))).size; await fb.updateDoc(ref, { updatedAt: serverTimestamp() }); assert.equal((await getDocs(collection(owner, "adminLog"))).size, n, "a save that changes nothing adds nothing");
+});
+const month = new Date().toISOString().slice(0, 7), page = (path, o = {}) => ({ visits: increment(1), month, site: "hub", path, ...o });
+await t("a page visit is counted", async () => { const r = doc(anon, `stats_pages/${month}_hub_~blog~my-post`); await assertSucceeds(setDoc(r, page("/blog/my-post"), { merge: true })); await assertSucceeds(setDoc(r, page("/blog/my-post"), { merge: true })); await assertSucceeds(setDoc(doc(anon, `stats_pages/${month}_hub_~`), page("/"), { merge: true })); });
+await t("page counters cannot be faked", async () => { const r = `stats_pages/${month}_hub_~a`; await assertFails(setDoc(doc(anon, r), page("/a", { visits: 500 }))); await assertFails(setDoc(doc(anon, r), page("/b"))); await assertFails(setDoc(doc(anon, r), page("/a", { site: "x" }))); await assertFails(setDoc(doc(anon, r), page("/a", { note: "x" }))); await assertFails(setDoc(doc(anon, `stats_pages/${month}_hub_~blog~my-post`), { visits: 900 }, { merge: true })); await assertFails(getDoc(doc(anon, `stats_pages/${month}_hub_~`))); });
+await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), "signinAlerts/s1"), { email: OWNER, count: 3, bell: true }); await setDoc(doc(c.firestore(), "adminSecurity/owner"), { codes: ["x"] }); await setDoc(doc(c.firestore(), "signinLimits/a"), { n: 1 }); });
+await t("sign-in alerts: the super admin reads and clears them, nothing else", async () => { await assertSucceeds(getDocs(query(collection(owner, "signinAlerts"), where("bell", "==", true)))); await assertSucceeds(updateDoc(doc(owner, "signinAlerts/s1"), { bell: false })); await assertFails(updateDoc(doc(owner, "signinAlerts/s1"), { count: 0 })); await assertFails(getDoc(doc(desk, "signinAlerts/s1"))); });
+for (const c of ["adminSecurity/owner", "signinLimits/a"]) await t(`${c} is closed to everyone`, async () => { await assertFails(getDoc(doc(ownerCode, c))); await assertFails(setDoc(doc(ownerCode, c), { a: 1 })); });
+const sec = o => ({ requireMfa: false, idleMinutes: 30, updatedAt: serverTimestamp(), updatedBy: OWNER, ...o });
+await t("sign-in security: super admin only, with sensible values", async () => { await assertSucceeds(setDoc(doc(owner, "private/security"), sec())); await assertFails(setDoc(doc(desk, "private/security"), sec())); await assertFails(setDoc(doc(owner, "private/security"), sec({ idleMinutes: 1 }))); await assertFails(deleteDoc(doc(owner, "private/security"))); });
+await t("two-step can't be required by someone who hasn't used a code (no lock-out)", () => assertFails(setDoc(doc(owner, "private/security"), sec({ requireMfa: true }))));
+await t("the super admin requires it after using a code", () => assertSucceeds(setDoc(doc(ownerCode, "private/security"), sec({ requireMfa: true }))));
+await t("then a sign-in without a code has no admin access", async () => { for (const d of [owner, desk]) { await assertFails(getDocs(collection(d, "bookings"))); await assertFails(setDoc(doc(d, "adminLog/l9"), log(d === owner ? OWNER : "desk@gmail.com"))); } await assertFails(setDoc(doc(owner, "settings/site"), { name: "x" }, { merge: true })); await assertFails(setDoc(doc(owner, "private/security"), sec())); await assertFails(getDocs(collection(owner, "invoices"))); });
+await t("but can still see that it is required, and their own admin record", async () => { await assertSucceeds(getDoc(doc(owner, "private/security"))); await assertSucceeds(getDoc(doc(desk, "private/security"))); await assertSucceeds(getDoc(doc(desk, "admins/desk@gmail.com"))); await assertFails(getDoc(doc(alice, "private/security"))); });
+await t("and with a code everything works", async () => { await assertSucceeds(getDocs(collection(ownerCode, "invoices"))); await assertSucceeds(getDocs(collection(deskCode, "bookings"))); await assertSucceeds(setDoc(doc(deskCode, "adminLog/l9"), log("desk@gmail.com"))); });
+await t("visitors and clients are unaffected", async () => { await assertSucceeds(getDoc(doc(anon, "settings/site"))); await assertSucceeds(getDoc(doc(alice, "users/alice"))); });
+await t("it can be turned off again by someone with a code", () => assertSucceeds(setDoc(doc(ownerCode, "private/security"), sec())));
 
 await env.cleanup();
 console.log(`\n${passed} passed${process.exitCode ? ", some FAILED" : ""}`);

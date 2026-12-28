@@ -41,12 +41,12 @@ export async function signJwt(payload, sa) {
 const cachedTokens = new Map(); // one per service account
 
 /** OAuth access token for Firestore, cached until a minute before it expires. */
-export async function accessToken(sa) {
-  const cached = cachedTokens.get(sa.client_email);
+export async function accessToken(sa, scope = 'https://www.googleapis.com/auth/datastore') {
+  const id = `${sa.client_email} ${scope}`, cached = cachedTokens.get(id);
   if (cached && cached.exp > Date.now() + 60_000) return cached.token;
   const now = Math.floor(Date.now() / 1000);
   const assertion = await signJwt(
-    { iss: sa.client_email, scope: 'https://www.googleapis.com/auth/datastore', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 },
+    { iss: sa.client_email, scope, aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 },
     sa,
   );
   const res = await fetch('https://oauth2.googleapis.com/token', {
@@ -56,7 +56,7 @@ export async function accessToken(sa) {
   });
   if (!res.ok) throw new Error(`Google token error ${res.status}: ${await res.text()}`);
   const data = await res.json();
-  cachedTokens.set(sa.client_email, { token: data.access_token, exp: Date.now() + data.expires_in * 1000 });
+  cachedTokens.set(id, { token: data.access_token, exp: Date.now() + data.expires_in * 1000 });
   return data.access_token;
 }
 

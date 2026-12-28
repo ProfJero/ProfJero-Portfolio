@@ -39,6 +39,7 @@ const friendly = e => ({
   "auth/invalid-credential": "Incorrect email or password.", "auth/wrong-password": "Incorrect email or password.",
   "auth/user-not-found": "No account with that email.", "auth/email-already-in-use": "An account with this email already exists — sign in instead.",
   "auth/weak-password": "Please use at least 6 characters for your password.", "auth/too-many-requests": "Too many attempts. Please wait and try again.",
+  "auth/multi-factor-auth-required": "This is an admin account with two-step sign-in. Please use the admin page instead.",
   "auth/popup-closed-by-user": "", "auth/operation-not-allowed": "This sign-in method isn't enabled yet. Please contact us.",
   "auth/unauthorized-domain": "This domain isn't authorised for sign-in yet. Please contact us."
 }[e?.code] ?? e?.message);

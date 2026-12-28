@@ -11,7 +11,7 @@ export async function render(view) {
   view.innerHTML = `
     <div class="toolbar">
       <label class="search"><i class="fa-solid fa-magnifying-glass"></i><input id="cm-q" type="search" placeholder="Search comments…"></label>
-      <select class="select" id="cm-post" style="max-width:320px"><option value="">All posts</option>${Object.entries(titles).map(([id, t]) => `<option value="${esc(id)}">${esc(t)}</option>`).join("")}</select>
+      <select class="select" id="cm-post" aria-label="Choose a post" style="max-width:320px"><option value="">All posts</option>${Object.entries(titles).map(([id, t]) => `<option value="${esc(id)}">${esc(t)}</option>`).join("")}</select>
       <span class="spacer"></span><span class="muted small" id="cm-count"></span>
     </div>
     <div class="card" id="cm-list"></div>`;

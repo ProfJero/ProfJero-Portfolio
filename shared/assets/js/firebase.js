@@ -12,7 +12,8 @@ import {
   getAuth, onAuthStateChanged, signInAnonymously, signInWithPopup, GoogleAuthProvider,
   signInWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail,
   signOut, updateProfile, connectAuthEmulator, createUserWithEmailAndPassword, updatePassword,
-  EmailAuthProvider, reauthenticateWithCredential, reauthenticateWithPopup, linkWithCredential
+  EmailAuthProvider, reauthenticateWithCredential, reauthenticateWithPopup, linkWithCredential,
+  multiFactor, TotpMultiFactorGenerator, getMultiFactorResolver
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { firebaseConfig } from "./config.js";
 
@@ -75,7 +76,8 @@ export {
   onAuthStateChanged, signInAnonymously, signInWithPopup, GoogleAuthProvider,
   signInWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail,
   signOut, updateProfile, createUserWithEmailAndPassword, updatePassword,
-  EmailAuthProvider, reauthenticateWithCredential, reauthenticateWithPopup, linkWithCredential
+  EmailAuthProvider, reauthenticateWithCredential, reauthenticateWithPopup, linkWithCredential,
+  multiFactor, TotpMultiFactorGenerator, getMultiFactorResolver
 };
 
 /** Resolves with the current user once Firebase has restored the session. */

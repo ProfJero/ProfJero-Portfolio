@@ -3,7 +3,7 @@
 // waiting too long. Thresholds are set by the admin (Settings → Alerts) and stored
 // in /private/alerts. Shown in the bell, the Alerts page and the dashboard; optional
 // desktop notifications and sound while the admin app is open.
-import { $, $$, fb, esc, state } from "./core.js";
+import { $, $$, fb, esc, state, testData } from "./core.js";
 import { toDate, timeAgo, orderTitle } from "/assets/js/utils.js";
 
 export const DEFAULT_THRESHOLDS = {
@@ -48,7 +48,10 @@ export function dismiss(id, ms = 864e5) {
   recompute();
 }
 
-const data = { bookings: [], orders: [], invoices: [], projects: [], threads: [], messages: [], reviews: [], payments: [] };
+const data = { bookings: [], orders: [], invoices: [], projects: [], threads: [], messages: [], reviews: [], payments: [], signins: [] };
+let isTest = () => false;   // test invoices and accounts never raise an alert
+/** The open records the alerts already keep up to date, for the dashboard. */
+export const watched = () => data;
 let alerts = [], listeners = [], onCount = () => { }, seen = null, timer;
 export const getAlerts = () => alerts;
 export function onAlerts(cb) { listeners.push(cb); cb(alerts); return () => { listeners = listeners.filter(l => l !== cb); }; }
@@ -90,7 +93,10 @@ function compute() {
     add(p.status === "review" ? { id: `py-${p.id}`, level: "danger", icon: "fa-solid fa-magnifying-glass-dollar", area: "invoices", title: `Check an online payment from ${who}`, detail: `${p.number} · ${p.problem || "It didn't match"} · ${p.ref}`, href: `#/invoices/${p.invoice}`, at }
       : { id: `py-${p.id}`, level: "warning", tag: "New", icon: "fa-solid fa-circle-dollar-to-slot", area: "invoices", title: `${sum} received from ${who}`, detail: `${p.number} · paid online ${timeAgo(new Date(at))}${p.sms === "failed" ? ` · SMS not sent: ${p.smsError}` : ""}`, href: `#/invoices/${p.invoice}`, at });
   }
-  for (const i of data.invoices) {
+  for (const a of data.signins) add(a.kind === "recovered"
+    ? { id: `si-${a.id}`, level: "danger", tag: "New", icon: "fa-solid fa-user-lock", area: "security", title: "A recovery code was used to sign in", detail: `${a.email} · ${timeAgo(new Date(a.lastAt))}`, href: "#/audit", at: Date.parse(a.lastAt) || now }
+    : { id: `si-${a.id}-${a.count}`, level: "danger", tag: "New", icon: "fa-solid fa-user-lock", area: "security", title: `${a.count} failed sign-ins to an admin account`, detail: `${a.email}${a.country ? ` · from ${a.country}` : ""} · ${timeAgo(new Date(a.lastAt))}`, href: "#/audit", at: Date.parse(a.lastAt) || now });
+  for (const i of data.invoices.filter(i => !isTest(i))) {
     const balance = (Number(i.total) || 0) - (Number(i.amountPaid) || 0);
     if (i.status === "draft") {
       const created = toDate(i.createdAt)?.getTime() || now;
@@ -199,10 +205,13 @@ function wireBell() {
 }
 
 const unsubs = [];
+export function stopAlerts() { unsubs.splice(0).forEach(f => f()); clearInterval(timer); Object.keys(data).forEach(k => { data[k] = []; }); alerts = []; seen = null; }
+let wired = false;
 export async function startAlerts(opts = {}) {
   onCount = opts.onCount || onCount;
   unsubs.splice(0).forEach(f => f());
-  wireBell();
+  if (!wired) { wireBell(); wired = true; }
+  isTest = (await testData()).isTest;
   try { const s = await fb.getDoc(fb.doc(fb.db, "private", "alerts")); if (s.exists()) thresholds = { ...DEFAULT_THRESHOLDS, ...s.data() }; } catch { }
   const can = a => state.access.perms.has(a);
   const watch = (key, q) => unsubs.push(fb.onSnapshot(q, snap => { data[key] = snap.docs.map(d => ({ id: d.id, ...d.data() })); recompute(); }, () => { }));
@@ -219,6 +228,7 @@ export async function startAlerts(opts = {}) {
   }
   if (can("chat")) watch("threads", fb.query(col("threads"), fb.where("unreadAdmin", ">", 0)));
   if (can("messages")) watch("messages", fb.query(col("messages"), fb.where("status", "==", "new")));
+  if (state.access.owner) watch("signins", fb.query(col("signinAlerts"), fb.where("bell", "==", true)));
   clearInterval(timer);
   timer = setInterval(recompute, 60000);   // time-based alerts (due soon, waiting too long)
   recompute();

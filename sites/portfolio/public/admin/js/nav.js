@@ -41,6 +41,7 @@ export const NAV = [
     { key: "bookings", label: "Bookings", icon: "fa-regular fa-calendar-check", scope: "hub", perm: "requests", badge: "bookings" },
     { key: "orders", label: "Quotes & orders", icon: "fa-solid fa-file-signature", scope: "hub", perm: "requests", badge: "orders" },
     { key: "invoices", label: "Invoices", icon: "fa-solid fa-file-invoice-dollar", scope: "both", perm: "invoices", badge: "invoices" },
+    { key: "reports", label: "Yearly reports", icon: "fa-solid fa-chart-column", scope: "hub", perm: "invoices" },
     { key: "clientProjects", label: "Client projects", icon: "fa-solid fa-bars-progress", scope: "hub", perm: "clients" },
     { key: "clients", label: "Clients", icon: "fa-solid fa-user-group", scope: "hub", perm: "clients" },
     { key: "chat", label: "Client chat", icon: "fa-regular fa-comments", scope: "hub", perm: "chat", badge: "chat" },
@@ -67,6 +68,7 @@ export const NAV = [
     { key: "media", label: "Media library", icon: "fa-regular fa-images", scope: "both", perm: "media" },
     { key: "subscribers", label: "Subscribers", icon: "fa-solid fa-users", scope: "both", perm: "messages" },
     { key: "admins", label: "Admins & roles", icon: "fa-solid fa-user-shield", scope: "both", perm: "owner" },
+    { key: "audit", label: "Audit log", icon: "fa-solid fa-clock-rotate-left", scope: "both", perm: "owner" },
     { key: "settings", label: "Settings", icon: "fa-solid fa-sliders", scope: "both", perm: "settings" },
     { key: "account", label: "My account", icon: "fa-solid fa-user-gear", scope: "both", perm: null }
   ] }

@@ -24,6 +24,7 @@ The ProfJero portfolio and **ProfJero Hub** (https://profjerohub.pages.dev) use 
 | `messages/{id}` | Contact and enquiry forms: `name, email, phone, service, budget, subject, message, studio, extra{}, source ("portfolio"/"hub"), page, status, createdAt` | ❌ | create only (validated) |
 | `subscribers/{email}` | Newsletter: `email, source, page, createdAt` | ❌ | create only |
 | `stats/site`, `stats_daily/{YYYY-MM-DD}` | Visit counters (`visits`) | ❌ | +1 only |
+| `stats_pages/{YYYY-MM}_{site}_{path}` | Top pages: `visits, month, site, path`. Once per page per visit; `/` in the path is saved as `~` in the id | ❌ (admins) | +1 only |
 | `bookings/{ref}` | Hub appointments. The id is the reference code `PJB…`. Fields: `ref, studio, service, date, time, mode, name, email, phone, company, notes, uid, status, adminNote, rescheduleRequest, createdAt` | get by reference only | create (validated, `pending`); the owner can cancel or request a new time |
 | `orders/{ref}` | Product quotes and orders, with id `PJO…`. Fields: `product, quantity, options, name, email, phone, company, uid, status (requested/quoted/approved/declined/in-production/ready/delivered/cancelled), quoteAmount, quoteNote, createdAt` | get by reference only | create (validated); the owner can approve or decline a quote, or cancel |
 | `orders/{ref}/files/{f1…f5}` | Attachments on a Digital Studio project request (up to 700 KB each). Only the client who sent it and admins with Requests access can open them. A project request is an order with `category: "Digital project"` plus `projectType, budget, timeline, links, fileCount`. |
@@ -33,6 +34,11 @@ The ProfJero portfolio and **ProfJero Hub** (https://profjerohub.pages.dev) use 
 | `emailLog/{id}` | The same for emails to clients. |
 | `payments/{reference}` | One record per online payment, written only by the Hub's server after Paystack confirms it: `ref, invoice, number, amount, fee, total (pesewas), status (started/paid/review/expired), bell, mail, notices, refunded, refundState, refundCheck, dispute, notice`. Admins with **Invoices** can read it and clear `bell`. |
 | `auditLog/{id}` | Online payments, refunds and disputes reported by Paystack: `kind, text, invoice, number, ref, by, at`. Written only by the Hub's server; admins with **Invoices** can read it. |
+| `adminLog/{id}` | What admins changed: `by, ts, action, area, record, label, text, changes[{field, from, to}]`. Saved together with the change itself. Admins can only add entries in their own name; only the super admin reads them; nobody can edit or delete one. |
+| `private/security` | `requireMfa, idleMinutes`. Super admin only. |
+| `private/testAccounts` | `emails[]` of clients left out of every figure. |
+| `adminSecurity/{uid}` | Fingerprints of an admin's recovery codes. Server only. |
+| `signinLimits/{id}`, `signinAlerts/{id}` | Failed admin sign-ins. The first is server only; the super admin reads the second and clears its bell. |
 | `staffNotes/{bookings\|orders}_{ref}` | Internal notes: `note, updatedAt, updatedBy`. Only admins with **Bookings & quotes** can open it. Never saved on the booking or quote itself. |
 | `jobs/daily` | When the portal's morning job last ran. Server only. |
 | `preview_*` | Test copies used by preview addresses. Server only. Safe to delete at any time. |

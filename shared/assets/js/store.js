@@ -2,7 +2,7 @@
 // site always renders even before Firestore is populated or when offline.
 import { DEFAULT_SETTINGS, DEFAULT_SKILLS, DEFAULT_STUDIOS, DEFAULT_PROJECTS, DEFAULT_TESTIMONIALS, DEFAULT_EXPERIENCE, DEFAULT_TEAM, DEFAULT_PRODUCTS } from "./defaults.js";
 import { SITE } from "./config.js";
-import { isDemo } from "./preview.js";
+import { isDemo, IS_PREVIEW } from "./preview.js";
 import { portfolioSettings, portfolioCollection } from "./portfolio.js";
 import { withContact } from "./contact.js";
 import { hubSettings, hubCollection } from "./content-fixes.js";
@@ -95,18 +95,30 @@ export async function loadPost(slug) {
   return seedPosts().find(p => p.slug === slug) || null;
 }
 
-/** Counts one visit per browser session (site-wide and per day) for the admin analytics. */
+/**
+ * Visitor numbers for the admin. One VISIT = one browser session on either website (not page views,
+ * and not unique people). Each page is also counted once per visit, for "Top pages".
+ * Previews and automated browsers (tests, screenshots) are never counted.
+ */
 export async function trackVisit() {
+  if (IS_PREVIEW || navigator.webdriver) return;
+  let first, path = "";
   try {
-    if (sessionStorage.getItem("pj_visit")) return;
-    sessionStorage.setItem("pj_visit", "1");
+    first = !sessionStorage.getItem("pj_visit"); sessionStorage.setItem("pj_visit", "1");
+    const link = document.querySelector('link[rel="canonical"]'), seen = JSON.parse(sessionStorage.getItem("pj_pages") || "[]");
+    const page = link ? new URL(link.href).pathname.toLowerCase().replace(/(.)\/$/, "$1") : "";   // no canonical link = a 404 or private page
+    if (/^\/[a-z0-9/_-]{0,99}$/.test(page) && !/^\/(admin|portal|invoice|track)/.test(page) && !seen.includes(page)) { path = page; sessionStorage.setItem("pj_pages", JSON.stringify([...seen, page].slice(-60))); }
   } catch { return; }
+  if (!first && !path) return;
   try {
     const { db, doc, setDoc, increment } = await firebase();
-    const day = new Date().toISOString().slice(0, 10);
-    await Promise.all([
-      setDoc(doc(db, "stats", SITE.id === "portfolio" ? "site" : SITE.id), { visits: increment(1) }, { merge: true }),
-      setDoc(doc(db, "stats_daily", day), { visits: increment(1), date: day }, { merge: true })
+    const day = new Date().toISOString().slice(0, 10), month = day.slice(0, 7);
+    await Promise.allSettled([
+      ...(first ? [
+        setDoc(doc(db, "stats", SITE.id === "portfolio" ? "site" : SITE.id), { visits: increment(1) }, { merge: true }),
+        setDoc(doc(db, "stats_daily", day), { visits: increment(1), date: day }, { merge: true })
+      ] : []),
+      ...(path ? [setDoc(doc(db, "stats_pages", `${month}_${SITE.id}_${path.replaceAll("/", "~")}`), { visits: increment(1), month, site: SITE.id, path }, { merge: true })] : [])
     ]);
   } catch { /* stats are best-effort */ }
 }

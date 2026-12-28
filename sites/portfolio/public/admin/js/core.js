@@ -1,8 +1,15 @@
 // Shared admin helpers.
-import * as fb from "/assets/js/firebase.js";
+import { isDemo } from "/assets/js/preview.js";
 import { esc } from "/assets/js/utils.js";
-export { fb };
-export { toast } from "/assets/js/ui.js";
+import { audited } from "./audit.js";
+import { testFilter } from "./numbers.js";
+import { withSecondStep } from "./two-step.js";
+// The sample admin on a preview address (?demo=1) uses made-up records kept in the browser.
+const firebase = isDemo() ? await import("/assets/js/demo-db.js") : await import("/assets/js/firebase.js");
+/** Firebase, with every important change also written to the audit log (audit.js). */
+export const fb = withSecondStep(audited(firebase, () => firebase.auth.currentUser?.email || ""));
+import { toast } from "/assets/js/ui.js";
+export { toast };
 
 export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -88,13 +95,44 @@ export function emptyState(icon, text, action = "") {
   return `<div class="empty"><i class="${icon}"></i><p>${text}</p>${action}</div>`;
 }
 
+// ---------- Test data ----------
+/** Email addresses marked as test in Clients: { isTest(record), real(list), list }. */
+let testAccounts = null;
+export async function testData(force = false) {
+  if (!testAccounts || force) {
+    let list = [];
+    try { const s = await fb.getDoc(fb.doc(fb.db, "private", "testAccounts")); list = s.exists() ? s.data().emails || [] : []; } catch { }
+    testAccounts = { list, ...testFilter(list) };
+  }
+  return testAccounts;
+}
+export async function setTestAccount(email, on) {
+  const e = String(email || "").trim().toLowerCase(), { list } = await testData(true);
+  await fb.setDoc(fb.doc(fb.db, "private", "testAccounts"), { emails: on ? [...new Set([...list, e])] : list.filter(x => x !== e), updatedAt: fb.serverTimestamp(), updatedBy: state.user.email });
+  return testData(true);
+}
+export const TEST_BADGE = '<span class="test-badge" title="Left out of revenue, reports and counts"><i class="fa-solid fa-flask" aria-hidden="true"></i> Test</span>';
+
+// ---------- Exports ----------
+/** Super admin only: asks first, records it in the audit log, and only then runs `save`. */
+export async function exportData(what, count, save) {
+  if (!state.access?.owner) { toast("Only the super admin can export data.", "error"); return false; }
+  if (!count) { toast("There is nothing to export yet.", "info"); return false; }
+  if (!await confirmDialog(`Export <b>${esc(what)}</b>${typeof count === "number" ? ` (${count.toLocaleString()} record${count === 1 ? "" : "s"})` : ""}? This may contain clients' personal details. The export is recorded in the audit log.`, { title: "Export data", ok: "Export", danger: false })) return false;
+  try { await fb.logAction("exported", "export", `Exported ${what}${typeof count === "number" ? ` (${count})` : ""}`); }
+  catch { toast("Nothing was exported, because the export couldn't be recorded in the audit log.", "error", 6000); return false; }
+  await save(); return true;
+}
+export const canExport = () => !!state.access?.owner;
+
 // ---------- CSV ----------
 export function downloadCsv(filename, rows) {
   if (!rows.length) return;
   const cols = [...new Set(rows.flatMap(r => Object.keys(r)))];
   const cell = v => {
     const s = v?.toDate ? v.toDate().toISOString() : typeof v === "object" && v !== null ? JSON.stringify(v) : String(v ?? "");
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    const safe = typeof v === "string" && /^[=+\-@\t]/.test(s) ? `'${s}` : s;   // never a formula in Excel
+    return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
   };
   const csv = [cols.join(","), ...rows.map(r => cols.map(c => cell(r[c])).join(","))].join("\n");
   download(filename, csv, "text/csv");

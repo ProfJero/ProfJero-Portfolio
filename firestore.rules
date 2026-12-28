@@ -12,14 +12,23 @@ service cloud.firestore {
     function verifiedEmail() {
       return signedIn() && authEmail() != '' && request.auth.token.get('email_verified', false) == true;
     }
+    // Two-step sign-in. Once the super admin turns on "Require" (private/security), an admin who didn't
+    // use a code from their authenticator app has no admin access at all, whatever page they use.
+    function securityPath() { return /databases/$(database)/documents/private/security; }
+    function usedCode() { return request.auth.token.get('firebase', {}).get('sign_in_second_factor', '') != ''; }
+    function secondStepOk() {
+      return usedCode() || !exists(securityPath()) || get(securityPath()).data.get('requireMfa', false) != true;
+    }
     // The super admin (owner) can do everything, including managing other admins.
-    function isOwner() { return verifiedEmail() && authEmail() == 'profjero947@gmail.com'; }
+    function ownerEmail() { return verifiedEmail() && authEmail() == 'profjero947@gmail.com'; }
+    function isOwner() { return ownerEmail() && secondStepOk(); }
     function adminPath() { return /databases/$(database)/documents/admins/$(authEmail()); }
     function adminRec() { return get(adminPath()).data; }
     // Any active admin (whatever their permissions).
     function isStaff() {
-      return isOwner() || (verifiedEmail() && exists(adminPath()) && adminRec().get('disabled', false) != true);
+      return isOwner() || (activeAdmin() && secondStepOk());
     }
+    function activeAdmin() { return verifiedEmail() && exists(adminPath()) && adminRec().get('disabled', false) != true; }
     // Permission areas: blog, portfolio, hub, requests, clients, invoices, chat, messages, media, settings.
     // Role "full" (or the older "admin") has every area; other roles list their areas in `perms`.
     function can(area) {
@@ -134,6 +143,15 @@ service cloud.firestore {
       allow read: if isStaff();
       allow create: if data().keys().hasOnly(['visits']) && data().visits == 1;
       allow update: if onlyChanged(['visits']) && bumped('visits', 1) || can('settings');
+    }
+    // Top pages: one document per month, website and page, counted once per visit.
+    match /stats_pages/{id} {
+      allow read: if isStaff();
+      allow create: if data().keys().hasOnly(['visits', 'month', 'site', 'path']) && data().visits == 1
+        && data().month is string && data().month.matches('^20[0-9]{2}-(0[1-9]|1[0-2])$') && data().site in ['portfolio', 'hub']
+        && data().path is string && data().path.matches('^/[a-z0-9/_-]{0,99}$')
+        && id == data().month + '_' + data().site + '_' + data().path.replace('/', '~');
+      allow update: if onlyChanged(['visits']) && bumped('visits', 1);
     }
     match /stats_daily/{day} {
       allow read: if isStaff();
@@ -275,6 +293,20 @@ service cloud.firestore {
     }
     // Payments, refunds and disputes reported by Paystack. Written only by the Hub's server.
     match /auditLog/{id} { allow read: if can('invoices'); }
+    // What admins changed: who, what, when, before and after. An admin can add an entry in their own
+    // name, at the real time. Nobody can edit or delete one. Only the super admin can read them.
+    match /adminLog/{id} {
+      allow read: if isOwner();
+      allow create: if isStaff() && data().keys().hasOnly(['by', 'ts', 'action', 'area', 'record', 'label', 'text', 'changes'])
+        && data().by == authEmail() && data().ts == request.time
+        && str(data().action, 1, 30) && str(data().area, 1, 30) && str(data().text, 1, 400)
+        && optStr(data(), 'record', 200) && optStr(data(), 'label', 200) && data().changes is list && data().changes.size() <= 40;
+    }
+    // Repeated failed sign-ins and used recovery codes, written by the Hub's server.
+    match /signinAlerts/{id} {
+      allow read: if isOwner();
+      allow update: if isOwner() && onlyChanged(['bell']) && data().bell == false;
+    }
     // Sequential numbers (INV-2026-0001) handed out in a transaction.
     match /counters/{id} { allow read, write: if can('invoices') || can('requests'); }
 
@@ -351,9 +383,16 @@ service cloud.firestore {
     // Integrations (Cloudinary, stored encrypted) and alert thresholds: any admin may read
     // (uploads need them); only admins with the Settings permission may change them.
     match /private/{id} {
-      allow read: if isStaff();
-      // Chat quick replies can be edited by anyone who answers chats.
-      allow write: if can('settings') || (id == 'chat' && can('chat'));
+      // An admin who still has to set up two-step sign-in may read only whether it is required.
+      allow read: if isStaff() || (id == 'security' && (ownerEmail() || activeAdmin()));
+      // Chat quick replies can be edited by anyone who answers chats, test accounts by anyone who manages clients.
+      allow write: if (can('settings') && id != 'security') || (id == 'chat' && can('chat')) || (id == 'testAccounts' && can('clients'));
+      // Sign-in security: super admin only. "Require" can only be turned on by someone who just used a
+      // code, so nobody can lock themselves out by mistake.
+      allow create, update: if id == 'security' && isOwner()
+        && data().keys().hasOnly(['requireMfa', 'idleMinutes', 'updatedAt', 'updatedBy'])
+        && data().requireMfa is bool && (data().requireMfa == false || usedCode())
+        && data().idleMinutes is int && data().idleMinutes >= 5 && data().idleMinutes <= 480;
     }
 
     // Everything else is closed by default.

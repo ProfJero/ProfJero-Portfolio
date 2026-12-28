@@ -32,7 +32,7 @@
       <a class="logo" href="/"><img class="logo-mark" src="/assets/img/brand/mark-192.png" alt="" width="40" height="40"><span class="logo-text">Prof<b>Jero</b></span></a>
       <div>
         <h2>Manage your portfolio, blog and studios — without touching code.</h2>
-        <p>One dashboard for ProfJero and ProfJero Hub, powered by Firebase and Cloudinary.</p>
+        <p>One dashboard for ProfJero and ProfJero Hub.</p>
       </div>
       <ul class="login-feats">
         <li><i class="fa-solid fa-pen-nib"></i> Write and publish blog posts with live preview</li>
@@ -42,7 +42,8 @@
       </ul>
     </div>
     <div class="login-box">
-      <div class="login-card">
+      <div class="login-card" id="login-step" hidden></div>
+      <div class="login-card" id="login-main">
         <h1>Welcome back</h1>
         <p class="muted">Admins only. Sign in with the account the super admin approved.</p>
         <button class="btn btn-google" id="login-google" type="button"><i class="fa-brands fa-google" style="color:#EA4335"></i> Continue with Google</button>
@@ -90,6 +91,7 @@
         <button class="icon-btn theme-toggle" type="button" aria-label="Toggle dark mode"><i class="fa-solid fa-moon"></i><i class="fa-solid fa-sun"></i></button>
         <a class="user-chip" id="user-chip" href="#/account" title="My account"></a>
       </header>
+      <h2 class="sr-only" id="view-title">Dashboard</h2>
       <main class="content" id="view" tabindex="-1"></main>
     </div>
   </div>

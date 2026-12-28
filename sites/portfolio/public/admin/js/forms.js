@@ -64,7 +64,7 @@ function fieldHtml(f, value) {
             <div class="btns">
               <label class="btn btn-ghost btn-sm" style="cursor:pointer"><i class="fa-solid fa-cloud-arrow-up"></i> Upload<input type="file" hidden accept="${f.accept || (f.type === "image" ? "image/*" : "")}" data-upload></label>
               <button class="btn btn-ghost btn-sm" type="button" data-library><i class="fa-regular fa-images"></i> Library</button>
-              ${v ? `<a class="btn btn-ghost btn-sm" href="${attr(v)}" target="_blank" rel="noopener" data-open><i class="fa-solid fa-arrow-up-right-from-square"></i></a>` : ""}
+              ${v ? `<a class="btn btn-ghost btn-sm" href="${attr(v)}" target="_blank" rel="noopener" data-open aria-label="Open in a new tab"><i class="fa-solid fa-arrow-up-right-from-square"></i></a>` : ""}
               <button class="btn btn-ghost btn-sm" type="button" data-clear title="Remove"><i class="fa-solid fa-xmark"></i></button>
             </div>
             <div class="upload-progress" hidden><span></span></div>
@@ -72,7 +72,7 @@ function fieldHtml(f, value) {
     case "tags":
       return wrap(`<div class="tags-input" data-tags>${(v || []).map(t => `<span class="tag" data-v="${attr(t)}">${esc(t)}<button type="button" aria-label="Remove ${attr(t)}">&times;</button></span>`).join("")}<input id="${id}" placeholder="${attr(f.placeholder || "Type and press Enter")}"></div>`);
     case "color":
-      return wrap(`<div class="color-row"><input type="color" value="${attr(v || "#0A60EE")}" data-color><input id="${id}" value="${attr(v || "#0A60EE")}" maxlength="9"></div>`);
+      return wrap(`<div class="color-row"><input type="color" value="${attr(v || "#0A60EE")}" data-color aria-label="Pick a colour"><input id="${id}" value="${attr(v || "#0A60EE")}" maxlength="9"></div>`);
     case "icon":
       return wrap(`<div class="f-inline"><input id="${id}" value="${attr(v)}" placeholder="fa-solid fa-laptop-code"><span class="icon-preview"><i class="${attr(v)}"></i></span></div>`);
     case "month":
@@ -113,7 +113,7 @@ const itemHead = (label, i) => `<div class="rep-head"><span>${esc(label)} <span 
 
 function stringItem(s, f) {
   const big = f.multiline;
-  return `<div class="rep-item" data-scope style="padding:10px"><div class="f-inline">${big ? `<textarea rows="3" data-str>${esc(s)}</textarea>` : `<input data-str value="${attr(s)}" placeholder="${attr(f.placeholder || "")}">`}
+  return `<div class="rep-item" data-scope style="padding:10px"><div class="f-inline">${big ? `<textarea rows="3" aria-label="Paragraph" data-str>${esc(s)}</textarea>` : `<input data-str value="${attr(s)}" placeholder="${attr(f.placeholder || "")}">`}
     <span class="order-btns"><button type="button" data-move="-1" aria-label="Move up">▲</button><button type="button" data-move="1" aria-label="Move down">▼</button></span>
     <button class="icon-btn sm danger" type="button" data-remove title="Remove"><i class="fa-regular fa-trash-can"></i></button></div></div>`;
 }

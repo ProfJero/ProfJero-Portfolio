@@ -4,10 +4,11 @@
 //   #/invoices/<id>            view, send, record payments, print
 //   #/invoices/<id>/edit       edit
 //   #/invoices/business        your business details, payment info & defaults
-import { $, $$, fb, esc, toast, confirmDialog, openDialog, emptyState, state, downloadCsv, can } from "../core.js";
+import { $, $$, fb, esc, toast, confirmDialog, openDialog, emptyState, state, downloadCsv, exportData, canExport, testData, TEST_BADGE, can } from "../core.js";
 import { renderFields, bindFields, readFields } from "../forms.js";
 import { clientPickerHtml, readClientPicker, bindClientPickers } from "../clientpicker.js";
 import { renderInvoiceDoc, computeTotals, displayStatus, STATUS_LABEL, TAX_PRESETS, TERMS, PAY_METHODS, money, fmtDay, lineAmount, INVOICE_DEFAULTS as BIZ_DEFAULTS, paidWith, isRefund, ONLINE_FEE_PCT } from "/assets/js/invoice-doc.js";
+import { moneyRows, STUDIOS, studioOf } from "../numbers.js";
 import { SITE } from "/assets/js/config.js";
 import { updateBiz } from "/assets/js/contact.js";
 import { notifyClient, portalMessages } from "/assets/js/notify.js";
@@ -52,6 +53,7 @@ function withTotals(inv) {
 export async function render(view, { params = [] }) {
   await loadBiz();
   const [a, b] = params;
+  if (a === "show") return list(view, b);
   if (a === "log") return auditView(view);
   if (a === "messages") return messagesView(view);
   if (a === "business") return businessView(view);
@@ -61,9 +63,23 @@ export async function render(view, { params = [] }) {
   return list(view);
 }
 
+const studioOptions = cur => `<option value="">Work it out from the items</option>${Object.entries(STUDIOS).map(([k, l]) => `<option value="${k}"${cur === k ? " selected" : ""}>${k === "other" ? "Other" : l}</option>`).join("")}`;
+
+/** The super admin asked for the GH₵ 1 live payment test to be marked as test. Done once, on the live admin only, unless it has already been decided. */
+export async function markTestInvoiceOnce() {
+  if (location.hostname !== "profjero.pages.dev") return;
+  try {
+    if (localStorage.getItem("pj_test_marked")) return;
+    const d = (await fb.getDocs(fb.query(fb.collection(fb.db, "invoices"), fb.where("number", "==", "INV-2026-0003"), fb.limit(1)))).docs[0];
+    if (d && d.data().test === undefined) { await fb.updateDoc(d.ref, { test: true }); toast("INV-2026-0003 is now marked as test"); }
+    localStorage.setItem("pj_test_marked", "1");
+  } catch (e) { console.warn("Test invoice not marked yet:", e.message); }
+}
+
 // ============================ LIST ============================
-async function list(view) {
-  let all = [], tab = "all", q = "";
+async function list(view, start = "all") {
+  let all = [], tab = ["unpaid", "overdue", "month", "test"].includes(start) ? start : "all", q = "";
+  const test = await testData(), monthStart = `${new Date().toISOString().slice(0, 7)}-01`;
   view.innerHTML = `
     <div class="inv-kpis" id="iv-kpis"></div>
     <div class="toolbar" style="margin-top:18px">
@@ -73,30 +89,30 @@ async function list(view) {
       <a class="btn btn-ghost btn-sm" href="#/invoices/log"><i class="fa-solid fa-clock-rotate-left"></i> Audit log</a>
       <a class="btn btn-ghost btn-sm" href="#/invoices/messages"><i class="fa-solid fa-comment-sms"></i> Message log</a>
       <a class="btn btn-ghost btn-sm" href="#/invoices/business"><i class="fa-solid fa-store"></i> Business details</a>
-      <button class="btn btn-ghost btn-sm" id="iv-csv"><i class="fa-solid fa-file-csv"></i> Export</button>
+      ${canExport() ? '<button class="btn btn-ghost btn-sm" id="iv-csv"><i class="fa-solid fa-file-csv"></i> Export</button>' : ""}
       <a class="btn btn-ghost btn-sm" href="#/invoices/new-quote"><i class="fa-solid fa-file-signature"></i> New quotation</a>
       <a class="btn btn-primary btn-sm" href="#/invoices/new"><i class="fa-solid fa-plus"></i> New invoice</a>
     </div>
     <div class="card" id="iv-list" style="margin-top:14px;padding:0;overflow:hidden"></div>`;
 
-  const TABS = [["all", "All", () => true], ["draft", "Drafts", i => i._st === "draft"], ["unpaid", "Unpaid", i => ["sent", "viewed", "partial", "overdue"].includes(i._st) && i.kind !== "quote"], ["overdue", "Overdue", i => i._st === "overdue"], ["paid", "Paid", i => i._st === "paid"], ["quotes", "Quotations", i => i.kind === "quote"], ["void", "Void", i => i._st === "void"]];
+  const TABS = [["all", "All", () => true], ["draft", "Drafts", i => i._st === "draft"], ["unpaid", "Unpaid", i => !i._test && ["sent", "viewed", "partial", "overdue"].includes(i._st) && i.kind !== "quote"], ["overdue", "Overdue", i => !i._test && i._st === "overdue"], ["month", "Paid this month", i => i._month], ["paid", "Paid", i => i._st === "paid"], ["quotes", "Quotations", i => i.kind === "quote"], ["void", "Void", i => i._st === "void"], ["test", "Test", i => i._test]];
   const paint = () => {
-    const now = new Date(), month = new Date(now.getFullYear(), now.getMonth(), 1);
-    const inv = all.filter(i => i.kind !== "quote" && i._st !== "void");
+    const now = new Date();
+    const inv = all.filter(i => i.kind !== "quote" && i._st !== "void" && !i._test);
     const outstanding = inv.filter(i => i._st !== "draft").reduce((t, i) => t + i._t.balance, 0);
     const overdue = inv.filter(i => i._st === "overdue");
-    const paidMonth = inv.reduce((t, i) => t + (i.payments || []).filter(p => new Date(`${p.date}T12:00`) >= month).reduce((a, p) => a + (Number(p.amount) || 0), 0), 0);
+    const paidMonth = moneyRows(all, i => i._test).filter(r => r.date >= monthStart).reduce((t, r) => t + r.amount, 0);
     $("#iv-kpis").innerHTML = `
       <div class="kpi" style="--c:#0D9488"><i class="fa-solid fa-sack-dollar"></i><small>Outstanding</small><strong>${money(outstanding)}</strong><span>${inv.filter(i => ["sent", "viewed", "partial", "overdue"].includes(i._st)).length} unpaid invoices</span></div>
       <div class="kpi" style="--c:var(--red)"><i class="fa-solid fa-triangle-exclamation"></i><small>Overdue</small><strong>${money(overdue.reduce((t, i) => t + i._t.balance, 0))}</strong><span>${overdue.length} invoice${overdue.length === 1 ? "" : "s"}</span></div>
       <div class="kpi" style="--c:#16A34A"><i class="fa-solid fa-circle-check"></i><small>Received this month</small><strong>${money(paidMonth)}</strong><span>${now.toLocaleDateString("en-GB", { month: "long" })}</span></div>
       <div class="kpi" style="--c:#64748B"><i class="fa-regular fa-file-lines"></i><small>Drafts</small><strong>${all.filter(i => i._st === "draft").length}</strong><span>${all.filter(i => i.kind === "quote" && i.status === "sent").length} quotations awaiting reply</span></div>`;
-    $("#iv-tabs").innerHTML = TABS.map(([k, l, f]) => `<button class="${tab === k ? "active" : ""}" data-tab="${k}">${l}<span>${all.filter(f).length}</span></button>`).join("");
+    $("#iv-tabs").innerHTML = TABS.filter(([k, , f]) => !["month", "test"].includes(k) || k === tab || all.some(f)).map(([k, l, f]) => `<button class="${tab === k ? "active" : ""}" data-tab="${k}">${l}<span>${all.filter(f).length}</span></button>`).join("");
     const filt = TABS.find(t => t[0] === tab)[2];
     const rows = all.filter(filt).filter(i => !q || `${i.number} ${i.clientName} ${i.email} ${i.clientCompany} ${i.subject}`.toLowerCase().includes(q));
-    $("#iv-list").innerHTML = rows.length ? `<div class="table-wrap"><table class="table inv-table"><thead><tr><th>Number</th><th>Client</th><th>Date</th><th>Due</th><th class="num">Total</th><th class="num">Balance</th><th>Status</th></tr></thead><tbody>
+    $("#iv-list").innerHTML = rows.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="Table, scrolls sideways"><table class="table inv-table"><thead><tr><th>Number</th><th>Client</th><th>Date</th><th>Due</th><th class="num">Total</th><th class="num">Balance</th><th>Status</th></tr></thead><tbody>
       ${rows.map(i => `<tr data-open="${esc(i.id)}" tabindex="0">
-        <td><b>${esc(i.number || "Draft")}</b>${i.kind === "quote" ? ' <span class="kind-tag">Quote</span>' : ""}</td>
+        <td><b>${esc(i.number || "Draft")}</b>${i.kind === "quote" ? ' <span class="kind-tag">Quote</span>' : ""}${i._test ? ` ${TEST_BADGE}` : ""}</td>
         <td><div class="t-title">${esc(i.clientName || "—")}<small>${esc(i.clientCompany || i.email || "")}</small></div></td>
         <td class="small">${fmtDay(i.issueDate)}</td><td class="small">${i.kind === "quote" ? "—" : fmtDay(i.dueDate)}</td>
         <td class="num">${money(i._t.total)}</td><td class="num"><b>${i.kind === "quote" ? "—" : money(i._t.balance)}</b></td>
@@ -104,7 +120,7 @@ async function list(view) {
       : emptyState("fa-solid fa-file-invoice-dollar", all.length ? "Nothing in this list." : "No invoices yet. Create your first one. It takes about a minute.", all.length ? "" : '<a class="btn btn-primary btn-sm" href="#/invoices/new"><i class="fa-solid fa-plus"></i> New invoice</a>');
   };
   try {
-    all = (await fb.getDocs(fb.query(fb.collection(fb.db, "invoices"), fb.orderBy("createdAt", "desc"), fb.limit(500)))).docs.map(d => { const i = { id: d.id, ...d.data() }; i._t = computeTotals(i); i._st = displayStatus(i); return i; });
+    all = (await fb.getDocs(fb.query(fb.collection(fb.db, "invoices"), fb.orderBy("createdAt", "desc"), fb.limit(500)))).docs.map(d => { const i = { id: d.id, ...d.data() }; i._t = computeTotals(i); i._st = displayStatus(i); i._test = test.isTest(i); i._month = moneyRows([i], () => i._test).some(r => r.date >= monthStart); return i; });
   } catch (e) { view.innerHTML = `<div class="callout warn">${esc(e.message)}</div>`; return; }
   paint();
   view.addEventListener("click", e => {
@@ -113,7 +129,7 @@ async function list(view) {
   });
   view.addEventListener("keydown", e => { const r = e.target.closest("[data-open]"); if (r && e.key === "Enter") location.hash = `#/invoices/${r.dataset.open}`; });
   $("#iv-q").addEventListener("input", e => { q = e.target.value.trim().toLowerCase(); paint(); });
-  $("#iv-csv").addEventListener("click", () => downloadCsv(`invoices-${today()}.csv`, all.map(i => ({ number: i.number, type: i.kind || "invoice", client: i.clientName, email: i.email, company: i.clientCompany, issued: i.issueDate, due: i.dueDate, subtotal: i._t.subtotal, tax: i._t.taxTotal, total: i._t.total, paid: i._t.paid, balance: i._t.balance, status: STATUS_LABEL[i._st] || i._st }))));
+  $("#iv-csv")?.addEventListener("click", () => exportData("the invoices and quotations", all.length, () => downloadCsv(`invoices-${today()}.csv`, all.map(i => ({ number: i.number, type: i.kind || "invoice", client: i.clientName, email: i.email, company: i.clientCompany, issued: i.issueDate, due: i.dueDate, subtotal: i._t.subtotal, tax: i._t.taxTotal, total: i._t.total, paid: i._t.paid, balance: i._t.balance, status: STATUS_LABEL[i._st] || i._st, studio: STUDIOS[studioOf(i)], test: i._test ? "yes" : "" })))));
 }
 
 // ============================ EDITOR ============================
@@ -165,6 +181,7 @@ async function editor(view, id, kind = "invoice") {
             <div class="f"><label for="iv-due">Due date</label><input id="iv-due" type="date" value="${esc(inv.dueDate || "")}"></div>`}
             <div class="f"><label for="iv-subject">Subject (optional)</label><input id="iv-subject" value="${esc(inv.subject || "")}" placeholder="e.g. School management system, phase 1"></div>
             <div class="f"><label for="iv-ref">Reference / PO (optional)</label><input id="iv-ref" value="${esc(inv.reference || "")}"></div>
+            <div class="f"><label for="iv-studio">Studio (for your reports)</label><select id="iv-studio">${studioOptions(inv.studio)}</select></div>
             <div class="f"><label for="iv-project">Link to client project (optional)</label><select id="iv-project"><option value="">None</option>${projects.map(p => `<option value="${esc(p.id)}"${inv.projectId === p.id ? " selected" : ""}>${esc(p.title)} · ${esc(p.clientName || p.email || "")}</option>`).join("")}</select></div>
           </div>
         </section>
@@ -173,7 +190,7 @@ async function editor(view, id, kind = "invoice") {
           <div id="iv-items"></div>
           <div class="btn-row" style="margin-top:10px"><button type="button" class="btn btn-ghost btn-sm" id="iv-add"><i class="fa-solid fa-plus"></i> Add item</button><button type="button" class="btn btn-ghost btn-sm" id="iv-cat"><i class="fa-solid fa-list"></i> Add from your services &amp; products</button></div>
           <div class="fields" style="margin-top:16px">
-            <div class="f"><label for="iv-dtype">Discount</label><div class="f-inline"><input id="iv-dval" type="number" min="0" step="0.01" value="${esc(inv.discount?.value || 0)}" style="max-width:130px"><select id="iv-dtype"><option value="percent"${inv.discount?.type !== "amount" ? " selected" : ""}>% of subtotal</option><option value="amount"${inv.discount?.type === "amount" ? " selected" : ""}>GH₵ amount</option></select></div></div>
+            <div class="f"><label for="iv-dtype">Discount</label><div class="f-inline"><input id="iv-dval" aria-label="Discount amount" type="number" min="0" step="0.01" value="${esc(inv.discount?.value || 0)}" style="max-width:130px"><select id="iv-dtype"><option value="percent"${inv.discount?.type !== "amount" ? " selected" : ""}>% of subtotal</option><option value="amount"${inv.discount?.type === "amount" ? " selected" : ""}>GH₵ amount</option></select></div></div>
             <div class="f"><label for="iv-tax">Tax</label><select id="iv-tax">${Object.entries(TAX_PRESETS).map(([k, t]) => `<option value="${k}"${(inv.taxMode || "none") === k ? " selected" : ""}>${t.label}</option>`).join("")}</select></div>
             <div class="f" id="iv-custom-tax" ${inv.taxMode === "custom" ? "" : "hidden"}><label>Custom tax</label><div class="f-inline"><input id="iv-ctl" value="${esc(inv.customTaxLabel || "Tax")}" style="max-width:140px"><input id="iv-ctr" type="number" min="0" step="0.01" value="${esc(inv.customTaxRate || 0)}" style="max-width:110px"><span class="muted">%</span></div></div>
           </div>
@@ -200,9 +217,9 @@ async function editor(view, id, kind = "invoice") {
 
   bindClientPickers(view);
   const itemRow = (it, i) => `<div class="li-row" data-i="${i}">
-      <div class="li-desc"><input data-k="description" value="${esc(it.description || "")}" placeholder="Item or service"><textarea data-k="details" rows="1" placeholder="Details (optional)">${esc(it.details || "")}</textarea></div>
-      <div class="li-qty"><input data-k="qty" type="number" min="0" step="0.01" value="${esc(it.qty ?? 1)}"><input data-k="unit" value="${esc(it.unit || "")}" placeholder="unit"></div>
-      <div class="li-rate"><input data-k="rate" type="number" min="0" step="0.01" value="${esc(it.rate ?? 0)}"><input data-k="discountPct" type="number" min="0" max="100" step="1" value="${esc(it.discountPct || "")}" placeholder="disc. %"></div>
+      <div class="li-desc"><input data-k="description" aria-label="Item or service" value="${esc(it.description || "")}" placeholder="Item or service"><textarea data-k="details" aria-label="Details" rows="1" placeholder="Details (optional)">${esc(it.details || "")}</textarea></div>
+      <div class="li-qty"><input data-k="qty" aria-label="Quantity" type="number" min="0" step="0.01" value="${esc(it.qty ?? 1)}"><input data-k="unit" aria-label="Unit" value="${esc(it.unit || "")}" placeholder="unit"></div>
+      <div class="li-rate"><input data-k="rate" aria-label="Rate" type="number" min="0" step="0.01" value="${esc(it.rate ?? 0)}"><input data-k="discountPct" aria-label="Discount %" type="number" min="0" max="100" step="1" value="${esc(it.discountPct || "")}" placeholder="disc. %"></div>
       <div class="li-amt">${money(lineAmount(it), "")}</div>
       <div class="li-act"><button type="button" class="icon-btn sm" data-mv="-1" title="Move up" aria-label="Move up"><i class="fa-solid fa-arrow-up"></i></button><button type="button" class="icon-btn sm danger" data-rm title="Remove item" aria-label="Remove item"><i class="fa-regular fa-trash-can"></i></button></div>
     </div>`;
@@ -212,7 +229,7 @@ async function editor(view, id, kind = "invoice") {
     return { ...inv, items: items.map(it => ({ ...it, qty: Number(it.qty) || 0, rate: Number(it.rate) || 0, discountPct: Number(it.discountPct) || 0 })),
       uid: c.uid || null, clientName: c.name || "", email: c.email || "", clientPhone: c.phone || "", clientCompany: c.company || "", clientAddress: c.address || "", clientTin: c.tin || "",
       issueDate: $("#iv-issue").value || today(), dueDate: $("#iv-due").value || "", terms: quote ? "" : $("#iv-terms").value,
-      subject: $("#iv-subject").value.trim(), reference: $("#iv-ref").value.trim(), projectId: $("#iv-project").value || "",
+      subject: $("#iv-subject").value.trim(), reference: $("#iv-ref").value.trim(), projectId: $("#iv-project").value || "", studio: $("#iv-studio").value,
       discount: { type: $("#iv-dtype").value, value: Number($("#iv-dval").value) || 0 }, taxMode: $("#iv-tax").value, taxLines: null,
       customTaxLabel: $("#iv-ctl").value.trim() || "Tax", customTaxRate: Number($("#iv-ctr").value) || 0,
       notes: $("#iv-notes").value.trim(), termsText: $("#iv-termsText").value.trim(), showPayment: quote ? false : $("#iv-showpay").checked,
@@ -339,13 +356,14 @@ async function messagesView(view) {
 async function detail(view, rawId) {
   const [id, query] = rawId.split("?");
   let inv, off, log = [];
+  const test = await testData();
   const ref = fb.doc(fb.db, "invoices", id);
   const paint = () => {
     const t = computeTotals(inv), st = displayStatus(inv), quote = inv.kind === "quote";
     const link = publicLink(id);
     view.innerHTML = `
       <div class="toolbar no-print"><a class="btn btn-ghost btn-sm" href="#/invoices"><i class="fa-solid fa-arrow-left"></i> All invoices</a><span class="spacer"></span>
-        <span class="inv-pill st-${st}">${STATUS_LABEL[st] || st}</span></div>
+        ${test.isTest(inv) ? `${TEST_BADGE} ` : ""}<span class="inv-pill st-${st}">${STATUS_LABEL[st] || st}</span></div>
       <div class="inv-detail">
         <div class="inv-paper">${renderInvoiceDoc(inv, biz, { origin: location.origin })}</div>
         <aside class="inv-side no-print">
@@ -363,10 +381,14 @@ async function detail(view, rawId) {
               ${inv.status === "draft" ? `<button class="btn btn-ghost btn-block danger" data-act="delete"><i class="fa-regular fa-trash-can"></i> Delete draft</button>` : st !== "void" ? `<button class="btn btn-ghost btn-block danger" data-act="void"><i class="fa-solid fa-ban"></i> Void ${quote ? "quotation" : "invoice"}</button>` : ""}
             </div>
           </section>
-          ${inv.status !== "draft" ? `<section class="card"><h4 style="margin-top:0">Client link</h4><div class="copy-row"><input readonly value="${esc(link)}"><button class="btn btn-ghost btn-sm" data-act="copy" title="Copy link"><i class="fa-regular fa-copy"></i></button></div>
+          ${inv.status !== "draft" ? `<section class="card"><h4 aria-level="3" style="margin-top:0">Client link</h4><div class="copy-row"><input readonly aria-label="Client link" value="${esc(link)}"><button class="btn btn-ghost btn-sm" data-act="copy" title="Copy link"><i class="fa-regular fa-copy"></i></button></div>
             <p class="muted small" style="margin:8px 0 0">${inv.viewedAt ? `<i class="fa-solid fa-eye" style="color:var(--green)"></i> Viewed ${inv.viewCount || 1}× · last ${timeAgo(inv.viewedAt)}` : '<i class="fa-regular fa-eye-slash"></i> Not viewed yet'}</p></section>` : ""}
-          ${!quote ? `<section class="card"><h4 style="margin-top:0">Payments</h4>${(inv.payments || []).length ? `<div class="pay-list">${inv.payments.map((p, i) => `<div class="pay-row"><span class="pay-dot"><i class="fa-solid ${isRefund(p) ? "fa-rotate-left" : "fa-check"}"></i></span><div class="grow"><b>${isRefund(p) ? "− " : ""}${money(Math.abs(p.amount))}</b><small>${fmtDay(p.date)} · ${esc(paidWith(p))}${p.fee ? ` · client also paid a ${money(p.fee)} fee` : ""}${p.reference ? ` · ${esc(p.reference)}` : ""}</small></div><button class="icon-btn sm danger" data-rmpay="${i}" title="Remove payment" aria-label="Remove payment"><i class="fa-solid fa-xmark"></i></button></div>`).join("")}</div>` : '<p class="muted small" style="margin:0">No payments recorded yet.</p>'}</section>` : ""}
-          <section class="card"><h4 style="margin-top:0">Activity</h4><ul class="activity">
+          ${!quote ? `<section class="card"><h4 aria-level="3" style="margin-top:0">Payments</h4>${(inv.payments || []).length ? `<div class="pay-list">${inv.payments.map((p, i) => `<div class="pay-row"><span class="pay-dot"><i class="fa-solid ${isRefund(p) ? "fa-rotate-left" : "fa-check"}"></i></span><div class="grow"><b>${isRefund(p) ? "− " : ""}${money(Math.abs(p.amount))}</b><small>${fmtDay(p.date)} · ${esc(paidWith(p))}${p.fee ? ` · client also paid a ${money(p.fee)} fee` : ""}${p.reference ? ` · ${esc(p.reference)}` : ""}</small></div>${p.test ? TEST_BADGE : ""}<button class="icon-btn sm" data-testpay="${i}" title="${p.test ? "Not a test payment" : "Mark as a test payment"}" aria-label="${p.test ? "Not a test payment" : "Mark as a test payment"}"><i class="fa-solid fa-flask"></i></button><button class="icon-btn sm danger" data-rmpay="${i}" title="Remove payment" aria-label="Remove payment"><i class="fa-solid fa-xmark"></i></button></div>`).join("")}</div>` : '<p class="muted small" style="margin:0">No payments recorded yet.</p>'}</section>` : ""}
+          <section class="card"><h4 aria-level="3" style="margin-top:0">For your reports</h4>
+            ${quote ? "" : `<div class="f"><label for="iv-st2">Studio</label><select id="iv-st2">${studioOptions(inv.studio)}</select></div>`}
+            <label class="switch" style="margin-top:12px"><input type="checkbox" id="iv-test" ${inv.test ? "checked" : ""}><span class="track"></span>Test ${quote ? "quotation" : "invoice"}</label>
+            <p class="muted small" style="margin:8px 0 0">Test records are left out of revenue, reports and the dashboard.${!inv.test && test.isTest(inv) ? " This one already is, because the client is marked as a test account." : ""}</p></section>
+          <section class="card"><h4 aria-level="3" style="margin-top:0">Activity</h4><ul class="activity">
             <li>Created ${inv.createdAt ? timeAgo(inv.createdAt) : ""}${inv.createdBy ? ` by ${esc(inv.createdBy)}` : ""}</li>
             ${inv.sentAt ? `<li>Sent ${timeAgo(inv.sentAt)}${inv.sentVia ? ` via ${esc(inv.sentVia)}` : ""}</li>` : ""}
             ${inv.viewedAt ? `<li>Opened by client ${timeAgo(inv.viewedAt)}</li>` : ""}
@@ -388,6 +410,12 @@ async function detail(view, rawId) {
     });
     notifyClient(fb, "invoices", id);
   };
+
+  // These two never reach the client, so no message is sent about them.
+  view.addEventListener("change", async e => {
+    const patch = e.target.id === "iv-test" ? { test: e.target.checked } : e.target.id === "iv-st2" ? { studio: e.target.value } : null; if (!patch) return;
+    try { await fb.updateDoc(ref, { ...patch, updatedAt: fb.serverTimestamp() }); toast("test" in patch ? (patch.test ? "Marked as test" : "No longer marked as test") : "Studio saved"); } catch (err) { toast(err.message, "error"); paint(); }
+  });
 
   const sendDialog = async () => {
     const t = computeTotals(inv), quote = inv.kind === "quote", link = publicLink(id);
@@ -448,7 +476,7 @@ async function detail(view, rawId) {
   };
 
   const duplicate = async (asKind = inv.kind, extra = {}) => {
-    const { id: _i, number, payments, sentAt, sentVia, viewedAt, viewCount, paidAt, createdAt, updatedAt, convertedTo, convertedNumber, status, ...rest } = inv;
+    const { id: _i, number, payments, sentAt, sentVia, viewedAt, viewCount, paidAt, createdAt, updatedAt, convertedTo, convertedNumber, status, test: _t, ...rest } = inv;
     const issue = today();
     const copy = withTotals({ ...rest, ...extra, kind: asKind, status: "draft", issueDate: issue, dueDate: addDays(issue, asKind === "quote" ? 30 : TERMS.find(t => t[0] === (inv.terms || "net14"))?.[2] ?? 14), terms: asKind === "quote" ? "" : inv.terms || biz.defaultTerms, showPayment: asKind !== "quote" });
     const newDoc = newId();
@@ -471,7 +499,12 @@ async function detail(view, rawId) {
 
   view.addEventListener("click", async e => {
     const b = e.target.closest("[data-act]");
-    const rp = e.target.closest("[data-rmpay]");
+    const rp = e.target.closest("[data-rmpay]"), tp = e.target.closest("[data-testpay]");
+    if (tp) {
+      const it = (inv.payments || [])[+tp.dataset.testpay], hit = p => it.id ? p.id === it.id : JSON.stringify(p) === JSON.stringify(it);
+      try { await fb.runTransaction(fb.db, async tx => { const now = (await tx.get(ref)).data(); tx.update(ref, { payments: (now.payments || []).map(p => hit(p) ? { ...p, test: !it.test } : p), updatedAt: fb.serverTimestamp() }); }); toast(it.test ? "Counts again" : "Marked as a test payment"); } catch (err) { toast(err.message, "error"); }
+      return;
+    }
     const gone = rp && (inv.payments || [])[+rp.dataset.rmpay];
     if (gone && await confirmDialog(`Remove this payment record?${gone.method === "paystack" && gone.recordedBy === "Paystack" ? " It was paid online: removing it here does not refund the client." : ""}`, { ok: "Remove" })) {
       const same = p => gone.id ? p.id === gone.id : JSON.stringify(p) === JSON.stringify(gone);

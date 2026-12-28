@@ -8,6 +8,7 @@
 import { Firestore, now } from "./firestore.js";
 import { verifyIdToken } from "./google.js";
 import { dueEmails } from "./emails.js";
+import { admin, secondStepOk } from "./admin.js";
 import { sendEmail, mailOn } from "./mail.js";
 import { dueNotices, reminder, owes, ghanaNumber, isoDay } from "./messages.js";
 import { validSignature } from "./paystack.js";
@@ -43,6 +44,7 @@ export async function handle(request, rawEnv, path, after = () => { }) {
   if (path === "status") return json(200, { pay: payMode(env) });
   if (path === "events") return events(request, env, origin, after);
   if (path === "messages") return messageLog(request, env, origin);
+  if (path.startsWith("admin/")) return adminSecurity(request, env, path.slice(6), origin);
   if (path === "sms-test" && request.method === "POST" && !env.LIVE) return smsTest(env);
   if (path === "daily" && request.method === "POST") return json(200, await daily(env));
   if (!path.startsWith("pay/") || request.method !== "POST") return json(404, { error: "Not found" });
@@ -97,14 +99,23 @@ async function demoInvoice(store, session, id) {
   return key;
 }
 
+/** Two-step sign-in and failed sign-ins (admin.js). Only "codes" needs a signed-in admin. */
+async function adminSecurity(request, env, path, origin) {
+  const { stop, cors, who } = await signedIn(request, env, origin, path === "codes");
+  if (stop) return stop;
+  const [status, body] = await admin(request, env, path, { store: db(env), who, owner: OWNER });
+  return json(status, body, cors);
+}
+
 // ---------- SMS ----------
 /** Checks where a request comes from and who sent it: { cors, who } or { stop: response }. */
-async function signedIn(request, env, origin) {
+async function signedIn(request, env, origin, needed = true) {
   const cors = allowed(origin, env) ? { "access-control-allow-origin": origin, "access-control-allow-methods": "POST, OPTIONS", "access-control-allow-headers": "content-type, authorization", vary: "Origin" } : null;
   if (!cors) return { stop: json(403, { error: "Origin is not allowed" }) };
   if (request.method === "OPTIONS") return { stop: json(204, null, cors) };
   if (request.method !== "POST") return { stop: json(404, { error: "Not found" }, cors) };
   if (!env.DB && !env.FIREBASE_SERVICE_ACCOUNT) return { stop: json(503, { error: "Not set up" }, cors) };
+  if (!needed) return { cors };
   try { return { cors, who: await (env.VERIFY || verifyIdToken)((request.headers.get("authorization") || "").replace(/^Bearer /, ""), PROJECT) }; }
   catch { return { stop: json(401, { error: "Please sign in." }, cors) }; }
 }
@@ -186,9 +197,9 @@ async function mayNotify(store, who, record) {
   const email = who.email_verified ? String(who.email || "") : "";
   if (record.uid && record.uid === who.sub) return true;
   if (!email) return false;
-  if (email === OWNER) return true;
-  const admin = await store.get(`admins/${email}`);
-  return !!admin && admin.disabled !== true;
+  if (email === OWNER) return secondStepOk(store, who);
+  const a = await store.get(`admins/${email}`);
+  return !!a && a.disabled !== true && await secondStepOk(store, who);
 }
 
 const logId = (collection, record, notice) => `${collection}_${record.id}_${notice.key}`.slice(0, 200);
@@ -263,9 +274,9 @@ async function deliverEmail(env, store, id, m) {
 const FINAL = ["delivered", "failed", "undelivered", "rejected", "expired"];
 const canSee = async (store, who) => {
   const email = who.email_verified ? String(who.email || "") : ""; if (!email) return false;
-  if (email === OWNER) return true;
+  if (email === OWNER) return secondStepOk(store, who);
   const a = await store.get(`admins/${email}`);
-  return !!a && a.disabled !== true && (["full", "admin"].includes(a.role || "full") || a.perms?.invoices === true);
+  return !!a && a.disabled !== true && (["full", "admin"].includes(a.role || "full") || a.perms?.invoices === true) && await secondStepOk(store, who);
 };
 /** The latest SMS and emails with what became of them, and whether Connect accepts our key. { retry: id } sends a failed SMS again. */
 async function messageLog(request, env, origin) {

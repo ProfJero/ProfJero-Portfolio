@@ -1,4 +1,5 @@
-import { $, $$, fb, esc, toast, confirmDialog, download, cloudinaryConfig, saveCloudinary, uploadToCloudinary, confirmIdentity, state } from "../core.js";
+import { $, $$, fb, esc, toast, confirmDialog, download, cloudinaryConfig, saveCloudinary, uploadToCloudinary, confirmIdentity, exportData, state } from "../core.js";
+import { rulesCard } from "./security.js";
 import { renderFields, bindFields, readFields } from "../forms.js";
 import { DEFAULT_SETTINGS, DEFAULT_SKILLS, DEFAULT_STUDIOS, DEFAULT_PROJECTS, DEFAULT_TESTIMONIALS, DEFAULT_EXPERIENCE, DEFAULT_TEAM, DEFAULT_PRODUCTS } from "/assets/js/defaults.js";
 import { HUB_SETTINGS } from "/assets/js/hub-defaults.js";
@@ -34,7 +35,7 @@ export async function render(view) {
             ${configured ? `<button class="btn btn-ghost btn-sm" type="button" id="cl-reveal"><i class="fa-regular fa-eye"></i> Show values</button>` : ""}
             <button class="btn ${configured ? "btn-ghost" : "btn-primary"} btn-sm" type="button" id="cl-edit"><i class="fa-solid fa-pen"></i> ${configured ? "Change" : "Set up Cloudinary"}</button>
             <label class="btn btn-ghost btn-sm" style="cursor:pointer"><i class="fa-solid fa-vial"></i> Test upload<input type="file" accept="image/*" hidden id="cl-test"></label>
-            <span class="small" id="cl-status">${configured ? '<span style="color:var(--green)"><i class="fa-solid fa-lock"></i> Configured &amp; encrypted</span>' : '<span style="color:#b07a00"><i class="fa-solid fa-triangle-exclamation"></i> Not configured</span>'}</span>
+            <span class="small" id="cl-status">${configured ? '<span style="color:var(--green)"><i class="fa-solid fa-lock"></i> Configured &amp; encrypted</span>' : '<span style="color:var(--warn-text)"><i class="fa-solid fa-triangle-exclamation"></i> Not configured</span>'}</span>
           </div>
         </div>
         <form id="cl-form" data-scope novalidate hidden>${renderFields(cloudFields, {})}
@@ -60,13 +61,15 @@ export async function render(view) {
       <pre class="small muted" id="seed-log" style="white-space:pre-wrap;margin-top:12px"></pre>
     </section>
 
-    <section class="card">
+    ${state.access.owner ? '<section class="card" id="sec-card"></section>' : ""}
+    ${state.access.owner ? `<section class="card">
       <div class="card-head"><h3><i class="fa-solid fa-database" style="color:#7C3AED"></i> Backup</h3><p>Download a JSON backup of your content and form submissions.</p></div>
       <button class="btn btn-ghost" id="backup"><i class="fa-solid fa-download"></i> Download backup</button>
-    </section>
+    </section>` : ""}
 
 `;
 
+  if (state.access.owner) rulesCard($("#sec-card"));
   const clForm = $("#cl-form");
   bindFields(clForm);
   const showForm = on => { clForm.hidden = !on; $("#cl-view").hidden = on; };
@@ -157,18 +160,19 @@ export async function render(view) {
         writes.slice(i, i + 400).forEach(([ref, data, merge]) => merge ? b.set(ref, data, { merge: true }) : b.set(ref, data));
         await b.commit();
       }
+      await fb.logAction("created", "settings", `Default content imported (${writes.length} records${overwrite ? ", existing items overwritten" : ""})`);
       log(`✔ Done — ${writes.length} documents written.`);
       toast("Default content imported");
     } catch (err) { log("✖ " + err.message); toast(err.message, "error", 7000); }
     finally { btn.disabled = false; }
   });
 
-  $("#backup").addEventListener("click", async () => {
+  $("#backup")?.addEventListener("click", () => exportData("a full backup", "all", async () => {
     const out = { exportedAt: new Date().toISOString(), project: "jerohub-1" };
     for (const c of COLLECTIONS) {
       try { out[c] = (await fb.getDocs(fb.collection(fb.db, c))).docs.map(d => ({ id: d.id, ...d.data() })); } catch { out[c] = "no access"; }
     }
     download(`profjero-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(out, (k, v) => v?.seconds !== undefined && v?.nanoseconds !== undefined ? new Date(v.seconds * 1000).toISOString() : v, 2));
     toast("Backup downloaded");
-  });
+  }));
 }

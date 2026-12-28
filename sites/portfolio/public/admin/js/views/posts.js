@@ -28,7 +28,7 @@ async function list(view) {
     $("#p-tabs").innerHTML = tabs.map(([k, l]) => `<button class="${filter === k ? "active" : ""}" data-f="${k}">${l}<span>${k === "all" ? posts.length : posts.filter(p => p.status === k).length}</span></button>`).join("");
     const rows = posts.filter(p => (filter === "all" || p.status === filter) && (!q || `${p.title} ${p.category} ${(p.tags || []).join(" ")}`.toLowerCase().includes(q)))
       .sort((a, b) => (toDate(b.publishedAt) || 0) - (toDate(a.publishedAt) || 0));
-    $("#p-table").innerHTML = rows.length ? `<div class="table-wrap"><table class="table"><thead><tr><th></th><th>Title</th><th>Status</th><th>Published</th><th>Views</th><th>Likes</th><th>Comments</th><th></th></tr></thead><tbody>
+    $("#p-table").innerHTML = rows.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="Table, scrolls sideways"><table class="table"><thead><tr><th><span class="sr-only">Actions</span></th><th>Title</th><th>Status</th><th>Published</th><th>Views</th><th>Likes</th><th>Comments</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>
       ${rows.map(p => `<tr>
         <td>${p.cover ? `<img class="thumb" src="${esc(img(p.cover, 160))}" alt="">` : `<span class="thumb" style="display:grid;place-items:center;color:var(--muted)"><i class="fa-regular fa-image"></i></span>`}</td>
         <td class="t-title"><a href="#/posts/${encodeURIComponent(p.id)}" style="color:var(--text)">${esc(p.title)}</a>${p.featured ? ' <i class="fa-solid fa-bolt" style="color:var(--amber)" title="Featured"></i>' : ""}<small>${esc(p.category || "")} · ${p.readingTime || readingTime(p.content)} min</small></td>
@@ -265,7 +265,7 @@ async function editor(view, id) {
     await openDialog({
       title: "Insert image", size: "wide",
       body: `<div class="img-insert">
-        <div class="pill-tabs" role="tablist"><button type="button" class="active" data-src="upload">Upload</button><button type="button" data-src="library">Media library</button><button type="button" data-src="link">Image link</button></div>
+        <div class="pill-tabs" role="group" aria-label="Show"><button type="button" class="active" data-src="upload">Upload</button><button type="button" data-src="library">Media library</button><button type="button" data-src="link">Image link</button></div>
         <div data-pane="upload"><label class="drop-zone"><input type="file" accept="image/*" id="ii-file" hidden><i class="fa-solid fa-cloud-arrow-up"></i><span>Click to choose an image, or drop it here</span></label></div>
         <div data-pane="library" hidden><div class="media-grid" id="ii-lib"><p class="muted small">Loading…</p></div></div>
         <div data-pane="link" hidden><div class="f"><label for="ii-url">Image URL</label><input id="ii-url" class="input" type="url" placeholder="https://…" value="${esc(/^https?:/.test(sel) ? sel : "")}"></div></div>

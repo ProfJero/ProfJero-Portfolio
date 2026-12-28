@@ -1,5 +1,5 @@
 // Admin: ProfJero Hub bookings and product-branding quotes/orders (live).
-import { $, $$, fb, esc, fmtDate, emptyState, confirmDialog, toast, downloadCsv, can } from "../core.js";
+import { $, $$, fb, esc, fmtDate, emptyState, confirmDialog, toast, downloadCsv, exportData, canExport, can } from "../core.js";
 import { timeAgo, toDate, orderTitle, isDigital, safeUrl } from "/assets/js/utils.js";
 import { notifyClient } from "/assets/js/notify.js";
 import { readNote, writeNote, deleteNote } from "../staff-notes.js";
@@ -26,7 +26,7 @@ export async function render(view, { name, params }) {
   view.innerHTML = `
     <div class="toolbar"><div class="pill-tabs" id="r-tabs"></div>
       <label class="search"><i class="fa-solid fa-magnifying-glass"></i><input id="r-q" type="search" placeholder="Search name, email, reference…"></label>
-      <span class="spacer"></span><button class="btn btn-ghost btn-sm" id="r-csv"><i class="fa-solid fa-file-csv"></i> Export CSV</button></div>
+      <span class="spacer"></span>${canExport() ? '<button class="btn btn-ghost btn-sm" id="r-csv"><i class="fa-solid fa-file-csv"></i> Export CSV</button>' : ""}</div>
     <div class="inbox" id="inbox"><div class="inbox-list" id="r-list"></div><div class="inbox-detail" id="r-detail"></div></div>`;
 
   const match = r => !q || [r.ref, r.name, r.email, r.phone, r.company, r.service, r.product, r.studioName].join(" ").toLowerCase().includes(q);
@@ -150,7 +150,7 @@ export async function render(view, { name, params }) {
   });
   view.addEventListener("submit", e => { if (e.target.id === "r-form") { e.preventDefault(); save(); } });
   $("#r-q").addEventListener("input", e => { q = e.target.value.trim().toLowerCase(); paint(); });
-  $("#r-csv").addEventListener("click", () => downloadCsv(`${name}-${new Date().toISOString().slice(0, 10)}.csv`, all));
+  $("#r-csv")?.addEventListener("click", () => exportData(`the ${name === "orders" ? "quotes and orders" : "bookings"}`, all.length, () => downloadCsv(`${name}-${new Date().toISOString().slice(0, 10)}.csv`, all)));
 
   unsub = fb.onSnapshot(fb.query(fb.collection(fb.db, name), fb.orderBy("createdAt", "desc"), fb.limit(500)), snap => {
     all = snap.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }) }));

@@ -1,5 +1,5 @@
 // Admin: client-portal accounts with their bookings, quotes, projects and chat.
-import { $, fb, esc, fmtDate, emptyState, downloadCsv } from "../core.js";
+import { $, fb, esc, fmtDate, emptyState, downloadCsv, exportData, canExport, testData, setTestAccount, TEST_BADGE, toast } from "../core.js";
 import { timeAgo, initials, hueFrom, orderTitle } from "/assets/js/utils.js";
 
 export async function render(view, { params }) {
@@ -10,6 +10,8 @@ export async function render(view, { params }) {
   const guests = guestEmails.map(email => { const any = [...bookings, ...orders].find(x => String(x.email).toLowerCase() === email); return { id: "", email, name: any?.name || email, phone: any?.phone || "", company: any?.company || "", guest: true }; });
   const people = [...users, ...guests].map(u => ({ ...u, b: mine(bookings, u), o: mine(orders, u), p: mine(projects, u) }))
     .sort((a, b) => (b.b.length + b.o.length + b.p.length) - (a.b.length + a.o.length + a.p.length));
+  const test = await testData(true); people.forEach(u => { u.test = test.isTest({ email: u.email }); });
+  const real = { users: users.filter(u => !test.isTest({ email: u.email })).length, guests: guests.filter(u => !test.isTest(u)).length }, tests = people.filter(u => u.test).length;
   let q = "";
 
   if (params[0]) {
@@ -18,42 +20,50 @@ export async function render(view, { params }) {
   }
   view.innerHTML = `
     <div class="toolbar"><label class="search"><i class="fa-solid fa-magnifying-glass"></i><input id="cl-q" type="search" placeholder="Search clients…"></label>
-      <span class="muted small">${users.length} accounts · ${guests.length} guests</span><span class="spacer"></span>
+      <span class="muted small">${real.users} account${real.users === 1 ? "" : "s"} · ${real.guests} guest${real.guests === 1 ? "" : "s"}${tests ? ` · ${tests} test, not counted` : ""}</span><span class="spacer"></span>
       <a class="btn btn-primary btn-sm" href="#/clientProjects"><i class="fa-solid fa-plus"></i> New client project</a>
-      <button class="btn btn-ghost btn-sm" id="cl-csv"><i class="fa-solid fa-file-csv"></i> Export</button></div>
+      ${canExport() ? '<button class="btn btn-ghost btn-sm" id="cl-csv"><i class="fa-solid fa-file-csv"></i> Export</button>' : ""}</div>
     <div id="cl-table"></div>`;
   const paint = () => {
     const list = people.filter(u => !q || `${u.name} ${u.email} ${u.company} ${u.phone}`.toLowerCase().includes(q));
-    $("#cl-table").innerHTML = list.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Client</th><th>Contact</th><th>Bookings</th><th>Quotes</th><th>Projects</th><th>Joined</th></tr></thead><tbody>
+    $("#cl-table").innerHTML = list.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="Table, scrolls sideways"><table class="table"><thead><tr><th>Client</th><th>Contact</th><th>Bookings</th><th>Quotes</th><th>Projects</th><th>Joined</th></tr></thead><tbody>
       ${list.map(u => `<tr data-open="${esc(u.id || u.email)}" style="cursor:pointer">
-        <td class="t-title"><div style="display:flex;gap:10px;align-items:center"><span class="avatar avatar-fallback" style="--h:${hueFrom(u.email)};width:34px;height:34px;font-size:.75rem">${esc(initials(u.name))}</span><div>${esc(u.name || "")}${u.guest ? ' <span class="status">guest</span>' : ""}<small>${esc(u.company || "")}</small></div></div></td>
+        <td class="t-title"><div style="display:flex;gap:10px;align-items:center"><span class="avatar avatar-fallback" style="--h:${hueFrom(u.email)};width:34px;height:34px;font-size:.75rem">${esc(initials(u.name))}</span><div>${esc(u.name || "")}${u.guest ? ' <span class="status">guest</span>' : ""}${u.test ? ` ${TEST_BADGE}` : ""}<small>${esc(u.company || "")}</small></div></div></td>
         <td class="small">${esc(u.email || "")}<br>${esc(u.phone || "")}</td><td>${u.b.length}</td><td>${u.o.length}</td><td>${u.p.length}</td><td class="small">${u.createdAt ? fmtDate(u.createdAt) : "—"}</td></tr>`).join("")}</tbody></table></div>`
       : emptyState("fa-solid fa-users", "No clients yet. People who book, request quotes or create a portal account appear here.");
   };
   paint();
   $("#cl-q").addEventListener("input", e => { q = e.target.value.toLowerCase(); paint(); });
-  $("#cl-csv").addEventListener("click", () => downloadCsv("clients.csv", people.map(({ b, o, p, ...u }) => ({ ...u, bookings: b.length, quotes: o.length, projects: p.length }))));
+  $("#cl-csv")?.addEventListener("click", () => exportData("the client list", people.length, () => downloadCsv("clients.csv", people.map(({ b, o, p, photo, ...u }) => ({ ...u, bookings: b.length, quotes: o.length, projects: p.length })))));
   view.addEventListener("click", e => { const r = e.target.closest("[data-open]"); if (r) location.hash = `#/clients/${encodeURIComponent(r.dataset.open)}`; });
 }
 
 function detail(view, u) {
-  view.addEventListener("click", e => {
+  view.addEventListener("click", async e => {
+    const t = e.target.closest("[data-test]");
+    if (t) {
+      t.disabled = true;
+      try { await setTestAccount(u.email, !u.test); u.test = !u.test; toast(u.test ? "Marked as test. It no longer counts anywhere." : "No longer marked as test"); view.replaceChildren(); detailHtml(); } catch (err) { t.disabled = false; toast(err.message, "error"); }
+      return;
+    }
     if (!e.target.closest("[data-new-invoice]")) return;
     sessionStorage.setItem("pj_invoice_prefill", JSON.stringify({ uid: u.id || null, clientName: u.name || "", email: u.email, clientPhone: u.phone || "", clientCompany: u.company || "" }));
     location.hash = "#/invoices/new";
   });
   const row = (r, col) => `<a class="list-item" href="#/${col}/${esc(r.id)}" style="color:inherit"><div class="grow"><div class="title">${esc(col === "bookings" ? r.service : col === "orders" ? orderTitle(r) : r.title)}</div><div class="sub">${esc(r.ref || "")} ${col === "bookings" ? `· ${fmtDate(r.date)} ${esc(r.time)}` : col === "clientProjects" ? `· ${Number(r.progress) || 0}%` : r.quoteAmount ? `· GH₵ ${Number(r.quoteAmount).toLocaleString()}` : ""}</div></div><span class="status ${esc(r.status)}">${esc(r.status || "")}</span></a>`;
   const wa = String(u.phone || "").replace(/\D/g, "").replace(/^0/, "233");
-  view.innerHTML = `
+  const detailHtml = () => { view.innerHTML = `
     <div class="toolbar"><a class="btn btn-ghost btn-sm" href="#/clients"><i class="fa-solid fa-arrow-left"></i> All clients</a></div>
     <div class="card"><div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
       <span class="avatar avatar-fallback" style="--h:${hueFrom(u.email)};width:64px;height:64px;font-size:1.3rem">${esc(initials(u.name))}</span>
-      <div style="flex:1;min-width:200px"><h2 style="margin:0">${esc(u.name || u.email)} ${u.guest ? '<span class="status">guest</span>' : ""}</h2><p class="muted" style="margin:0">${esc(u.company || "")} · ${esc(u.email)} · ${esc(u.phone || "")}</p></div>
-      <div class="btn-row"><a class="btn btn-ghost btn-sm" href="mailto:${esc(u.email)}"><i class="fa-solid fa-envelope"></i> Email</a>${wa ? `<a class="btn btn-ghost btn-sm" href="https://wa.me/${wa}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> WhatsApp</a>` : ""}${u.id ? `<a class="btn btn-primary btn-sm" href="#/chat/${esc(u.id)}"><i class="fa-regular fa-comments"></i> Chat</a>` : ""}<button class="btn btn-ghost btn-sm" type="button" data-new-invoice><i class="fa-solid fa-file-invoice-dollar"></i> New invoice</button></div>
+      <div style="flex:1;min-width:200px"><h2 style="margin:0">${esc(u.name || u.email)} ${u.guest ? '<span class="status">guest</span>' : ""}${u.test ? TEST_BADGE : ""}</h2><p class="muted" style="margin:0">${esc(u.company || "")} · ${esc(u.email)} · ${esc(u.phone || "")}</p></div>
+      <div class="btn-row"><a class="btn btn-ghost btn-sm" href="mailto:${esc(u.email)}"><i class="fa-solid fa-envelope"></i> Email</a>${wa ? `<a class="btn btn-ghost btn-sm" href="https://wa.me/${wa}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> WhatsApp</a>` : ""}${u.id ? `<a class="btn btn-primary btn-sm" href="#/chat/${esc(u.id)}"><i class="fa-regular fa-comments"></i> Chat</a>` : ""}<button class="btn btn-ghost btn-sm" type="button" data-test><i class="fa-solid fa-flask" aria-hidden="true"></i> ${u.test ? "Not a test account" : "Mark as test"}</button><button class="btn btn-ghost btn-sm" type="button" data-new-invoice><i class="fa-solid fa-file-invoice-dollar"></i> New invoice</button></div>
     </div></div>
     <div class="grid-2" style="margin-top:18px">
       <div class="card"><div class="card-head"><h3>Bookings (${u.b.length})</h3></div><div class="list">${u.b.map(r => row(r, "bookings")).join("") || '<p class="muted small">None</p>'}</div></div>
       <div class="card"><div class="card-head"><h3>Quotes & orders (${u.o.length})</h3></div><div class="list">${u.o.map(r => row(r, "orders")).join("") || '<p class="muted small">None</p>'}</div></div>
     </div>
     <div class="card" style="margin-top:18px"><div class="card-head"><h3>Projects (${u.p.length})</h3><a class="btn btn-primary btn-sm" href="#/clientProjects">Manage client projects</a></div><div class="list">${u.p.map(r => row(r, "clientProjects")).join("") || `<p class="muted small">No projects yet. Create one under Client projects using <b>${esc(u.email)}</b>.</p>`}</div></div>`;
+  };
+  detailHtml();
 }

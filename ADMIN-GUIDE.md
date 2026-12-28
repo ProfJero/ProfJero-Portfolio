@@ -102,6 +102,21 @@ In Google Cloud console → **APIs & Services → Credentials**, open the Browse
 - `profjerohub.pages.dev/*`
 - `localhost/*`
 
+### 1.7 Two-step sign-in for admins
+
+Do steps 1 and 2 once. They cost nothing on Firebase's free plan.
+
+1. Firebase console → `jerohub-1` → **Authentication → Settings**: upgrade to **Firebase Authentication with Identity Platform**. Check the limits it shows before you accept.
+2. Switch on authenticator apps. Firebase has no button for this. Open [Google Cloud Shell](https://shell.cloud.google.com) with the owner's Google account and run:
+
+   ```bash
+   curl -X PATCH "https://identitytoolkit.googleapis.com/admin/v2/projects/jerohub-1/config?updateMask=mfa" -H "Authorization: Bearer $(gcloud auth print-access-token)" -H "Content-Type: application/json" -H "X-Goog-User-Project: jerohub-1" -d '{"mfa":{"providerConfigs":[{"state":"ENABLED","totpProviderConfig":{"adjacentIntervals":5}}]}}'
+   ```
+3. In the admin: **My account → Set up two-step sign-in**. Scan the code, then save the ten recovery codes away from your phone.
+4. Sign out and in again with a code. Then **Settings → Sign-in security → Require two-step sign-in for every admin**. The database refuses anyone who didn't use a code.
+
+**Lost phone:** on the code screen choose **Lost your phone?** and enter a recovery code. It removes the old phone and all old codes, and you set up a new phone. **No phone and no codes:** someone with access to the Firebase project has to remove the second step from the account (Authentication → Users, or the Admin SDK).
+
 ---
 
 ## 2. Everyday use
@@ -126,6 +141,14 @@ In Google Cloud console → **APIs & Services → Credentials**, open the Browse
 | Add an admin and choose exactly what they can do (owner only) | **Admins** |
 | Change your display name or your password | **My account** (click your name at the top right) |
 | Import content, download a backup, Cloudinary settings | **Settings** |
+| See money received by month, studio and payment method, and save it as CSV or PDF | **Yearly reports** |
+| Leave a test invoice, payment or client out of every figure | The **Test** switch on the invoice, the flask button on a payment, or **Clients → (client) → Mark as test** |
+| See who changed what, with the values before and after (super admin only) | **Audit log** |
+| Set how long before an inactive admin is signed out | **Settings → Sign-in security** (30 minutes by default) |
+
+**Dashboard figures.** Paid figures are money received by payment date, less refunds, without test records, compared up to the same day last month or last year. A *visit* is one browsing session: not a page view and not a unique person. *This week* is the last 7 days including today. Its percentage compares full weeks only, and is replaced by "New" or hidden when the earlier week is too small or incomplete.
+
+**Exports** (clients, invoices, subscribers, messages, bookings, quotes, reports, backup) are for the super admin only. Each one asks first and is recorded in the audit log.
 
 ### ProfJero Hub: bookings, quotes, clients and chat
 
