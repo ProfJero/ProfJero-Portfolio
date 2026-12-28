@@ -1,8 +1,8 @@
-# Only the timer for the portal's morning job. Payments and SMS run inside the Hub itself
+# Only the timer for the portal's morning job and push notifications. Payments and SMS run inside the Hub itself
 # (sites/hub/functions/api/portal), and their keys are in the profjerohub Pages project.
 name = "profjero-portal-cron"
 main = "src/cron.js"
 compatibility_date = "2026-10-21"
 
 [triggers]
-crons = ["0 9-12 * * *"]   # Ghana is on UTC
+crons = ["*/15 * * * *"]   # Ghana is on UTC. cron.js decides what runs when.

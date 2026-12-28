@@ -15,6 +15,7 @@ import { dueNotices, reminder, owes, ghanaNumber, isoDay } from "./messages.js";
 import { validSignature } from "./paystack.js";
 import { start, settle, sweep, PayError } from "./payments.js";
 import { isRefundEvent, isDisputeEvent, eventReference, checkRefunds, recordDispute, sweepRefunds } from "./refunds.js";
+import { push, tick, pushPayment, pushProblem } from "./push.js";
 import { syncQuietly, checkFinance } from "./finance.js";
 import { FINANCE_UID } from "../../../sites/portfolio/public/admin/js/finance-core.js";
 import { demoDocs } from "../../../sites/hub/public/assets/js/demo-data.js";
@@ -45,13 +46,15 @@ const json = (status, body, headers = {}) => new Response(body && JSON.stringify
 
 /** `path` is what follows /api/portal/. `after(promise)` keeps work going once the reply is sent. */
 export async function handle(request, rawEnv, path, after = () => { }) {
-  const env = { ...rawEnv, CONTACT_EMAIL: CONTACT.email }, origin = request.headers.get("Origin") || "", self = new URL(request.url).origin;
+  const env = { ...rawEnv, CONTACT_EMAIL: CONTACT.email, OWNER }, origin = request.headers.get("Origin") || "", self = new URL(request.url).origin;
   if (path === "status") return json(200, { pay: payMode(env) });
   if (path === "events") return events(request, env, origin, after);
   if (path === "finance") return finance(request, env, origin, after);
   if (path === "messages") return messageLog(request, env, origin);
   if (path.startsWith("admin/")) return adminSecurity(request, env, path.slice(6), origin);
   if (path === "sms-test" && request.method === "POST" && !env.LIVE) return smsTest(env);
+  if (path.startsWith("push/")) return pushApi(request, env, path.slice(5), origin);
+  if (path === "tick" && request.method === "POST") return json(200, await quarterly(env));
   if (path === "daily" && request.method === "POST") return json(200, await daily(env));
   if (!path.startsWith("pay/") || request.method !== "POST") return json(404, { error: "Not found" });
   if (payMode(env) === "off") return json(503, { error: "Online payment isn't available right now. You can still pay by Mobile Money." });
@@ -103,6 +106,29 @@ async function demoInvoice(store, session, id) {
   if (!doc) throw new PayError(404, "Invoice not found.");
   if (!await store.get(`invoices/${key}`)) await store.create("invoices", doc, key).catch(e => { if (e.status !== 409) throw e; });
   return key;
+}
+
+/** Push notifications for the admin (push.js). "ping" also works for visitors who aren't signed in. */
+async function pushApi(request, env, path, origin) {
+  const { stop, cors } = await signedIn(request, env, origin, false);
+  if (stop) return stop;
+  const b = await request.json().catch(() => ({})), store = db(env), token = (request.headers.get("authorization") || "").replace(/^Bearer /, "");
+  // The sample admin on a preview has no account, only a random name kept in that browser.
+  let who = !env.LIVE && /^[a-z0-9]{16}$/.test(b.demo || "") ? { demo: b.demo } : null;
+  if (!who && token) who = await (env.VERIFY || verifyIdToken)(token, PROJECT).catch(() => null);
+  if (!who && path !== "ping") return json(401, { error: "Please sign in." }, cors);
+  try {
+    const [status, body] = await push(env, store, path, b, { who, ip: request.headers.get("cf-connecting-ip") || "local", mayUse: () => who.demo ? true : isStaff(store, who) });
+    return json(status, body, cors);
+  } catch (e) { console.error("[push]", path, e.message); return json(502, { error: "That didn't work. Please try again." }, cors); }
+}
+/** Every 15 minutes, from the timer. Anyone may call it, so one copy of the server runs it once per quarter hour. */
+let lastTick = "";
+async function quarterly(env) {
+  if (!env.DB && !env.FIREBASE_SERVICE_ACCOUNT) return { ok: false, reason: "Not set up" };
+  const quarter = String(Math.floor((env.NOW || Date.now()) / 9e5)); if (!env.DB && lastTick === quarter) return { ok: false, reason: "Already done" };
+  lastTick = quarter;
+  try { return { ok: true, did: await tick(env, db(env)) }; } catch (e) { console.error("[push] tick", e.message); return { ok: false }; }
 }
 
 /** Two-step sign-in and failed sign-ins (admin.js). Only "codes" needs a signed-in admin. */
@@ -176,6 +202,8 @@ const site = (env, request) => env.LIVE ? "https://profjerohub.pages.dev" : requ
 /** What payments.js and refunds.js call once a payment or refund is safely saved. */
 function hooks(env, store) {
   env.onMoney = (id, fees) => syncQuietly(env, store, id, { fees });
+  env.onPush = (p, inv) => pushPayment(env, store, p, inv);
+  env.onProblem = (p, key, info) => pushProblem(env, store, p, key, info);
   env.onPaid = (inv, ref) => paidNotices(env, store, inv, ref);
   env.onRefund = (id, refundIds) => refundEmails(env, store, id, refundIds).catch(e => console.error("[email]", e.message));
 }
@@ -224,8 +252,11 @@ export async function daily(env) {
 
 /** Staff may trigger an update for any record; a client only for their own. */
 async function mayNotify(store, who, record) {
-  const email = who.email_verified ? String(who.email || "") : "";
   if (record.uid && record.uid === who.sub) return true;
+  return isStaff(store, who);
+}
+async function isStaff(store, who) {
+  const email = who.email_verified ? String(who.email || "") : "";
   if (!email) return false;
   if (email === OWNER) return secondStepOk(store, who);
   const a = await store.get(`admins/${email}`);
@@ -326,7 +357,7 @@ async function messageLog(request, env, origin) {
     if (result === "off") await store.set(path, { status: "failed" }, { merge: true });
     return json(200, { result, error: result === "failed" ? kind === "sms" ? why((await store.get(path)).error) : (await store.get(path)).error : "" }, cors);
   }
-  const since = new Date(Date.now() - 60 * 864e5).toISOString();
+  const since = new Date(Date.now() - 60 * 864e5);
   const latest = async col => (await store.query(col, [["createdAt", ">=", since]], { orderBy: ["createdAt", "desc"], limit: 50 }));
   const [sms, email] = await Promise.all([latest("smsLog"), latest("emailLog")]);
   // "Sent" only means Connect took it: ask what the network said, for the newest ones that aren't settled.

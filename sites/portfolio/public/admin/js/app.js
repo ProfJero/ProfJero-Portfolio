@@ -1,18 +1,23 @@
 import { migrateNotesOnce } from "./staff-notes.js";
 import { $, $$, fb, state, toast, esc, openDialog } from "./core.js";
 import { initTheme } from "/assets/js/ui.js";
+import { CAN_DEMO, isDemo, startDemo } from "/assets/js/preview.js";
 import { SITE } from "/assets/js/config.js";
 import { avatar } from "/assets/js/render.js";
 import { initPWA } from "/assets/js/pwa.js";
 import { markTestInvoiceOnce } from "./views/invoices.js";
 import { NAV, ITEMS, SCOPES, accessFor, allowed } from "./nav.js";
-import { startAlerts, stopAlerts } from "./alerts.js";
+import { startAlerts, stopAlerts, popUp } from "./alerts.js";
+import { refreshPush, stopPush } from "./push.js";
 import { loadSecurity } from "./views/security.js";
 import { needsCode, finishWithCode, codeError, askCodeWith, adminApi, enrolled, usedCode, setUp } from "./two-step.js";
 import { FINANCE_UID } from "./finance-core.js";
 import { idleMinutes, expired, startIdle, stopIdle, forget } from "./idle.js";
 
 initTheme();
+// Previews: the sample admin keeps being the sample when it's added to a Home Screen (iPhone gives that copy its own storage).
+if (isDemo()) document.querySelector('link[rel="manifest"]')?.setAttribute("href", "/admin/manifest-sample.webmanifest");
+else if (CAN_DEMO) { $("#login-msg").insertAdjacentHTML("afterend", '<button type="button" class="btn btn-ghost btn-sm" id="l-sample">Open the sample admin</button>'); $("#l-sample").onclick = startDemo; }
 initPWA({
   app: "admin", scope: "/admin/",
   onIOSHelp: () => openDialog({ title: "Install the admin app", body: `<p>On iPhone or iPad, open this page in <b>Safari</b>, tap <b>Share</b> <i class="fa-solid fa-arrow-up-from-bracket"></i>, then <b>Add to Home Screen</b>.</p>` })
@@ -323,10 +328,7 @@ async function startApp(u, rec) {
         seenHandoffs.add(change.doc.id);
         if (!location.hash.startsWith("#/chat")) {
           toast(`Human support requested by ${t.name || t.email || "a client"}. Open Chat to reply.`, "info", 7000);
-          if ("Notification" in window && Notification.permission === "granted") {
-            const n = new Notification("ProfJero Chat — human reply requested", { body: `${t.name || t.email || "A client"} is waiting for a human reply.` });
-            n.onclick = () => { focus(); location.hash = `#/chat/${change.doc.id}`; n.close(); };
-          }
+          popUp("ProfJero Chat: human reply requested", `${t.name || t.email || "A client"} is waiting for a human reply.`, `#/chat/${change.doc.id}`, `human-${change.doc.id}`);
         }
       });
       snap.docs.filter(d => !d.data().handoffRequested).forEach(d => seenHandoffs.delete(d.id));
@@ -341,7 +343,7 @@ async function startApp(u, rec) {
   startIdle(minutes, () => { document.querySelectorAll(".is-dirty").forEach(e => e.classList.remove("is-dirty")); leave("You were signed out because there was no activity."); });
   if (state.access.owner) markTestInvoiceOnce();
   startAlerts({ onCount: n => { setBadge("alerts", n); const c = $("#bell-count"); c.textContent = n > 99 ? "99+" : n; c.hidden = !n; } });
-  route();
+  route(); refreshPush();
   // Loaded early, together with its pages, so adding an expense also works when the connection is gone.
   if (state.access.finance) import("./finance-app.js").then(m => { finance = m; m.startFinance(); return import("./views/finance.js"); }).catch(e => console.error("Finance:", e));
 }
@@ -390,7 +392,7 @@ $("#forgot").addEventListener("click", async e => {
   try { await fb.sendPasswordResetEmail(fb.auth, email); $("#login-msg").textContent = "Password reset email sent."; }
   catch (err) { $("#login-msg").textContent = friendly(err); }
 });
-$("#logout").addEventListener("click", async () => { if (guardLeave()) { document.querySelectorAll(".is-dirty").forEach(e => e.classList.remove("is-dirty")); await leave(""); location.hash = ""; } });
+$("#logout").addEventListener("click", async () => { if (guardLeave()) { document.querySelectorAll(".is-dirty").forEach(e => e.classList.remove("is-dirty")); await stopPush(); await leave(""); location.hash = ""; } });
 
 const tooMany = s => `Too many wrong tries. Please wait ${Math.ceil(s / 60)} minute${s > 60 ? "s" : ""}, or use “Continue with Google”.`;
 const WRONG_LOGIN = "Incorrect email or password. If you normally sign in with Google, use “Continue with Google”, or tap “Forgot?” to set a password.";

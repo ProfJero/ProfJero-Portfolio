@@ -1,5 +1,6 @@
 // Admin: client chat. Conversation list (search, labels, unread) + a full WhatsApp-style
 // conversation (shared chat-kit used by the client portal too) with quick replies.
+import { popUp } from "../alerts.js";
 import { $, $$, fb, esc, emptyState, toast, state, openDialog, firstName } from "../core.js";
 import { timeAgo, toDate, initials, hueFrom } from "/assets/js/utils.js";
 import { mountChat, lastSeen, AI_NAME } from "/assets/js/chat-kit.js";
@@ -113,10 +114,7 @@ export async function render(view, { params }) {
     threads.filter(t => t.handoffRequested && !notifiedHandoffs.has(t.id)).forEach(t => {
       notifiedHandoffs.add(t.id);
       toast(`Human reply requested by ${t.name || t.email || "a client"}.`, "info");
-      if ("Notification" in window && Notification.permission === "granted") {
-        const n = new Notification("ProfJero Chat — human reply requested", { body: `${t.name || t.email || "A client"} is waiting for a human reply.` });
-        n.onclick = () => { focus(); location.hash = `#/chat/${t.id}`; n.close(); };
-      }
+      popUp("ProfJero Chat: human reply requested", `${t.name || t.email || "A client"} is waiting for a human reply.`, `#/chat/${t.id}`, `human-${t.id}`);
     });
     threads.filter(t => !t.handoffRequested).forEach(t => notifiedHandoffs.delete(t.id));
     paintList();

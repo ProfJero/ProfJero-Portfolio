@@ -1,0 +1,39 @@
+// Push on this device: what the browser can do, and turning it on or off. Needs the service worker from pwa.js.
+import { isIOS, standalone } from "./pwa.js";
+
+/** "ready", "install" (iPhone: open it from the Home Screen first), "old" or "blocked" */
+export function pushState() {
+  if (isIOS() && !standalone()) return "install";
+  if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return "old";
+  return Notification.permission === "denied" ? "blocked" : "ready";
+}
+export function deviceName() {
+  const u = navigator.userAgent, what = isIOS() ? (/ipad|macintosh/i.test(u) ? "iPad" : "iPhone") : /android/i.test(u) ? "Android phone" : /windows/i.test(u) ? "Windows computer" : /mac/i.test(u) ? "Mac" : /cros/i.test(u) ? "Chromebook" : "Computer";
+  const app = /edg/i.test(u) ? "Edge" : /samsungbrowser/i.test(u) ? "Samsung Internet" : /opr\//i.test(u) ? "Opera" : /firefox|fxios/i.test(u) ? "Firefox" : /chrome|crios/i.test(u) ? "Chrome" : "Safari";
+  return `${what}, ${standalone() ? "installed app" : app}`;
+}
+const bytes = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+const same = (a, b) => a && new Uint8Array(a).join() === b.join();
+const soon = (p, ms = 15000) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("This took too long. Refresh the page and try again.")), ms))]);
+
+export async function currentPush() {
+  if (pushState() === "install" || !("serviceWorker" in navigator)) return null;
+  const reg = await navigator.serviceWorker.getRegistration(location.pathname); return await reg?.pushManager?.getSubscription() || null;
+}
+/** Call straight from a tap: the browser only shows its question then. */
+export async function subscribe(key) {
+  const answer = await Notification.requestPermission();
+  if (answer !== "granted") throw new Error(answer === "denied" ? "Notifications are blocked for this site. Allow them in your browser's site settings, then try again." : "Notifications weren't allowed.");
+  const reg = await soon(navigator.serviceWorker.ready), k = bytes(key);
+  let sub = await reg.pushManager.getSubscription();
+  if (sub && !same(sub.options?.applicationServerKey, k)) { await sub.unsubscribe(); sub = null; }   // made with an older key
+  return (sub || await soon(reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: k }))).toJSON();
+}
+export async function unsubscribe() { const s = await currentPush().catch(() => null); await s?.unsubscribe().catch(() => { }); }
+
+/** A new key pair for the PUSH_KEY secret. Made and shown in this browser only. */
+export async function makeKey() {
+  const { privateKey } = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]), j = await crypto.subtle.exportKey("jwk", privateKey);
+  const raw = s => atob(s.replace(/-/g, "+").replace(/_/g, "/")), url = s => btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return `${url("\x04" + raw(j.x) + raw(j.y))}.${j.d}`;
+}

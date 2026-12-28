@@ -11,6 +11,18 @@ export async function notifyClient(fb, collection, id) {
   } catch { /* an SMS is extra: never block the change itself */ }
 }
 
+/**
+ * Tells the team by push that a visitor or client saved something. Only its place is sent: the service reads
+ * the record itself and announces it once. If this never arrives, the hourly check finds the record.
+ */
+export async function pingTeam(fb, collection, id) {
+  if (!PORTAL_API_URL || fb.db?.demo) return;
+  try {
+    const u = fb.auth?.currentUser, token = u && !u.isAnonymous ? await u.getIdToken() : "";
+    await fetch(`${PORTAL_API_URL}/push/ping`, { method: "POST", keepalive: true, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ collection, id }) });
+  } catch { /* never in the way of the visitor */ }
+}
+
 /** Admin only: something changed on an invoice that clients aren't told about (a test mark, the studio). */
 export async function invoiceChanged(fb, invoice) {
   if (!PORTAL_API_URL || fb.db?.demo) return;

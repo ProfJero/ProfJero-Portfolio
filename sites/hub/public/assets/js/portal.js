@@ -12,7 +12,7 @@ import { mountChat } from "./chat-kit.js";
 import { plainText } from "./chat-format.js";
 import { chooseQuote } from "./quotes.js";
 import { canPayOnline, openPay, amountChoices, owes } from "./pay.js";
-import { notifyClient } from "./notify.js";
+import { notifyClient, pingTeam } from "./notify.js";
 import { CAN_DEMO, IS_LOCAL, isDemo, startDemo } from "./preview.js";
 
 initPWA({
@@ -327,6 +327,7 @@ async function tellTeam(text) {
   if (!data.thread) await fb.setDoc(t, { uid: user.uid, name, email: user.email || "", unreadAdmin: 0, unreadClient: 0 });
   await fb.addDoc(fb.collection(fb.db, "threads", user.uid, "messages"), { from: "client", name, text, createdAt: fb.serverTimestamp(), reactions: {} });
   await fb.updateDoc(t, { lastMessage: text.slice(0, 200), lastAt: fb.serverTimestamp(), lastFrom: "client", unreadAdmin: fb.increment(1) });
+  pingTeam(fb, "threads", user.uid);
 }
 
 // ======================= OVERVIEW =======================
@@ -625,7 +626,7 @@ root.addEventListener("click", async e => {
   try {
     if (b.dataset.act === "cancel") {
       if (!confirm("Cancel this booking?")) return;
-      await fb.updateDoc(ref, { status: "cancelled", updatedAt: fb.serverTimestamp() }); rec.status = "cancelled"; toast("Booking cancelled"); notifyClient(fb, "bookings", id);
+      await fb.updateDoc(ref, { status: "cancelled", updatedAt: fb.serverTimestamp() }); rec.status = "cancelled"; toast("Booking cancelled"); notifyClient(fb, "bookings", id); pingTeam(fb, "bookings", id);
     }
     if (b.dataset.act === "reschedule") {
       const body = openModal("Request a new time", `<form id="rs-form"><div class="form-grid"><div class="field"><label for="rs-date">New date</label><input id="rs-date" type="date" min="${new Date().toISOString().slice(0, 10)}" required></div><div class="field"><label for="rs-time">New time</label><input id="rs-time" type="time" min="07:00" max="20:00" required></div><div class="field full"><label for="rs-note">Note</label><input id="rs-note" maxlength="200"></div></div><div class="form-foot"><span></span><button class="btn btn-primary" type="submit">Send request</button></div></form>`, { wide: false, pad: true });
@@ -633,12 +634,12 @@ root.addEventListener("click", async e => {
         ev.preventDefault();
         const r = { date: $("#rs-date").value, time: $("#rs-time").value, note: $("#rs-note").value.trim().slice(0, 200) };
         if (!r.date || !r.time) return toast("Choose a date and time", "error");
-        await fb.updateDoc(ref, { rescheduleRequest: r, updatedAt: fb.serverTimestamp() }); rec.rescheduleRequest = r; closeModal(); toast("Reschedule request sent"); render();
+        await fb.updateDoc(ref, { rescheduleRequest: r, updatedAt: fb.serverTimestamp() }); rec.rescheduleRequest = r; pingTeam(fb, "bookings", id); closeModal(); toast("Reschedule request sent"); render();
       };
       return;
     }
-    if (b.dataset.act === "approve") { await fb.updateDoc(ref, { status: "approved", updatedAt: fb.serverTimestamp() }); rec.status = "approved"; toast(isDigital(rec) ? "Quote approved. We'll contact you to start." : "Quote approved. We'll start production."); }
-    if (b.dataset.act === "decline") { if (!confirm("Decline this quote?")) return; await fb.updateDoc(ref, { status: "declined", updatedAt: fb.serverTimestamp() }); rec.status = "declined"; toast("Quote declined"); }
+    if (b.dataset.act === "approve") { await fb.updateDoc(ref, { status: "approved", updatedAt: fb.serverTimestamp() }); rec.status = "approved"; pingTeam(fb, "orders", id); toast(isDigital(rec) ? "Quote approved. We'll contact you to start." : "Quote approved. We'll start production."); }
+    if (b.dataset.act === "decline") { if (!confirm("Decline this quote?")) return; await fb.updateDoc(ref, { status: "declined", updatedAt: fb.serverTimestamp() }); rec.status = "declined"; pingTeam(fb, "orders", id); toast("Quote declined"); }
     if (b.dataset.act === "cancel-order") { if (!confirm("Cancel this request?")) return; await fb.updateDoc(ref, { status: "cancelled", updatedAt: fb.serverTimestamp() }); rec.status = "cancelled"; toast("Request cancelled"); }
     render();
   } catch (err) { console.error(err); toast("That didn't work: " + (err.code === "permission-denied" ? "this item can no longer be changed." : err.message), "error"); }

@@ -9,6 +9,7 @@
 //       threads/{uid}/files/{id}    { data (compressed data URL), mime, name, size, by }
 import { esc, toDate } from "./utils.js";
 import { CHAT_API_URL } from "./config.js";
+import { pingTeam } from "./notify.js";
 import { formatChat, plainText, hasFormatting, CHAT_COLORS } from "./chat-format.js";
 
 const EDIT_MS = 15 * 6e4, DELETE_MS = 48 * 36e5, TYPING_MS = 6000, ONLINE_MS = 2.5 * 6e4;
@@ -321,10 +322,10 @@ export function mountChat(root, opts) {
   function notify(m) {
     if (!m) return;
     ping();
-    if ("Notification" in window && Notification.permission === "granted") {
+    if ("Notification" in window && Notification.permission === "granted") try {
       const n = new Notification(opts.notify?.title || opts.peer.name, { body: m.deleted ? "Message deleted" : (m.from === "ai" ? `${AI_NAME}: ` : "") + plainText(m.text) || (m.attachment?.type === "audio" ? "🎤 Voice note" : m.attachment?.type === "image" ? "📷 Photo" : "📄 Document"), icon: opts.notify?.icon, tag: `chat-${threadId}` });
       n.onclick = () => { focus(); n.close(); };
-    }
+    } catch { /* phones only allow push notifications */ }
   }
 
   async function requestAiReply(userText) {
@@ -364,6 +365,7 @@ export function mountChat(root, opts) {
       const patch = { lastMessage: preview.slice(0, 200), lastAt: fb.serverTimestamp(), lastFrom: me, [`${me}Typing`]: null, [`${me}ReadAt`]: fb.serverTimestamp(), [`${me}SeenAt`]: fb.serverTimestamp() };
       if (me === "client") patch.unreadAdmin = fb.increment(1); else { patch.unreadClient = fb.increment(1); patch.unreadAdmin = 0; }
       await fb.updateDoc(tRef, patch);
+      if (me === "client") pingTeam(fb, "threads", threadId);
       unreadFrom = null;
       toBottom();
       if (me === "client" && text && !thread?.handoffRequested) requestAiReply(text);
@@ -577,6 +579,7 @@ export function mountChat(root, opts) {
     if (t.closest("[data-request-human]") && me === "client") {
       try {
         await writeThread({ handoffRequested: true, handoffRequestedAt: fb.serverTimestamp(), handoffStatus: "requested", label: "pending", unreadAdmin: fb.increment(1) });
+        pingTeam(fb, "threads", threadId);
         toast("Request sent. Benjamin (ProfJero) will reply in this chat.");
         const btn = $(".ck-human-btn");
         if (btn) { btn.disabled = true; btn.title = "Human reply requested"; btn.classList.add("requested"); btn.innerHTML = '<i class="fa-solid fa-hourglass-half"></i><span>Human reply requested</span>'; }

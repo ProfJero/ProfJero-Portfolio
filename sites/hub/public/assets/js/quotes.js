@@ -2,6 +2,7 @@
 import { $, esc, toast, openModal, closeModal, makeRef } from "./hub-common.js";
 import { safeUrl } from "./utils.js";
 import { SITE } from "./config.js";
+import { pingTeam } from "./notify.js";
 
 export const PROJECT_TYPES = ["Website", "Web app", "Business system", "Dashboard", "Mobile app / PWA", "Other"];
 const BUDGETS = ["Not sure yet", "Under GH₵ 2,500", "GH₵ 2,500 – 5,000", "GH₵ 5,000 – 10,000", "GH₵ 10,000 – 25,000", "Over GH₵ 25,000"];
@@ -75,6 +76,7 @@ function digitalForm(fb, me, onSent) {
         name: me.name.slice(0, 100), email: me.email.toLowerCase(), phone: v("#dq-phone"), company: v("#dq-company"), uid: me.uid,
         status: "requested", source: SITE.id, createdAt: fb.serverTimestamp()
       });
+      pingTeam(fb, "orders", ref);
       const failed = [];
       for (const [i, f] of files.entries()) await fb.setDoc(fb.doc(fb.db, "orders", ref, "files", `f${i + 1}`), { ...f, createdAt: fb.serverTimestamp() }).catch(() => failed.push(f.name));
       closeModal();

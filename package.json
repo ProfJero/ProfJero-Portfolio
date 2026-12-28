@@ -16,6 +16,7 @@
     "test:finance": "node --test tests/finance.test.mjs tests/finance-loans.test.mjs tests/finance-insights.test.mjs",
     "test:finance-server": "firebase emulators:exec --only firestore --project jerohub-1 \"node --test workers/portal-api/src/finance.test.js\"",
     "test:admin": "node --test tests/admin-numbers.test.mjs",
+    "test:push": "firebase emulators:exec --only firestore --project jerohub-1 \"node --test --test-concurrency=1 workers/portal-api/src/push.test.js\"",
     "test:payments": "firebase emulators:exec --only firestore --project jerohub-1 \"node --test workers/portal-api/src/payments.test.js\"",
     "deploy:rules": "firebase deploy --only firestore:rules"
   },

@@ -3,6 +3,7 @@
 // It makes the app open instantly and keeps working on a flaky connection:
 //  • pages: network first, falling back to the last copy (then to the app shell)
 //  • versioned JS/CSS, images, fonts and the Firebase SDK: cache first
+//  • push notifications: shown here, and a tap opens the right page
 //  • everything else (Firestore, Auth, uploads): straight to the network
 const params = new URL(self.location).searchParams;
 const APP = params.get("app") || "app";
@@ -44,4 +45,24 @@ self.addEventListener("fetch", e => {
       return res;
     })));
   }
+});
+
+// ---------- push notifications ----------
+self.addEventListener("push", e => {
+  let m = {}; try { m = e.data.json(); } catch { }
+  e.waitUntil(self.registration.showNotification(m.title || "ProfJero", {
+    body: m.body || "", tag: m.tag || undefined, renotify: !!m.tag && !m.quiet, requireInteraction: !!m.urgent,
+    icon: `/assets/img/brand/app-${APP}-192.png`, badge: "/assets/img/brand/badge-96.png", data: { url: m.url || SCOPE }
+  }));
+});
+self.addEventListener("notificationclick", e => {
+  e.notification.close();
+  const to = new URL(e.notification.data?.url || SCOPE, self.location.origin);
+  const url = to.origin === self.location.origin && to.pathname.startsWith(SCOPE) ? to : new URL(SCOPE, self.location.origin);
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async all => {
+    const open = all.find(c => new URL(c.url).pathname.startsWith(SCOPE));
+    if (!open) return self.clients.openWindow(url.href);
+    open.postMessage({ open: url.hash });          // the page changes itself, so it can warn about unsaved work
+    return open.focus();
+  }));
 });

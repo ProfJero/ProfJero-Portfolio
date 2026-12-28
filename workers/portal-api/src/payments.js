@@ -69,6 +69,7 @@ export async function settle(env, store, ref, after = () => { }) {
     if (g?.status !== "success") return { state: ["failed", "reversed"].includes(g?.status) ? "failed" : "pending", gateway: g?.status || "not started", payment: p };
     if (Number(g.amount) !== p.total || String(g.currency).toUpperCase() !== "GHS" || g.reference !== ref || g.domain !== (env.LIVE ? "live" : "test")) {
       await store.set(`payments/${ref}`, { status: "review", bell: true, problem: `Paystack reported ${g.currency} ${cedis(g.amount)} (${g.domain}); expected GHS ${cedis(p.total)}`, updatedAt: now() }, { merge: true });
+      if (env.onPush) after(env.onPush({ ...p, status: "review", problem: "The amount or account doesn't match." }));
       continue;
     }
     const inv = await store.get(`invoices/${p.invoice}`);
@@ -106,6 +107,7 @@ export async function notices(env, store, ref) {
   try { await store.commit([{ path: `payments/${ref}`, data: { notices: "sending", noticeTries: (p.noticeTries || 0) + 1, updatedAt: now() }, merge: true, updateTime: p._updateTime }]); }
   catch { return; }                                      // another request is doing it
   const inv = await store.get(`invoices/${p.invoice}`), out = { mail: p.mail || "", mailError: "" };
+  if (env.onPush) await env.onPush(p, inv);
   if (inv && env.onPaid) {
     const r = await env.onPaid(inv, ref).catch(e => ({ sms: "failed", smsError: String(e.message).slice(0, 200) }));
     if (r?.sms && r.sms !== "already sent") Object.assign(out, { sms: r.sms, smsError: r.smsError || "" });

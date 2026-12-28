@@ -265,3 +265,9 @@ test("email HTML can't be broken by a client's text", () => {
   const raw = buildMessage({ user: "a@example.com", fromName: "ProfJero Hub", to: "b@example.com", subject: "x", text: "Hello <img src=x>", rows: [["For", "<script>1</script>"]], button: { label: "Open", url: "https://x/?a=1&b=2" }, foot: "bye" });
   const html = Buffer.from(raw.split("text/html")[1].split("\r\n\r\n")[1].split("--pj-")[0].replace(/\s/g, ""), "base64").toString(); assert.ok(!/<script|<img/.test(html)); assert.match(html, /a=1&amp;b=2/); assert.match(Buffer.from(raw.split("text/plain")[1].split("\r\n\r\n")[1].split("--pj-")[0].replace(/\s/g, ""), "base64").toString(), /For: <script>/);
 });
+
+test("the message log lists what was sent", async () => {
+  const s = setup({ VERIFY: async () => ({ sub: "o", email: "profjero947@gmail.com", email_verified: true }) }), id = await invoice();
+  await DB.create("smsLog", { record: `invoices/${id}`, to: "233240000000", text: "log test", status: "failed", error: "402 x", tries: 1, createdAt: new Date() });
+  assert.ok((await s.call("messages", {}, { authorization: "Bearer x" })).messages.some(m => m.record === `invoices/${id}` && m.text === "log test"));
+});

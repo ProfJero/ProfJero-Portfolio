@@ -3,6 +3,7 @@
 // waiting too long. Thresholds are set by the admin (Settings → Alerts) and stored
 // in /private/alerts. Shown in the bell, the Alerts page and the dashboard; optional
 // desktop notifications and sound while the admin app is open.
+import { pushOn } from "./push.js";
 import { $, $$, fb, esc, state, testData } from "./core.js";
 import { toDate, timeAgo, orderTitle } from "/assets/js/utils.js";
 
@@ -158,9 +159,13 @@ function notifyNew() {
   if (p.sound) beep();
   if (p.desktop && "Notification" in window && Notification.permission === "granted" && document.visibilityState !== "visible") {
     const a = fresh[0];
-    const n = new Notification(a.title, { body: a.detail + (fresh.length > 1 ? ` (+${fresh.length - 1} more)` : ""), icon: "/assets/img/brand/app-admin-192.png", tag: a.id });
-    n.onclick = () => { focus(); location.hash = a.href; n.close(); };
+    popUp(a.title, a.detail + (fresh.length > 1 ? ` (+${fresh.length - 1} more)` : ""), a.href, a.id);
   }
+}
+/** A pop-up while the admin is open in another tab. Not when push is on for this device: that already told you. Phones don't allow these. */
+export function popUp(title, body, href, tag) {
+  if (pushOn() || !("Notification" in window) || Notification.permission !== "granted") return;
+  try { const n = new Notification(title, { body, icon: "/assets/img/brand/app-admin-192.png", tag }); n.onclick = () => { focus(); location.hash = href; n.close(); }; } catch { /* a phone */ }
 }
 
 let ctx;
@@ -198,7 +203,6 @@ function wireBell() {
   bell.addEventListener("click", e => {
     e.stopPropagation();
     pop.hidden = !pop.hidden; bell.setAttribute("aria-expanded", String(!pop.hidden));
-    if (!pop.hidden && prefs().desktop && "Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => { });
   });
   pop.addEventListener("click", e => {
     const s = e.target.closest("[data-snooze]");

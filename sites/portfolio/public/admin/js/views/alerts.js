@@ -3,6 +3,7 @@
 import { $, $$, esc, toast, can, emptyState } from "../core.js";
 import { onAlerts, alertRow, dismiss, getThresholds, saveThresholds, THRESHOLD_FIELDS, DEFAULT_THRESHOLDS, getPrefs, setPrefs } from "../alerts.js";
 import { AREAS } from "../nav.js";
+import { pushCard, pushOn } from "../push.js";
 
 let off = null;
 export function destroy() { off?.(); off = null; }
@@ -16,10 +17,15 @@ export async function render(view) {
     <div class="grid-2 alerts-layout">
       <section class="card">
         <div class="card-head"><h3>Your alerts</h3><span class="muted small" id="al-count"></span></div>
+        <button type="button" class="btn btn-ghost btn-sm push-jump" id="push-jump"><i class="fa-regular fa-bell" aria-hidden="true"></i> Push settings</button>
         <div class="pill-tabs" id="al-tabs" role="group" aria-label="Show"></div>
         <div id="al-list" style="margin-top:12px"></div>
       </section>
       <div>
+        <section class="card">
+          <div class="card-head"><h3><i class="fa-solid fa-bell" style="color:var(--brand)"></i> Push notifications</h3></div>
+          <div id="push-card"></div>
+        </section>
         <section class="card">
           <div class="card-head"><h3><i class="fa-solid fa-sliders" style="color:var(--brand)"></i> When should I be alerted?</h3>
             <p class="muted small" style="margin:4px 0 0">Change a number to make an alert appear earlier or later. ${can("settings") ? "These apply to every admin." : "Only admins with the Settings permission can change these."}</p></div>
@@ -29,15 +35,16 @@ export async function render(view) {
           </form>
         </section>
         <section class="card">
-          <div class="card-head"><h3><i class="fa-solid fa-mobile-screen-button" style="color:var(--brand)"></i> On this device</h3></div>
-          <label class="switch"><input type="checkbox" id="pf-desktop" ${p.desktop ? "checked" : ""}><span class="track"></span>Pop-up notifications for urgent alerts</label>
-          <label class="switch" style="margin-top:10px"><input type="checkbox" id="pf-sound" ${p.sound ? "checked" : ""}><span class="track"></span>Play a sound for new alerts</label>
-          <p class="muted small" style="margin:12px 0 0">${notif === "granted" ? '<i class="fa-solid fa-circle-check" style="color:var(--green)"></i> Notifications are allowed in this browser.' : notif === "denied" ? "Notifications are blocked in this browser. Allow them in the site settings (padlock icon) to get pop-ups." : notif === "unsupported" ? "This browser doesn't support notifications." : '<button class="btn btn-ghost btn-sm" type="button" id="pf-allow"><i class="fa-regular fa-bell"></i> Allow notifications</button>'}</p>
-          <p class="muted small" style="margin:10px 0 0">Alerts appear while the admin is open (in a tab or the installed app).</p>
+          <div class="card-head"><h3><i class="fa-solid fa-desktop" style="color:var(--brand)"></i> While the admin is open</h3></div>
+          <label class="switch"><input type="checkbox" id="pf-sound" ${p.sound ? "checked" : ""}><span class="track"></span>Play a sound for new alerts</label>
+          ${notif === "unsupported" ? "" : `<label class="switch" style="margin-top:10px"><input type="checkbox" id="pf-desktop" ${p.desktop ? "checked" : ""}><span class="track"></span>Pop-ups when you're in another tab (computers)</label>
+          ${p.desktop && notif === "default" && !pushOn() ? '<p class="muted small" style="margin:12px 0 0"><button class="btn btn-ghost btn-sm" type="button" id="pf-allow"><i class="fa-regular fa-bell"></i> Allow pop-ups</button></p>' : ""}`}
         </section>
       </div>
     </div>`;
 
+  $("#push-jump").onclick = () => $("#push-card").closest(".card").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  pushCard($("#push-card"));
   const paint = () => {
     const areas = [...new Set(list.map(a => a.area))];
     $("#al-tabs").innerHTML = [["all", `All`], ...areas.map(a => [a, AREAS[a]?.label || (a === "security" ? "Sign-in security" : a === "finance" ? "Finance" : a)])].map(([k, l]) => `<button type="button" class="${filter === k ? "active" : ""}" data-f="${k}">${esc(l)}<span>${k === "all" ? list.length : list.filter(a => a.area === k).length}</span></button>`).join("");

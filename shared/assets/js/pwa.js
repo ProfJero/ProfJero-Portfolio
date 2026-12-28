@@ -4,8 +4,8 @@
 const VERSION = new URL(import.meta.url).searchParams.get("v") || "dev";
 let deferred = null;
 
-const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+export const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+export const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
 function paint() {
   const show = !standalone() && (deferred || isIOS());

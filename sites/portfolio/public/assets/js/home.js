@@ -7,6 +7,7 @@ import { esc, safeUrl, parseVideo, isEmail, img } from "./utils.js";
 import { renderMarkdown } from "./markdown.js";
 import { portfolioSettings, portfolioCollection } from "./portfolio.js";
 import { SITE } from "./config.js";
+import { pingTeam } from "./notify.js";
 
 initCommon();
 
@@ -245,14 +246,15 @@ form.addEventListener("submit", async e => {
   btn.disabled = true;
   btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Sending…';
   try {
-    const { db, collection, addDoc, serverTimestamp } = await firebase();
-    await addDoc(collection(db, "messages"), {
+    const fb = await firebase(), { db, collection, addDoc, serverTimestamp } = fb;
+    const saved = await addDoc(collection(db, "messages"), {
       name: fd.name.trim().slice(0, 100), email: fd.email.trim().toLowerCase().slice(0, 150),
       phone: (fd.phone || "").trim().slice(0, 30), service: (fd.service || "").slice(0, 120),
       budget: (fd.budget || "").slice(0, 60), subject: (fd.subject || "").trim().slice(0, 150),
       message: fd.message.trim().slice(0, 5000), source: SITE.id, page: location.href.slice(0, 300),
       status: "new", createdAt: serverTimestamp()
     });
+    pingTeam(fb, "messages", saved.id);
     try { localStorage.setItem("pj_msg_ts", String(Date.now())); } catch { }
     form.parentElement.innerHTML = `<div class="form-success"><i class="fa-solid fa-circle-check"></i><h3>Message sent — thank you, ${esc(fd.name.split(" ")[0])}!</h3><p style="color:var(--muted)">I've received your message and will reply to <b>${esc(fd.email)}</b> within 24 hours. For anything urgent, WhatsApp is fastest.</p><a class="btn btn-primary" href="https://wa.me/${esc(String(state.settings.whatsapp).replace(/\D/g, ""))}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> Chat on WhatsApp</a></div>`;
   } catch (err) {

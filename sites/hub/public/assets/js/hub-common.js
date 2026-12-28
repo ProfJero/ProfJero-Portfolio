@@ -9,6 +9,7 @@ import { renderMarkdown } from "./markdown.js";
 import { projectCover } from "./render.js";
 import { HUB_SETTINGS } from "./hub-defaults.js";
 import { SITE } from "./config.js";
+import { pingTeam } from "./notify.js";
 
 export { $, $$, toast, reveal, esc };
 
@@ -153,12 +154,13 @@ export function initWaitlist() {
     const btn = $("button[type=submit]", form), label = btn.innerHTML;
     btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Joining…';
     try {
-      const { db, collection, addDoc, serverTimestamp } = await firebase();
-      await addDoc(collection(db, "messages"), {
+      const fb = await firebase(), { db, collection, addDoc, serverTimestamp } = fb;
+      const saved = await addDoc(collection(db, "messages"), {
         name: fd.name.trim().slice(0, 100), email: fd.email.trim().toLowerCase().slice(0, 150), phone: fd.phone.trim().slice(0, 30),
         service: "Waitlist", studio, subject: `Waitlist: ${studio}`, message: `Interested in: ${fd.interest}`.slice(0, 500),
         source: SITE.id, page: location.href.slice(0, 300), status: "new", createdAt: serverTimestamp()
       });
+      pingTeam(fb, "messages", saved.id);
       form.outerHTML = `<div class="form-success" role="status"><i class="fa-solid fa-circle-check"></i><h3>You're on the list, ${esc(fd.name.trim().split(" ")[0])}!</h3><p style="color:var(--muted)">We'll contact you when ${esc(studio)} opens.</p></div>`;
     } catch (err) {
       console.error(err);
@@ -187,12 +189,13 @@ export function initContactForm() {
     const btn = $("button[type=submit]", form);
     btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Sending…';
     try {
-      const { db, collection, addDoc, serverTimestamp } = await firebase();
-      await addDoc(collection(db, "messages"), {
+      const fb = await firebase(), { db, collection, addDoc, serverTimestamp } = fb;
+      const saved = await addDoc(collection(db, "messages"), {
         name: fd.name.trim().slice(0, 100), email: fd.email.trim().toLowerCase().slice(0, 150), phone: (fd.phone || "").trim().slice(0, 30),
         studio: (fd.studio || "").slice(0, 80), subject: (fd.subject || "").trim().slice(0, 150), message: fd.message.trim().slice(0, 5000),
         source: SITE.id, page: location.href.slice(0, 300), status: "new", createdAt: serverTimestamp()
       });
+      pingTeam(fb, "messages", saved.id);
       form.parentElement.innerHTML = `<div class="form-success"><i class="fa-solid fa-circle-check"></i><h3>Thank you, ${esc(fd.name.split(" ")[0])}!</h3><p style="color:var(--muted)">Your message reached the ProfJero Hub team. We'll reply to <b>${esc(fd.email)}</b> within 24 hours.</p><a class="btn btn-primary" href="${waLink}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> Chat on WhatsApp</a></div>`;
     } catch (err) {
       console.error(err);
@@ -249,7 +252,7 @@ export function initQuotes(getProducts) {
       const btn = $("button[type=submit]", ev.target);
       btn.disabled = true;
       try {
-        const { db, doc, setDoc, serverTimestamp } = await firebase();
+        const fb = await firebase(), { db, doc, setDoc, serverTimestamp } = fb;
         await setDoc(doc(db, "orders", ref), {
           ref, productId: p?.id || "custom", product: product.slice(0, 120), category: p?.category || "Custom", quantity: Math.min(qty, 100000),
           method: (f.method || "").slice(0, 80), colors: (f.colors || "").slice(0, 120), artworkUrl: (safeUrl(f.artworkUrl) || "").slice(0, 500),
@@ -257,6 +260,7 @@ export function initQuotes(getProducts) {
           phone: (f.phone || "").trim().slice(0, 30), company: (f.company || "").trim().slice(0, 120), notes: (f.notes || "").trim().slice(0, 3000),
           uid: me?.uid || null, status: "requested", source: SITE.id, createdAt: serverTimestamp()
         });
+        pingTeam(fb, "orders", ref);
         body.innerHTML = refSuccess(ref, "Quote request received", `We'll send your quote to <b>${esc(f.email)}</b> within 24 hours.`, `Hi ProfJero Hub, I just requested a quote (${ref}) for ${qty} × ${product}.`);
       } catch (err) {
         console.error(err); btn.disabled = false;

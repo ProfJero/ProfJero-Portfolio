@@ -5,6 +5,7 @@ import { renderWaitlist, mergeStudios } from "./hub-render.js";
 import { loadCollection, DEFAULTS, firebase } from "./store.js";
 import { isEmail, formatDate, timeAgo, toDate, orderTitle, isDigital } from "./utils.js";
 import { SITE } from "./config.js";
+import { pingTeam } from "./notify.js";
 import { STATUS, timeline, statusLabel, statusHint } from "./status.js";
 
 bootCommon();
@@ -117,8 +118,9 @@ async function submit() {
     uid: me?.uid || null, status: "pending", source: SITE.id
   };
   try {
-    const { db, doc, setDoc, serverTimestamp } = await firebase();
+    const fb = await firebase(), { db, doc, setDoc, serverTimestamp } = fb;
     await setDoc(doc(db, "bookings", ref), { ...data, createdAt: serverTimestamp() });
+    pingTeam(fb, "bookings", ref);
     const start = new Date(`${sel.date}T${sel.time}:00Z`); // Ghana is GMT+0
     const end = new Date(start.getTime() + 60 * 60000);
     const fmt = d => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");

@@ -209,6 +209,8 @@ The 🔔 bell at the top and the **Alerts** page list what needs your attention:
 
 **Set your thresholds** on the Alerts page, for example “warn me **3 days** before an invoice is due” or “a chat waiting more than **30 minutes**”. On the same page you can turn on **desktop notifications** and a **sound** for this device. Alerts are checked while the admin dashboard is open (in a browser tab or the installed app); they are not sent when it is closed.
 
+**Push notifications** on the same page do work when the admin is closed. Tap **Turn on notifications** on each phone or computer you use. Choose what to be told about, set quiet hours (22:00 to 06:00 at first; only urgent ones come through, the rest arrive as one summary), and use **Send a test**. On iPhone (iOS 16.4 or later), add the admin to your Home Screen first and turn it on there. It needs one secret, `PUSH_KEY`, in the `profjerohub` Pages project: the page makes the key for you. Changing the key later turns push off on every device.
+
 ### Client chat
 
 Works like WhatsApp, for you and the client:

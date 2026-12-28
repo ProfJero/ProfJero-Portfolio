@@ -68,6 +68,7 @@ export async function checkRefunds(env, store, ref, { expectProcessed = false } 
       : { danger: false, title: `Refund to ${who} started`, detail: `${sum}. The invoice changes when Paystack completes it.` };
     writes.push({ path: `payments/${ref}`, data: { refunded: done, refundState: state, refundCheck: open, notice: { kind: "refund", ...notice }, bell: true, eventAt: now(), updatedAt: now() }, merge: true, updateTime: p._updateTime });
     try { await store.commit(writes); } catch (e) { if (changed(e)) { await pause(attempt); continue; } throw e; }
+    if (notice.danger && env.onProblem) after?.(env.onProblem(p, `refund-${last.id}-${last.status}`, notice));
     if (entries.length && env.onMoney) after?.(env.onMoney(p.invoice));
     if (entries.length && env.onRefund) after?.(env.onRefund(p.invoice, entries.map(x => x.id)));
     if (expectProcessed && !list.some(x => x.status === "processed")) throw new Error(`Paystack still lists the refund for ${ref} as ${last.status}`);
@@ -94,6 +95,7 @@ export async function recordDispute(env, store, ref, e, after) {
         { path: `payments/${ref}`, data: { disputeState: state, dispute: { id: String(d.id || ""), open: !closed, ...info }, notice: closed ? { kind: "dispute", danger: false, ...info } : unread, bell: true, eventAt: now(), updatedAt: now(), ...(closed ? { refundCheck: true } : {}) }, merge: true, updateTime: p._updateTime },
         audit(`dispute_${state}`.replace(/[^\w-]/g, "_"), p, "dispute", closed ? `Dispute from ${who} closed (${sum}): ${outcome}.` : `${who} disputed a payment of ${money(cedis(p.total))}: ${words(d.status || "open")}.`)
       ]);
+      if (!closed && env.onProblem) after?.(env.onProblem(p, `dispute-${d.id}`, info));
     } catch (x) { if (changed(x)) { await pause(attempt); if (attempt === 6) throw x; continue; } throw x; }
     break;
   }
