@@ -12,7 +12,8 @@ import { mountChat } from "./chat-kit.js";
 import { plainText } from "./chat-format.js";
 import { chooseQuote } from "./quotes.js";
 import { canPayOnline, openPay, amountChoices, owes } from "./pay.js";
-import { notifyClient, pingTeam } from "./notify.js";
+import { notifyClient, pingTeam, welcomeMe } from "./notify.js";
+import { INTERESTS } from "./leads.js";
 import { startPush, stopPush, pushOn, pushCard, askCard } from "./client-push.js";
 import { CAN_DEMO, IS_LOCAL, isDemo, startDemo } from "./preview.js";
 
@@ -34,6 +35,7 @@ if (location.search && !(IS_LOCAL && params.has("emulator"))) history.replaceSta
 bootCommon();
 const root = $("#portal-root");
 let fb, user, profile = {}, unsub = [];
+let joining = null, chosen = "";   // an account being created, and the interest picked before "Continue with Google"
 const data = { bookings: [], orders: [], projects: [], invoices: [], messages: [], thread: null, review: undefined };
 
 const money = n => `GH₵ ${Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
@@ -71,6 +73,7 @@ function authScreen(mode = "signin") {
         <div class="field"><label for="p-phone">Phone / WhatsApp</label><input id="p-phone" type="tel" autocomplete="tel" maxlength="30"></div>` : ""}
         <div class="field"><label for="p-email">Email</label><input id="p-email" type="email" autocomplete="email" required></div>
         <div class="field"><label for="p-pass">Password ${mode === "signin" ? '<a href="#" id="p-forgot" class="small" style="float:right">Forgot?</a>' : ""}</label><input id="p-pass" type="password" autocomplete="${mode === "signup" ? "new-password" : "current-password"}" required minlength="6"></div>
+        ${mode === "signup" ? `<div class="field"><label for="p-interest">What are you interested in? <span class="muted">(optional)</span></label><select id="p-interest"><option value="">Choose one</option>${INTERESTS.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("")}</select></div>` : ""}
         <button class="btn btn-primary btn-block" type="submit">${mode === "signup" ? "Create my account" : "Sign in"}</button>
       </form>
       <div id="p-msg" class="auth-msg" role="alert" aria-live="assertive" hidden></div>
@@ -90,6 +93,7 @@ function authScreen(mode = "signin") {
   const markBad = (...ids) => ids.forEach(id => { const el = $(id); if (el) { el.setAttribute("aria-invalid", "true"); el.addEventListener("input", () => { el.removeAttribute("aria-invalid"); say(""); }, { once: true }); } });
   if ($("#p-demo")) $("#p-demo").onclick = startDemo;
   $("#p-google").onclick = async () => {
+    chosen = $("#p-interest")?.value || "";
     try { await fb.signInWithPopup(fb.auth, new fb.GoogleAuthProvider()); }
     catch (e) { const m = friendly(e); if (m) say(m); }
   };
@@ -111,12 +115,16 @@ function authScreen(mode = "signin") {
       if (mode === "signup") {
         const name = $("#p-name").value.trim(), phone = $("#p-phone").value.trim().slice(0, 30);
         if (name.length < 2) { say("Please enter your name."); markBad("#p-name"); btn.disabled = false; return; }
-        const cred = await fb.createUserWithEmailAndPassword(fb.auth, email, pass);
-        await fb.updateProfile(cred.user, { displayName: name });
-        // The auth listener may already have swapped the form out, so use captured values only.
-        await fb.setDoc(fb.doc(fb.db, "users", cred.user.uid), { name, email: email.toLowerCase(), phone, company: "", createdAt: fb.serverTimestamp() }, { merge: true });
-        Object.assign(profile, { name, phone });
-        fb.sendEmailVerification(cred.user).catch(() => { });
+        const interest = $("#p-interest").value;
+        // The auth listener fires as soon as the account exists. It waits for `joining`, so the details typed here are saved first.
+        joining = (async () => {
+          const cred = await fb.createUserWithEmailAndPassword(fb.auth, email, pass);
+          await fb.updateProfile(cred.user, { displayName: name });
+          await fb.setDoc(fb.doc(fb.db, "users", cred.user.uid), { name, email: email.toLowerCase(), phone, company: "", ...(interest ? { interest } : {}), createdAt: fb.serverTimestamp() }, { merge: true });
+          fb.sendEmailVerification(cred.user).catch(() => { });
+          welcomeMe(fb);
+        })();
+        await joining;
         toast("Welcome! Check your inbox to verify your email.");
       } else {
         await fb.signInWithEmailAndPassword(fb.auth, email, pass);
@@ -265,9 +273,9 @@ document.addEventListener("click", e => { if (!e.target.closest("#tab-more nav, 
 document.addEventListener("keydown", e => { if (e.key === "Escape" && $("#tab-more")?.hidden === false) { showMore(false); $("#tab-more-btn").focus(); } });
 root.addEventListener("click", e => {
   if (!user || !e.target.closest("[data-quote-choice]")) return;
-  showMore(false);
-  chooseQuote(fb, { uid: user.uid, email: user.email || "", name: profile.name || user.displayName || user.email || "", phone: profile.phone || "", company: profile.company || "" }, () => { location.hash = "#/orders"; });
+  showMore(false); askQuote();
 });
+const askQuote = () => chooseQuote(fb, { uid: user.uid, email: user.email || "", name: profile.name || user.displayName || user.email || "", phone: profile.phone || "", company: profile.company || "" }, () => { location.hash = "#/orders"; });
 
 function verifyBanner() {
   if (user.emailVerified || !user.email) return "";
@@ -285,6 +293,7 @@ function render() {
   const view = $("#pv");
   ({ overview, bookings: renderBookings, orders: renderOrders, invoices: renderInvoices, projects: renderProjects, messages: renderMessages, review: renderReview, profile: renderProfile }[r] || overview)();
   view.focus({ preventScroll: true });
+  if (r === "orders" && routeArg() === "new") { history.replaceState(null, "", "#/orders"); askQuote(); }   // from the welcome email
 }
 addEventListener("hashchange", () => user && render());
 
@@ -333,6 +342,22 @@ async function tellTeam(text) {
 }
 
 // ======================= OVERVIEW =======================
+// Someone who signed up with Google never saw the question on the form. Asked once, for new accounts only.
+const ASKED = "pj_interest_asked";
+function askInterest() {
+  const joined = toDate(profile.createdAt)?.getTime?.() || Date.now();
+  if (profile.interest || Date.now() - joined > 14 * 864e5 || localStorage.getItem(ASKED)) return "";
+  return `<div class="interest-ask" role="group" aria-labelledby="ia-q"><p id="ia-q"><b>What are you interested in?</b> It helps us point you to the right person.</p>
+    <div>${INTERESTS.map(([k, l]) => `<button type="button" class="btn btn-ghost btn-sm" data-interest="${k}">${esc(l)}</button>`).join("")}<button type="button" class="linklike" data-interest="">Skip</button></div></div>`;
+}
+root.addEventListener("click", async e => {
+  const b = e.target.closest("[data-interest]"); if (!b || !user) return;
+  const interest = b.dataset.interest;
+  try {
+    if (interest) { await fb.setDoc(fb.doc(fb.db, "users", user.uid), { name: profile.name, interest, updatedAt: fb.serverTimestamp() }, { merge: true }); profile.interest = interest; toast("Thank you!"); }
+    localStorage.setItem(ASKED, "1"); b.closest(".interest-ask").remove(); $("#pv").focus({ preventScroll: true });
+  } catch { toast("That couldn't be saved. Please try again.", "error"); }
+});
 function overview() {
   const upcoming = data.bookings.filter(b => ["pending", "confirmed"].includes(b.status) && b.date >= new Date().toISOString().slice(0, 10)).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   const openQuotes = data.orders.filter(o => ["requested", "quoted", "approved", "in-production", "ready"].includes(o.status));
@@ -343,6 +368,7 @@ function overview() {
   const hello = new Date().getHours() < 12 ? "Good morning" : new Date().getHours() < 17 ? "Good afternoon" : "Good evening";
   $("#pv").innerHTML = `${verifyBanner()}
     <div class="pv-head"><h1>${hello}, ${esc((profile.name || user.displayName || "there").split(" ")[0])} 👋</h1><p>Here's everything happening with your ProfJero Hub services.</p></div>
+    ${askInterest()}
     ${needs.length ? `<div class="callout" style="margin-bottom:18px"><i class="fa-solid fa-bell"></i><div><b>${needs.length} quote${needs.length > 1 ? "s" : ""} waiting for your approval.</b> <a href="#/orders">Review now →</a></div></div>` : ""}
     ${approvals ? `<div class="callout" style="margin-bottom:18px"><i class="fa-solid fa-flag-checkered"></i><div><b>${approvals} project milestone${approvals > 1 ? "s" : ""} ready for your approval.</b> <a href="#/projects">Have a look →</a></div></div>` : ""}
     <div class="kpis">
@@ -658,14 +684,20 @@ root.addEventListener("click", async e => {
   fb.onAuthStateChanged(fb.auth, async u => {
     unsub.forEach(x => x()); unsub = []; dataUnsub.forEach(x => x()); dataUnsub = [];
     if (!u || u.isAnonymous) { user = null; authScreen(location.hash.includes("signup") ? "signup" : "signin"); return; }
+    if (joining) { await joining.catch(() => { }); joining = null; }
     user = u;
     if (next) { location.replace(next); return; }
     root.innerHTML = `<div class="boot-loader"><img src="/assets/img/brand/mark-192.png" alt="" width="56" height="56"></div>`;
-    try { const s = await fb.getDoc(fb.doc(fb.db, "users", u.uid)); profile = s.exists() ? s.data() : {}; } catch { profile = {}; }
+    // `known` stays false when the profile couldn't be read, so a bad connection never overwrites it.
+    let known = false;
+    try { const s = await fb.getDoc(fb.doc(fb.db, "users", u.uid)); profile = s.exists() ? s.data() : {}; known = true; } catch { profile = {}; }
     if (!profile.name) {
-      profile = { name: u.displayName || (u.email || "").split("@")[0], email: u.email || "", phone: "", company: "", createdAt: fb.serverTimestamp() };
-      fb.setDoc(fb.doc(fb.db, "users", u.uid), profile, { merge: true }).catch(() => { });
+      const isNew = known && !profile.createdAt, base = { name: u.displayName || (u.email || "").split("@")[0], email: u.email || "" };
+      const add = isNew ? { ...base, phone: "", company: "", ...(chosen ? { interest: chosen } : {}), createdAt: fb.serverTimestamp() } : base;
+      profile = { ...profile, ...add };
+      if (known) await fb.setDoc(fb.doc(fb.db, "users", u.uid), add, { merge: true }).then(() => { if (isNew) welcomeMe(fb); }).catch(() => { });
     }
+    chosen = "";
     await loadAll();
     shell();
     listenMessages();

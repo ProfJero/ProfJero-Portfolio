@@ -9,7 +9,8 @@ import { financeMorning } from "./finance-morning.js";
 import { Firestore, now } from "./firestore.js";
 import { verifyIdToken } from "./google.js";
 import { dueEmails } from "./emails.js";
-import { admin, secondStepOk } from "./admin.js";
+import { admin, flood, secondStepOk } from "./admin.js";
+import { signUps, sendWelcome, isNew } from "./signups.js";
 import { sendEmail, mailOn } from "./mail.js";
 import { dueNotices, reminder, owes, ghanaNumber, isoDay } from "./messages.js";
 import { validSignature } from "./paystack.js";
@@ -50,6 +51,7 @@ export async function handle(request, rawEnv, path, after = () => { }) {
   if (path === "status") return json(200, { pay: payMode(env) });
   if (path === "events") return events(request, env, origin, after);
   if (path === "finance") return finance(request, env, origin, after);
+  if (path === "welcome") return welcome(request, env, origin, after);
   if (path === "messages") return messageLog(request, env, origin);
   if (path.startsWith("admin/")) return adminSecurity(request, env, path.slice(6), origin);
   if (path === "sms-test" && request.method === "POST" && !env.LIVE) return smsTest(env);
@@ -129,8 +131,23 @@ async function quarterly(env) {
   if (!env.DB && !env.FIREBASE_SERVICE_ACCOUNT) return { ok: false, reason: "Not set up" };
   const quarter = String(Math.floor((env.NOW || Date.now()) / 9e5)); if (!env.DB && lastTick === quarter) return { ok: false, reason: "Already done" };
   lastTick = quarter;
-  try { return { ok: true, did: await tick(env, db(env)) }; } catch (e) { console.error("[push] tick", e.message); return { ok: false }; }
+  const store = db(env), done = [];
+  try { done.push(await tick(env, store)); } catch (e) { console.error("[push] tick", e.message); }
+  try { done.push(await signUps(env, store, { owner: OWNER, send: senders(env, store) })); } catch (e) { console.error("[sign-ups]", e.message); }
+  return { ok: done.length === 2, did: done.filter(Boolean).join(", ") };
 }
+
+/** A new client account, right after signing up: a welcome by email, and by SMS if they gave a number. Asked once; missed ones are found by the timer. */
+async function welcome(request, env, origin, after) {
+  const { stop, cors, who } = await signedIn(request, env, origin);
+  if (stop) return stop;
+  if (!who.email || flood(`welcome ${request.headers.get("cf-connecting-ip") || "local"}`, env.NOW || Date.now())) return json(who.email ? 429 : 403, { error: "Not now" }, cors);
+  const store = db(env), user = await store.get(`users/${who.sub}`);
+  if (!user || !isNew(user, env)) return json(200, { ok: true }, cors);
+  after(sendWelcome(env, store, { ...user, email: who.email }, { owner: OWNER, send: senders(env, store) }).catch(e => console.error("[sign-ups]", e.message)));
+  return json(200, { ok: true }, cors);
+}
+const senders = (env, store) => ({ site: site(env), sms: (r, n) => sendOnce(env, store, "users", r, n), email: (r, m) => emailOnce(env, store, "users", r, m) });
 
 /** Two-step sign-in and failed sign-ins (admin.js). Only "codes" needs a signed-in admin. */
 async function adminSecurity(request, env, path, origin) {
@@ -324,14 +341,14 @@ export async function emailOnce(env, store, collection, record, mail) {
   const to = String(env.LIVE ? record.email || user?.email || "" : env.GMAIL_USER).trim();
   if (!/^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/.test(to)) return "no email address";
   const id = logId(collection, record, mail);
-  const entry = { record: `${collection}/${record.id}`, key: mail.key, to, subject: `${env.LIVE ? "" : "[TEST] "}${mail.subject}`, text: mail.text, rows: mail.rows.map(([label, value]) => ({ label, value: String(value) })), button: mail.button, foot: mail.foot, status: "sending", tries: 0, createdAt: now() };
+  const entry = { record: `${collection}/${record.id}`, key: mail.key, to, subject: `${env.LIVE ? "" : "[TEST] "}${mail.subject}`, text: mail.text, rows: mail.rows.map(([label, value]) => ({ label, value: String(value) })), button: mail.button, ...(mail.links ? { links: mail.links } : {}), foot: mail.foot, status: "sending", tries: 0, createdAt: now() };
   try { await store.create("emailLog", entry, id); }
   catch (e) { if (e.status === 409 || e.status === 400 && /exist/i.test(e.message)) return "already sent"; throw e; }
   return deliverEmail(env, store, id, entry);
 }
 async function deliverEmail(env, store, id, m) {
   let status = "sent", error = "";
-  try { if (await sendEmail(env, { to: m.to, subject: m.subject, text: m.text, rows: m.rows.map(r => [r.label, r.value]), button: m.button, foot: m.foot }) === "off") return "off"; }
+  try { if (await sendEmail(env, { to: m.to, subject: m.subject, text: m.text, rows: m.rows.map(r => [r.label, r.value]), button: m.button, links: m.links, foot: m.foot }) === "off") return "off"; }
   catch (e) { status = "failed"; error = String(e.message || e).slice(0, 200); }
   await store.set(`emailLog/${id}`, { status, error, tries: (m.tries || 0) + 1, updatedAt: now() }, { merge: true });
   return status;

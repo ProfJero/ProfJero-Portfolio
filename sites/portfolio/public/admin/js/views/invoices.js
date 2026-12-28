@@ -329,7 +329,7 @@ async function auditView(view) {
 // ============================ MESSAGE LOG ============================
 const SMS_STATE = { delivered: ["ok", "Delivered"], failed: ["bad", "Not delivered"], undelivered: ["bad", "Not delivered"], rejected: ["bad", "Not delivered"], expired: ["bad", "Not delivered"] };
 const msgState = m => m.status === "failed" ? ["bad", "Not sent"] : m.status === "skipped" ? ["ok", "Sent as a notification, no SMS"] : m.status === "sending" ? ["", "Sending"] : m.kind === "email" ? ["ok", "Sent"] : SMS_STATE[m.delivery] || ["", "Accepted by Connect"];
-const recordLink = r => { const [c, id] = String(r).split("/"); return ["invoices", "bookings", "orders", "clientProjects"].includes(c) ? `#/${c}/${encodeURIComponent(id)}` : ""; };
+const recordLink = r => { const [c, id] = String(r).split("/"); if (c === "users") return `#/clients/${encodeURIComponent(id)}`; return ["invoices", "bookings", "orders", "clientProjects"].includes(c) ? `#/${c}/${encodeURIComponent(id)}` : ""; };
 /** SMS and emails the Hub sent to clients, what became of them, and why any failed. */
 async function messagesView(view) {
   view.innerHTML = `<div class="toolbar"><a class="btn btn-ghost btn-sm" href="#/invoices"><i class="fa-solid fa-arrow-left"></i> All invoices</a><span class="spacer"></span><button class="btn btn-ghost btn-sm" id="ml-re"><i class="fa-solid fa-rotate"></i> Refresh</button></div>

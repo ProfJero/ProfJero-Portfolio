@@ -16,6 +16,11 @@ export function demoDocs(ts) {
 
   PEOPLE.forEach(([name, email, company], i) => { out[`users/demo-${i}`] = { name, email, phone: "024 000 0000", company, createdAt: at(-200 + i * 30) }; });
   out["users/demo-9"] = { name: "ProfJero", email: "my-test@example.com", phone: "024 000 0009", company: "", createdAt: at(-90) };
+  // New accounts, some with nothing yet (leads).
+  [["Abena Sample", "abena@example.com", "website", 2.3, "024 000 0011"], ["Kwesi Example", "kwesi@example.com", "sms", 5, "020 000 0012"], ["Esi Demo", "esi@example.com", "branding", 9, ""], ["Yaa Placeholder", "yaa@example.com", "", .4, "055 000 0014"], ["Nana Student", "nana@example.com", "browsing", 6, "024 000 0015"]]
+    .forEach(([name, email, interest, days, phone], i) => { out[`users/demo-new${i}`] = { name, email, phone, company: "", ...(interest ? { interest } : {}), createdAt: at(-days) }; });
+  const flag = (id, name, x) => { out[`clientFlags/${id}`] = { name, student: false, followUps: [], updatedAt: at(-1), updatedBy: DEMO_USER.email, ...x }; };
+  flag("demo-new2", "Esi Demo", { followUps: [{ at: new Date(now - 6 * DAY).toISOString(), by: DEMO_USER.email }] }); flag("demo-new4", "Nana Student", { student: true });
   out["private/testAccounts"] = { emails: ["my-test@example.com"] };
 
   // Invoices: two years of them, paid in different ways.

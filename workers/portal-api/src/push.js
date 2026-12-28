@@ -39,7 +39,7 @@ async function toDevices(env, store, a, message, col = "pushAdmins") {
   return { sent: results.some(r => r[1] === "sent"), retry: results.some(r => r[1] === "failed") && !results.some(r => r[1] === "sent"), gone: gone.length };
 }
 
-const shape = n => ({ title: cut(n.title, 90), body: cut(n.body, 180), url: n.url, tag: cut(n.tag || n.key, 80), type: n.type, urgent: !!TYPE[n.type]?.urgent, quiet: !!n.quiet });
+const shape = n => ({ ...(n.action ? { action: n.action } : {}), title: cut(n.title, 90), body: cut(n.body, 180), url: n.url, tag: cut(n.tag || n.key, 80), type: n.type, urgent: !!TYPE[n.type]?.urgent, quiet: !!n.quiet });
 async function toAdmin(env, store, a, n) {
   const p = prefsOf(a), t = TYPE[n.type]; if (!t || !p.types[n.type] || !list(a).length || !await mayGet(env, store, a, t.area)) return "off";
   const hold = () => store.commit([{ path: `pushAdmins/${a.id}`, merge: true, exists: true, append: { held: [{ ...shape(n), at: new Date(at(env)).toISOString() }] } }]);
@@ -155,6 +155,7 @@ const SAMPLES = {
   momo: ["Ama Mensah says they paid by MoMo", "GH₵ 500.00 by MoMo for invoice INV-2026-0902. Transaction ID: 0123456789.", "chat"], bookings: ["New booking: Kofi Boateng", "Website review call · Fri 8 Jan, 10:00", "bookings"],
   quotes: ["New project request: Esi Owusu", "Website project", "orders"], chat: ["Ama Mensah", "Hello, is the new logo ready?", "chat"], human: ["Ama Mensah asked for a person", "Open the chat to reply.", "chat"],
   contact: ["New message from Yaw Darko", "Question about a school website", "messages"], waitlist: ["Waitlist: Abena Asare", "Joined for Agro Studio", "messages/waitlist"],
+  leads: ["New sign-up, no activity yet: Abena Asare", "Interested in: Website or app", "clients/leads"],
   disputes: ["Ama Mensah disputed a payment", "GH₵ 1,507.50. Answer it in Paystack soon.", "invoices"], finance: ["A bill is due tomorrow", "Open Finance to see it.", "bills"]
 };
 const bad = m => [400, { error: m }];

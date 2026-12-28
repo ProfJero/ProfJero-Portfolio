@@ -3,6 +3,7 @@
 export const PUSH_TYPES = [
   { key: "payments", area: "invoices", label: "Payments received", one: "payment", many: "payments" },
   { key: "problem", area: "invoices", label: "Payments that need checking", one: "payment to check", many: "payments to check", urgent: true },
+  { key: "leads", area: "clients", label: "New sign-ups with no activity after 48 hours", one: "new sign-up to follow up", many: "new sign-ups to follow up" },
   { key: "disputes", area: "invoices", label: "Disputes and refund problems", one: "dispute or refund problem", many: "disputes or refund problems", urgent: true },
   { key: "momo", area: "chat", label: "“I've paid by MoMo” messages", one: "MoMo claim", many: "MoMo claims" },
   { key: "bookings", area: "requests", label: "New bookings, and changes by clients", one: "booking", many: "bookings" },

@@ -216,6 +216,15 @@ The 🔔 bell at the top and the **Alerts** page list what needs your attention:
 
 **Clients** can turn on notifications in the portal (Profile) for new invoices, confirmed payments, milestones to approve and your chat replies. If a client chooses "Skip the SMS when I get a notification", the Message log shows "Sent as a notification, no SMS" for those.
 
+### New sign-ups and leads
+- **At sign-up** a client can say what they're interested in. They get one welcome email, and one SMS if they gave a Ghana mobile number: one per account, one SMS per phone number, and at most 40 welcome SMS a day. Accounts made before this feature get nothing.
+- **Clients → Leads** lists accounts with no booking, quote, project, invoice or message. A waitlist sign-up doesn't count as a message. Test accounts, students and admins are left out. Sort by sign-up date.
+- **48 hours after sign-up** the bell and a push say "New sign-up, no activity yet". The bell alert goes once you tick a follow-up, the client gets in touch, or 14 days have passed.
+- **Follow up** opens an editable WhatsApp message with their name and interest, and can tick the follow-up with today's date (up to 2).
+- **Mark as student** on a client's page adds "Student (EduPro)": left out of leads and client counts. Clients can't see it. Their invoices still count as income.
+- Leads and the bell alert need the Requests, Clients, Invoices, Chat and Messages permissions together, because all of those are checked.
+- The tag and dates are in `clientFlags/{uid}`. The server part is `workers/portal-api/src/signups.js` (tests: `npm run test:signups`).
+
 ### Client chat
 
 Works like WhatsApp, for you and the client:

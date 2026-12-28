@@ -11,6 +11,12 @@ export async function notifyClient(fb, collection, id) {
   } catch { /* an SMS is extra: never block the change itself */ }
 }
 
+/** A new account was just made: asks for the welcome email and SMS. If this never arrives, the hourly check sends them. */
+export async function welcomeMe(fb) {
+  if (!PORTAL_API_URL || fb.db?.demo) return;
+  try { await fetch(`${PORTAL_API_URL}/welcome`, { method: "POST", keepalive: true, headers: { "content-type": "application/json", authorization: `Bearer ${await fb.auth.currentUser.getIdToken()}` }, body: "{}" }); } catch { /* never in the way */ }
+}
+
 /**
  * Tells the team by push that a visitor or client saved something, or a client that the team replied in the chat. Only its place is sent: the service reads
  * the record itself and announces it once. If this never arrives, the hourly check finds the record.

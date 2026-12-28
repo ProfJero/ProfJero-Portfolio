@@ -624,3 +624,9 @@ main.is-soon, .studio-card.is-soon, .wz-studio.is-soon { --ct: color-mix(in srgb
 .push-devices { list-style: none; margin: 0; padding: 0; } .push-devices li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px dashed var(--line); } .push-devices li > span { min-width: 0; }
 .push-this { display: inline-block; font-size: .72rem; padding: 1px 8px; border-radius: 99px; background: var(--surface-2); border: 1px solid var(--line); color: var(--text-2); }
 .push-steps { list-style: none; margin: 14px 0; padding: 0; } .push-steps li { display: flex; align-items: center; gap: 14px; padding: 10px 0; } .push-steps li > span { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; background: var(--brand-50); color: var(--brand); font-size: 1.15rem; }
+
+/* "What are you interested in?" on the portal overview, for new accounts made with Google */
+.interest-ask { padding: 16px 18px; margin-bottom: 18px; background: var(--brand-50); border: 1px solid var(--line); border-radius: 14px; }
+.interest-ask p { margin: 0 0 12px; color: var(--text); } .interest-ask > div { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.interest-ask .linklike { padding: 10px 8px; }
+[data-theme="dark"] .callout.warn .linklike { color: #A9C8FF; }

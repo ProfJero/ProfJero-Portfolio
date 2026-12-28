@@ -165,6 +165,7 @@ await t("owner reads the attachment", () => assertSucceeds(getDoc(doc(owner, "or
 console.log("Hub: portal");
 await t("alice creates profile", () => assertSucceeds(setDoc(doc(alice, "users/alice"), { name: "Alice", email: "a@x.com", phone: "", company: "", createdAt: serverTimestamp() })));
 await t("cannot set role", () => assertFails(setDoc(doc(alice, "users/alice"), { name: "Alice", role: "admin" })));
+await t("interest: from the list only", async () => { await assertSucceeds(setDoc(doc(alice, "users/alice"), { name: "Alice", interest: "website" }, { merge: true })); await assertFails(setDoc(doc(alice, "users/alice"), { name: "Alice", interest: "hello" }, { merge: true })); });
 await t("bob cannot read alice profile", () => assertFails(getDoc(doc(bob, "users/alice"))));
 await env.withSecurityRulesDisabled(async ctx => { await setDoc(doc(ctx.firestore(), "clientProjects/p1"), { uid: "alice", title: "School site", progress: 40 }); });
 await t("alice reads her project", () => assertSucceeds(getDoc(doc(alice, "clientProjects/p1"))));
@@ -291,6 +292,10 @@ for (const c of ["smsLog/x", "jobs/daily", "preview_payments/x", "preview_invoic
 await t("admin writes an internal note", () => assertSucceeds(setDoc(doc(desk, "staffNotes/bookings_PJBNOTE123"), { note: "Late payer", updatedAt: serverTimestamp(), updatedBy: "desk@gmail.com" })));
 await t("admin reads an internal note", () => assertSucceeds(getDoc(doc(desk, "staffNotes/bookings_PJBNOTE123"))));
 for (const [who, db] of [["client", alice], ["visitor", anon], ["invoice-only admin", cash]]) await t(`${who} cannot read internal notes`, async () => { await assertFails(getDoc(doc(db, "staffNotes/bookings_PJBNOTE123"))); await assertFails(getDocs(collection(db, "staffNotes"))); await assertFails(getDoc(doc(db, "staffNotes/bookings_NONE"))); });
+const flag = (o = {}) => ({ name: "Alice", student: true, followUps: [], updatedAt: serverTimestamp(), updatedBy: "profjero947@gmail.com", ...o });
+await t("admin tags a student and notes follow-ups", async () => { await assertSucceeds(setDoc(doc(owner, "clientFlags/alice"), flag())); await assertSucceeds(setDoc(doc(owner, "clientFlags/alice"), flag({ student: false, followUps: [{ at: "x", by: "y" }, { at: "x", by: "y" }] }))); });
+await t("no third follow-up, no other fields, no other name", async () => { for (const o of [{ followUps: [1, 2, 3] }, { other: 1 }, { updatedBy: "x@y.com" }, { student: "yes" }]) await assertFails(setDoc(doc(owner, "clientFlags/alice"), flag(o))); });
+for (const [who, db] of [["the client", alice], ["visitor", anon], ["requests-only admin", desk]]) await t(`${who} cannot see or change the tag`, async () => { await assertFails(getDoc(doc(db, "clientFlags/alice"))); await assertFails(getDocs(collection(db, "clientFlags"))); await assertFails(setDoc(doc(db, "clientFlags/alice"), flag())); });
 await t("client cannot write internal notes", () => assertFails(setDoc(doc(alice, "staffNotes/bookings_PJBNOTE123"), { note: "x" })));
 await t("notes only under a booking or order", () => assertFails(setDoc(doc(desk, "staffNotes/other"), { note: "x" })));
 await t("admin still updates a booking that has an old note", () => assertSucceeds(updateDoc(doc(desk, "bookings/PJBNOTE123"), { adminNote: "Hello" })));

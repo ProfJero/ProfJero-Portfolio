@@ -5,6 +5,8 @@
 // desktop notifications and sound while the admin app is open.
 import { pushOn } from "./push.js";
 import { $, $$, fb, esc, state, testData } from "./core.js";
+import { canLeads, activeIds, followUp } from "./leads.js";
+import { interestLabel, LEAD_HOURS } from "/assets/js/leads.js";
 import { toDate, timeAgo, orderTitle } from "/assets/js/utils.js";
 
 export const DEFAULT_THRESHOLDS = {
@@ -49,7 +51,9 @@ export function dismiss(id, ms = 864e5) {
   recompute();
 }
 
-const data = { bookings: [], orders: [], invoices: [], projects: [], threads: [], messages: [], reviews: [], payments: [], signins: [] };
+const data = { bookings: [], orders: [], invoices: [], projects: [], threads: [], messages: [], reviews: [], payments: [], signins: [], signups: [], flags: [] };
+// New accounts (last 14 days) already looked up: true once they have any activity. The rest are looked up again every half hour.
+const busy = new Map(); let looking = false, looked = 0;
 let isTest = () => false;   // test invoices and accounts never raise an alert
 /** The open records the alerts already keep up to date, for the dashboard. */
 export const watched = () => data;
@@ -135,13 +139,31 @@ function compute() {
     const at = toDate(r.updatedAt || r.createdAt)?.getTime() || now;
     if (now - at > t.reviewPendingDays * D) add({ id: `rv-${r.id}-${at}`, level: "info", icon: "fa-regular fa-star", area: "clients", title: `Approve ${r.name}'s testimonial`, detail: `Waiting ${days((now - at) / D)}`, href: "#/reviews", at });
   }
+  for (const u of dueSignups(now)) if (busy.get(u.id) === false)
+    add({ id: `ld-${u.id}`, level: "warning", tag: "New", icon: "fa-solid fa-user-plus", area: "clients", title: `New sign-up, no activity yet: ${u.name || u.email}`, detail: `${u.interest ? `Interested in: ${interestLabel(u.interest)}` : "No interest chosen"} · signed up ${timeAgo(u.createdAt)}`, href: `#/clients/${u.id}`, follow: u.id, at: toDate(u.createdAt).getTime() });
   if (source) for (const a of source()) add(a);
   const d = dismissed(), rank = { danger: 0, warning: 1, info: 2 };
   return out.filter(a => !(d[a.id] > now)).sort((a, b) => rank[a.level] - rank[b.level] || a.at - b.at);
 }
 
+/** Accounts old enough to follow up, not yet followed up, and with nothing in the lists already open here. */
+function dueSignups(now = Date.now()) {
+  const known = [...data.bookings, ...data.orders, ...data.projects, ...data.invoices, ...data.threads], low = s => String(s || "").toLowerCase();
+  return data.signups.filter(u => {
+    const at = toDate(u.createdAt)?.getTime(), f = data.flags.find(x => x.id === u.id);
+    return at && now - at >= LEAD_HOURS * H && now - at < 14 * D && !f?.student && !f?.followUps?.length && !isTest(u) && !staff.includes(low(u.email)) && !known.some(r => r.uid === u.id || u.email && low(r.email) === low(u.email));
+  });
+}
+async function lookUp() {
+  if (looking) return; const now = Date.now(), again = now - looked > 30 * M, some = dueSignups(now).filter(u => busy.get(u.id) !== true && (again || !busy.has(u.id)));
+  if (!some.length) return; looking = true;
+  try { const active = await activeIds(some); some.forEach(u => busy.set(u.id, active.has(u.id))); if (again) looked = now; } catch (e) { console.warn("[leads]", e.message); looked = now; } finally { looking = false; }
+  recompute();
+}
+let staff = [];
 function recompute() {
   if (!ready) return;
+  if (data.signups.length) lookUp();
   alerts = compute();
   onCount(alerts.filter(a => a.level !== "info").length || alerts.length);
   listeners.forEach(l => l(alerts));
@@ -185,10 +207,18 @@ export function alertRow(a, { actions = true } = {}) {
   return `<div class="alert-row lvl-${a.level}" data-alert="${esc(a.id)}">
     <span class="alert-icon"><i class="${a.icon}"></i></span>
     <a class="alert-body" href="${esc(a.href)}"><strong>${esc(a.title)}</strong><small>${esc(a.detail)}</small></a>
+    ${a.follow ? `<button class="btn btn-ghost btn-sm alert-act" type="button" data-alert-follow="${esc(a.follow)}"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> Follow up on WhatsApp</button>` : ""}
     <span class="alert-lvl">${a.tag || LEVEL[a.level]}</span>
     ${actions ? `<button class="icon-btn sm" type="button" data-snooze="${esc(a.id)}" title="Snooze for a day" aria-label="Snooze for a day"><i class="fa-regular fa-clock"></i></button>` : ""}
   </div>`;
 }
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-alert-follow]"); if (!b) return;
+  const u = data.signups.find(x => x.id === b.dataset.alertFollow); if (!u) return;
+  $("#bell-pop").hidden = true; $("#bell").setAttribute("aria-expanded", "false");
+  followUp({ ...u, flags: data.flags.find(x => x.id === u.id) || {} });
+}, true);
 
 function paintBell() {
   const pop = $("#bell-pop");
@@ -215,7 +245,7 @@ function wireBell() {
 
 const unsubs = [];
 let ready = false;
-export function stopAlerts() { ready = false; unsubs.splice(0).forEach(f => f()); clearInterval(timer); Object.keys(data).forEach(k => { data[k] = []; }); alerts = []; seen = null; }
+export function stopAlerts() { ready = false; unsubs.splice(0).forEach(f => f()); clearInterval(timer); Object.keys(data).forEach(k => { data[k] = []; }); alerts = []; seen = null; busy.clear(); looked = 0; }
 let wired = false;
 export async function startAlerts(opts = {}) {
   onCount = opts.onCount || onCount;
@@ -235,6 +265,11 @@ export async function startAlerts(opts = {}) {
   if (can("clients")) {
     watch("projects", col("clientProjects"));
     watch("reviews", fb.query(col("reviews"), fb.where("status", "==", "pending")));
+  }
+  if (canLeads()) {
+    staff = ["profjero947@gmail.com", ...await fb.getDocs(col("admins")).then(s => s.docs.map(d => d.id.toLowerCase())).catch(() => [])];
+    watch("flags", col("clientFlags"));
+    watch("signups", fb.query(col("users"), fb.where("createdAt", ">=", fb.Timestamp.fromMillis(Date.now() - 14 * D))));
   }
   if (can("chat")) watch("threads", fb.query(col("threads"), fb.where("unreadAdmin", ">", 0)));
   if (can("messages")) watch("messages", fb.query(col("messages"), fb.where("status", "==", "new")));

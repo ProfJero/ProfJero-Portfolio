@@ -235,10 +235,21 @@ service cloud.firestore {
     match /users/{uid} {
       allow read: if isStaff() || (signedIn() && request.auth.uid == uid);
       allow create, update: if signedIn() && request.auth.uid == uid
-        && data().keys().hasOnly(['name', 'email', 'phone', 'company', 'photo', 'notify', 'online', 'lastSeen', 'createdAt', 'updatedAt'])
+        && data().keys().hasOnly(['name', 'email', 'phone', 'company', 'photo', 'notify', 'online', 'lastSeen', 'createdAt', 'updatedAt', 'interest'])
+        && (!('interest' in data()) || data().interest in ['website', 'system', 'branding', 'sms', 'browsing'])
         && str(data().name, 1, 100) && optStr(data(), 'phone', 30) && optStr(data(), 'company', 120) && photoOk(data(), 'photo')
         || can('clients');
       allow delete: if can('clients');
+    }
+
+    // About a client account, for the team only: the "Student (EduPro)" tag and up to two follow-up dates.
+    // Kept apart from /users, which the client can read. Id = the account's uid.
+    match /clientFlags/{uid} {
+      allow read, delete: if can('clients');
+      allow create, update: if can('clients') && data().keys().hasOnly(['name', 'student', 'followUps', 'updatedAt', 'updatedBy'])
+        && optStr(data(), 'name', 100) && (!('student' in data()) || data().student is bool)
+        && (!('followUps' in data()) || (data().followUps is list && data().followUps.size() <= 2))
+        && data().updatedBy == authEmail() && data().updatedAt == request.time;
     }
 
     // Client testimonials submitted from the Hub client portal. One per client (id = uid).

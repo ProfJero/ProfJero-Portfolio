@@ -2,6 +2,7 @@
 // "GHS" is used instead of "GH₵": the cedi sign would cut an SMS from 160 to 70 characters.
 import { computeTotals, money as cedis } from "../../../shared/assets/js/invoice-doc.js";
 import { stageKey } from "../../../shared/assets/js/utils.js";
+import { firstNameOf } from "../../../shared/assets/js/leads.js";
 
 const PORTAL = "profjerohub.pages.dev/portal";
 const GSM = /[^A-Za-z0-9 \n@$_!"#%&'()*+,\-./:;<=>?]/g;
@@ -57,6 +58,9 @@ export function dueNotices(collection, r, { sent = [], today = isoDay() } = {}) 
         push: { type: "review", title: "Ready for your approval", body: `${s.name} · ${r.title}`, url: "/portal/#/projects" } }));
   return [];
 }
+
+/** Sent once to a new account that gave a phone number. */
+export const welcomeSms = u => ({ key: "welcome", text: `Welcome to ProfJero Hub${firstNameOf(u) ? `, ${plain(firstNameOf(u), 20)}` : ""}! Book a free consultation, request a quote or message us at ${PORTAL}` });
 
 export const reminder = {
   bookings: r => ({ key: `tomorrow-${slot(r)}`, text: `ProfJero Hub reminder: ${plain(r.service, 40)} tomorrow, ${day(r.date)} at ${r.time}. Ref ${r.ref}.` }),

@@ -3,7 +3,7 @@
 // neither. firestore.rules lets an admin add entries in their own name only, and lets nobody edit
 // or delete one. (Online payments and refunds are logged by the Hub's server in /auditLog.)
 
-const NOUN = { invoices: "Invoice", orders: "Quote", bookings: "Booking", clientProjects: "Client project", products: "Product", studios: "Studio", settings: "Settings", admins: "Admin", private: "Settings", reviews: "Client testimonial" };
+const NOUN = { invoices: "Invoice", orders: "Quote", bookings: "Booking", clientProjects: "Client project", products: "Product", studios: "Studio", settings: "Settings", admins: "Admin", private: "Settings", reviews: "Client testimonial", clientFlags: "Client account" };
 const DOCS = { "settings/site": "Profile, pricing & site", "settings/hub": "Hub homepage", "settings/invoice": "Business details", "private/alerts": "Alert settings", "private/chat": "Chat quick replies", "private/integrations": "Storage settings", "private/security": "Sign-in security", "private/testAccounts": "Test accounts" };
 const SECRET = /^private\/(integrations|vault)/;             // logged as changed, never with values
 // Bookkeeping that changes with every save, or that is worked out from other fields.
@@ -47,6 +47,10 @@ const cedi = n => `GH₵ ${Math.abs(Number(n) || 0).toLocaleString("en-GH", { mi
 export function describe({ col, id }, before, after) {
   const r = after || before || {}, quote = col === "invoices" && r.kind === "quote", noun = quote ? "Quotation" : NOUN[col];
   const name = DOCS[`${col}/${id}`] || `${noun} ${r.number || r.ref || r.title || r.name || r.product || id}`.trim();
+  if (col === "clientFlags") {
+    const was = before || {}, n = (r.followUps || []).length, m = (was.followUps || []).length;
+    return { action: "edited", label: name, text: !!was.student !== !!r.student ? `${name}: ${r.student ? "marked as Student (EduPro)" : "no longer marked as a student"}` : n > m ? `${name}: followed up (${n} of 2)` : n < m ? `${name}: follow-up removed` : `${name} edited` };
+  }
   if (!before) return { action: "created", label: name, text: `${name} created` };
   if (!after) return { action: "deleted", label: name, text: `${name} deleted` };
   if (col === "invoices") {

@@ -94,7 +94,7 @@ self.addEventListener("push", e => {
   let m = {}; try { m = e.data.json(); } catch { }
   e.waitUntil(reading(m).then(yes => yes || self.registration.showNotification(m.title || "ProfJero", {
     body: m.body || "", tag: m.tag || undefined, renotify: !!m.tag && !m.quiet, requireInteraction: !!m.urgent,
-    icon: `/assets/img/brand/app-${APP}-192.png`, badge: "/assets/img/brand/badge-96.png", data: { url: m.url || SCOPE }
+    icon: `/assets/img/brand/app-${APP}-192.png`, badge: "/assets/img/brand/badge-96.png", data: { url: m.url || SCOPE, act: m.action?.url }, actions: m.action ? [{ action: "act", title: m.action.title }] : []
   })));
 });
 // A chat reply while the client has the portal in front of them: the page shows it. Apple stops push for apps that stay
@@ -105,7 +105,7 @@ async function reading(m) {
 }
 self.addEventListener("notificationclick", e => {
   e.notification.close();
-  const to = new URL(e.notification.data?.url || SCOPE, self.location.origin);
+  const to = new URL((e.action === "act" && e.notification.data?.act) || e.notification.data?.url || SCOPE, self.location.origin);
   const url = to.origin === self.location.origin && to.pathname.startsWith(SCOPE) ? to : new URL(SCOPE, self.location.origin);
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async all => {
     const open = all.find(c => new URL(c.url).pathname.startsWith(SCOPE));

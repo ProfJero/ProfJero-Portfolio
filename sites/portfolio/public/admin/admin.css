@@ -797,3 +797,25 @@ html:has(.has-dock) { scroll-padding-bottom: 96px; } .fx-dock { display: none; }
 .fx-share { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .fx-share .btn { min-height: 48px; padding-inline: 8px; }
 .fx-sheet textarea[name=msg] { min-height: 190px; resize: vertical; }
 @media (max-width: 400px) { .fx-share { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fx-share .btn-primary { grid-column: 1 / -1; } }
+
+/* ---------- Leads: accounts with no activity ---------- */
+.student-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 99px; background: color-mix(in srgb, #0D9488 14%, var(--surface)); color: #0F5C55; font-size: .68rem; font-weight: 700; vertical-align: middle; white-space: nowrap; }
+:root[data-theme="dark"] .student-badge { color: #5EEAD4; }
+.ld-bar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.ld-sort { white-space: nowrap; display: inline-flex; align-items: center; gap: 8px; font-size: .85rem; font-weight: 600; color: var(--text-2); } .ld-sort[hidden] { display: none; } .ld-sort select { width: auto; }
+.ld-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.ld { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.1fr) auto auto; gap: 8px 18px; align-items: center; padding: 14px 16px; margin: 0; }
+.ld small { display: block; color: var(--muted); font-size: .78rem; overflow-wrap: anywhere; } .ld-who a { color: var(--text); } .ld-info { font-size: .88rem; }
+.ld-ticks { display: flex; flex-wrap: wrap; gap: 6px; }
+.ld-tick { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 6px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text-2); font: inherit; font-size: .8rem; font-weight: 600; }
+.ld-tick.on { border-color: color-mix(in srgb, var(--green) 45%, var(--line)); background: color-mix(in srgb, var(--green) 10%, var(--surface)); color: var(--text); } .ld-tick.on i { color: var(--green); }
+.ld-tick:disabled { cursor: default; } .ld-tick:disabled:not(.on) { border-style: dashed; color: var(--muted); }
+.ld-card { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; } .ld-card > div:first-child { flex: 1 1 240px; } .ld-card h3, .ld-card p { margin: 0; }
+.ld-to { margin: 0 0 14px; } .ld-mark { display: flex; gap: 10px; align-items: center; margin: 14px 0; font-size: .9rem; } .ld-mark input { width: 18px; height: 18px; flex: none; }
+.ld-send { display: flex; flex-wrap: wrap; gap: 10px; } .ld-send .btn-primary { flex: 1 1 200px; justify-content: center; }
+.alert-act { flex: none; }
+.alert-row:has(.alert-act) { flex-wrap: wrap; } .alert-row:has(.alert-act) .alert-body { flex: 1 1 0; min-width: 110px; }
+.alert-act { order: 9; margin-left: 48px; } .alert-row:has(.alert-act)::after { content: ""; order: 8; flex: 1 0 100%; height: 0; margin-top: -12px; }
+@media (max-width: 600px) { .alert-row:has(.alert-act) .alert-body { flex: 1 1 calc(100% - 100px); } .bell-pop { position: fixed; top: 70px; left: 12px; right: 12px; width: auto; max-width: none; } }
+@media (max-width: 1250px) { .ld { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .ld > .btn { justify-self: start; } }
+@media (max-width: 620px) { .ld { grid-template-columns: minmax(0, 1fr); } .ld > .btn { justify-self: stretch; justify-content: center; } }

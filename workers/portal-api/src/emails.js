@@ -2,6 +2,7 @@
 import { computeTotals, isRefund, money, fmtDay, paidWith, ONLINE_FEE_PCT } from "../../../shared/assets/js/invoice-doc.js";
 import { orderTitle } from "../../../shared/assets/js/utils.js";
 import { CONTACT } from "../../../shared/assets/js/config.js";
+import { firstNameOf } from "../../../shared/assets/js/leads.js";
 import { isoDay } from "./messages.js";
 
 const keyPart = t => String(t).replace(/[^A-Za-z0-9-]/g, "");
@@ -44,3 +45,12 @@ export function dueEmails(collection, r, { site, id = r.id, today = isoDay() } =
       [["Refunded", money(p.charged || -p.amount)], ["Date", fmtDay(p.date)], ...(p.reference ? [["Payment reference", p.reference]] : []), ["Paid so far", money(t.paid)]], "View your invoice", link()));
   return out;
 }
+
+/** Sent once to a new account. */
+export const welcomeEmail = (u, site) => ({
+  key: "welcome", subject: "Welcome to ProfJero Hub", rows: [],
+  text: [`Hello ${firstNameOf(u) || "there"},`, "Thank you for creating an account with ProfJero Hub. Your client portal keeps your bookings, quotes, projects, invoices and messages in one place.", "Here are three easy ways to start:"].join("\n\n"),
+  button: { label: "Book a free consultation", url: `${site}/booking/` },
+  links: [{ label: "Request a quote", url: `${site}/portal/#/orders/new` }, { label: "Message us", url: `${site}/portal/#/messages` }],
+  foot: `Please also confirm your email address with the separate message we sent you, if you haven't yet.\n\nQuestions? Reply to this email or WhatsApp ${CONTACT.phone}.\n\nYou can switch these emails off in your client portal: Profile, then Notifications. ${site}/portal/`
+});
