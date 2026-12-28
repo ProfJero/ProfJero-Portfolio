@@ -530,7 +530,6 @@ textarea.drop-hover { outline: 3px dashed var(--brand); outline-offset: -6px; ba
 .chip-btn:hover { border-color: var(--brand); color: var(--brand); }
 input[type=date], input[type=time], input[type=month], input[type=datetime-local] { min-height: 44px; cursor: pointer; }
 input[type=date]::-webkit-calendar-picker-indicator, input[type=time]::-webkit-calendar-picker-indicator, input[type=month]::-webkit-calendar-picker-indicator, input[type=datetime-local]::-webkit-calendar-picker-indicator { cursor: pointer; opacity: .7; padding: 4px; border-radius: 6px; }
-:root[data-theme="dark"] input::-webkit-calendar-picker-indicator { filter: invert(1); }
 .combo { position: relative; }
 .combo input { width: 100%; padding-right: 36px; }
 .combo-caret { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: .75rem; pointer-events: none; }
@@ -791,5 +790,5 @@ html:has(.has-dock) { scroll-padding-bottom: 96px; } .fx-dock { display: none; }
 .push-devices ul { list-style: none; margin: 0; padding: 0; } .push-devices li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px dashed var(--line); } .push-devices li > span { min-width: 0; overflow-wrap: anywhere; } .push-devices li small { display: block; }
 .push-steps { list-style: none; margin: 14px 0; padding: 0; } .push-steps li { display: flex; align-items: center; gap: 14px; padding: 10px 0; } .push-steps li > span { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; background: var(--brand-50); color: var(--brand); font-size: 1.15rem; }
 .push-setup { padding-left: 18px; } .push-setup li { margin: 10px 0; } .push-key { display: flex; gap: 8px; margin-top: 6px; } .push-key input { flex: 1; min-width: 0; font-family: monospace; } .push-key .btn { flex: none; }
-[data-theme=dark] .push-times .input::-webkit-calendar-picker-indicator { filter: invert(1); } .push-devices ul + p { margin-top: 12px; } .push-form .switch { padding-top: 3px; padding-bottom: 3px; }
+.push-devices ul + p { margin-top: 12px; } .push-form .switch { padding-top: 3px; padding-bottom: 3px; }
 .push-jump { display: none; margin-bottom: 14px; } @media (max-width: 760px) { .push-jump { display: inline-flex; } } #view .card:has(#push-card) { scroll-margin-top: 80px; }
