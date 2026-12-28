@@ -10,6 +10,7 @@ import { verifyIdToken } from "./google.js";
 import { dueEmails } from "./emails.js";
 import { admin, secondStepOk } from "./admin.js";
 import { sendEmail, mailOn } from "./mail.js";
+import { mailCheck } from "./mail-check.js";
 import { dueNotices, reminder, owes, ghanaNumber, isoDay } from "./messages.js";
 import { validSignature } from "./paystack.js";
 import { start, settle, sweep, PayError } from "./payments.js";
@@ -46,6 +47,7 @@ export async function handle(request, rawEnv, path, after = () => { }) {
   if (path === "messages") return messageLog(request, env, origin);
   if (path.startsWith("admin/")) return adminSecurity(request, env, path.slice(6), origin);
   if (path === "sms-test" && request.method === "POST" && !env.LIVE) return smsTest(env);
+  if (path === "mail-check" && request.method === "POST") { const r = await mailCheck(request, env); return r ? json(200, r) : json(404, { error: "Not found" }); }
   if (path === "daily" && request.method === "POST") return json(200, await daily(env));
   if (!path.startsWith("pay/") || request.method !== "POST") return json(404, { error: "Not found" });
   if (payMode(env) === "off") return json(503, { error: "Online payment isn't available right now. You can still pay by Mobile Money." });
