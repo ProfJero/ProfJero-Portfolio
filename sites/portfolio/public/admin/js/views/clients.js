@@ -3,6 +3,7 @@ import { $, fb, esc, fmtDate, emptyState, downloadCsv, exportData, canExport, te
 import { timeAgo, initials, hueFrom, orderTitle, toDate } from "/assets/js/utils.js";
 import { interestLabel, LEAD_HOURS } from "/assets/js/leads.js";
 import { canLeads, activeIds, loadFlags, setStudent, ticks, tick, followUp, STUDENT_BADGE } from "../leads.js";
+import { canRemove, removeAccount } from "../remove-account.js";
 
 const OWNER = "profjero947@gmail.com";
 const joined = u => toDate(u.createdAt)?.getTime() || 0;
@@ -82,6 +83,8 @@ function detail(view, u, isLead) {
     if (st) { st.disabled = true; try { await setStudent(u, !u.flags.student); toast(u.flags.student ? "Marked as student. Left out of leads and client counts." : "No longer marked as a student"); } catch (err) { toast(err.message, "error"); } return detailHtml(); }
     if (tk) { tk.disabled = true; await tick(u, +tk.dataset.n); return detailHtml(); }
     if (e.target.closest("[data-follow]")) return followUp(u, detailHtml);
+    const rm = e.target.closest("[data-remove]");
+    if (rm) { rm.disabled = true; removeAccount(u, () => { location.hash = u.flags.student ? "#/clients/students" : "#/clients"; }).finally(() => { rm.disabled = false; }); return; }
     if (!e.target.closest("[data-new-invoice]")) return;
     sessionStorage.setItem("pj_invoice_prefill", JSON.stringify({ uid: u.id || null, clientName: u.name || "", email: u.email, clientPhone: u.phone || "", clientCompany: u.company || "" }));
     location.hash = "#/invoices/new";
@@ -100,7 +103,8 @@ function detail(view, u, isLead) {
       <div class="card"><div class="card-head"><h3>Bookings (${u.b.length})</h3></div><div class="list">${u.b.map(r => row(r, "bookings")).join("") || '<p class="muted small">None</p>'}</div></div>
       <div class="card"><div class="card-head"><h3>Quotes & orders (${u.o.length})</h3></div><div class="list">${u.o.map(r => row(r, "orders")).join("") || '<p class="muted small">None</p>'}</div></div>
     </div>
-    <div class="card" style="margin-top:18px"><div class="card-head"><h3>Projects (${u.p.length})</h3><a class="btn btn-primary btn-sm" href="#/clientProjects">Manage client projects</a></div><div class="list">${u.p.map(r => row(r, "clientProjects")).join("") || `<p class="muted small">No projects yet. Create one under Client projects using <b>${esc(u.email)}</b>.</p>`}</div></div>`;
+    <div class="card" style="margin-top:18px"><div class="card-head"><h3>Projects (${u.p.length})</h3><a class="btn btn-primary btn-sm" href="#/clientProjects">Manage client projects</a></div><div class="list">${u.p.map(r => row(r, "clientProjects")).join("") || `<p class="muted small">No projects yet. Create one under Client projects using <b>${esc(u.email)}</b>.</p>`}</div></div>
+    ${canRemove(u) ? `<div class="card" style="margin-top:18px;display:flex;gap:14px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:220px"><h3>Remove account</h3><p class="muted small" style="margin:0">Deletes their Hub sign-in and client records. Not possible once there is an invoice, payment or project.</p></div><button type="button" class="btn btn-ghost btn-sm danger-text" data-remove><i class="fa-solid fa-user-xmark" aria-hidden="true"></i> Remove account</button></div>` : ""}`;
   };
   detail.paint = detailHtml;
   detailHtml();

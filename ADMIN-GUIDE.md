@@ -222,6 +222,7 @@ The 🔔 bell at the top and the **Alerts** page list what needs your attention:
 - **48 hours after sign-up** the bell and a push say "New sign-up, no activity yet". The bell alert goes once you tick a follow-up, the client gets in touch, or 14 days have passed.
 - **Follow up** opens an editable WhatsApp message with their name and interest, and can tick the follow-up with today's date (up to 2).
 - **Mark as student** on a client's page adds "Student (EduPro)": left out of leads and client counts. Clients can't see it. Their invoices still count as income.
+- **Remove account** (super admin only, at the bottom of a client's page) deletes their Hub sign-in with their profile, bookings, quote requests, chat, contact messages, message log entries, testimonial and push devices. It is refused for admins and for anyone with an invoice or quotation (drafts and voided ones too), an online payment or a project. It can't be undone, and the audit log keeps the name, email and date. Public blog comments and newsletter sign-ups stay. It works only on the live site (`workers/portal-api/src/remove.js`).
 - Leads and the bell alert need the Requests, Clients, Invoices, Chat and Messages permissions together, because all of those are checked.
 - The tag and dates are in `clientFlags/{uid}`. The server part is `workers/portal-api/src/signups.js` (tests: `npm run test:signups`).
 

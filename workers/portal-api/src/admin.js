@@ -10,7 +10,7 @@ import { firebaseConfig } from "../../../shared/assets/js/config.js";
 
 const IDP = "https://identitytoolkit.googleapis.com/v1", MIN = 6e4;
 export const LIMIT = { tries: 5, minutes: 15, alertAt: 3 };
-class Stop extends Error { constructor(status, message, extra = {}) { super(message); this.status = status; this.extra = extra; } }
+export class Stop extends Error { constructor(status, message, extra = {}) { super(message); this.status = status; this.extra = extra; } }
 
 const hex = async s => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, "0")).join("");
 const clean = c => String(c || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -117,9 +117,9 @@ async function recover(env, store, ip, b, owner) {
   return { ok: true };
 }
 
-const account = async (env, q) => (await idp(env, `projects/${firebaseConfig.projectId}/accounts:lookup`, q, true))?.users?.[0];
+export const account = async (env, q) => (await idp(env, `projects/${firebaseConfig.projectId}/accounts:lookup`, q, true))?.users?.[0];
 /** Firebase Authentication's REST API. A wrong password is `null`; anything unexpected throws. */
-async function idp(env, path, body, asService = false) {
+export async function idp(env, path, body, asService = false) {
   const headers = { "content-type": "application/json", referer: "https://profjero.pages.dev/" };
   if (asService) headers.authorization = `Bearer ${env.IDP_TOKEN || await accessToken(JSON.parse(env.FIREBASE_SERVICE_ACCOUNT), "https://www.googleapis.com/auth/identitytoolkit")}`;
   const r = await (env.FETCH || fetch)(`${IDP}/${path}${asService ? "" : `?key=${firebaseConfig.apiKey}`}`, { method: "POST", headers, body: JSON.stringify(body) });

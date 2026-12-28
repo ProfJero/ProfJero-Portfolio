@@ -9,7 +9,8 @@ import { financeMorning } from "./finance-morning.js";
 import { Firestore, now } from "./firestore.js";
 import { verifyIdToken } from "./google.js";
 import { dueEmails } from "./emails.js";
-import { admin, flood, secondStepOk } from "./admin.js";
+import { admin, flood, secondStepOk, Stop } from "./admin.js";
+import { removeAccount } from "./remove.js";
 import { signUps, sendWelcome, isNew } from "./signups.js";
 import { sendEmail, mailOn } from "./mail.js";
 import { dueNotices, reminder, owes, ghanaNumber, isoDay } from "./messages.js";
@@ -53,6 +54,7 @@ export async function handle(request, rawEnv, path, after = () => { }) {
   if (path === "finance") return finance(request, env, origin, after);
   if (path === "welcome") return welcome(request, env, origin, after);
   if (path === "messages") return messageLog(request, env, origin);
+  if (path === "admin/remove-account") return remove(request, env, origin);
   if (path.startsWith("admin/")) return adminSecurity(request, env, path.slice(6), origin);
   if (path === "sms-test" && request.method === "POST" && !env.LIVE) return smsTest(env);
   if (path.startsWith("push/")) return pushApi(request, env, path.slice(5), origin);
@@ -155,6 +157,21 @@ async function adminSecurity(request, env, path, origin) {
   if (stop) return stop;
   const [status, body] = await admin(request, env, path, { store: db(env), who, owner: OWNER });
   return json(status, body, cors);
+}
+
+/** Removing a client's account (remove.js): the super admin only, and never from a preview. */
+async function remove(request, env, origin) {
+  const { stop, cors, who } = await signedIn(request, env, origin);
+  if (stop) return stop;
+  if (!env.LIVE) return json(403, { error: "Accounts can only be removed on the live site." }, cors);
+  const store = db(env);
+  try {
+    if (!who.email_verified || String(who.email || "").toLowerCase() !== OWNER || !await secondStepOk(store, who)) return json(403, { error: "Only the super admin can remove an account." }, cors);
+    return json(200, await removeAccount(env, store, await request.json().catch(() => ({})), { who, owner: OWNER }), cors);
+  } catch (e) {
+    if (e instanceof Stop) return json(e.status, { error: e.message, ...e.extra }, cors);
+    console.error("[remove]", e.message); return json(502, { error: "That didn't finish. Please try again." }, cors);
+  }
 }
 
 // ---------- SMS ----------

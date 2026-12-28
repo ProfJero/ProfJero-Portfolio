@@ -380,8 +380,9 @@ code.k { font-family: ui-monospace, monospace; font-size: .85em; background: var
 .boot img { width: 64px; height: 64px; animation: float 1.6s ease-in-out infinite; }
 .btn.danger { color: var(--red); }
 .btn.danger:hover { background: color-mix(in srgb, var(--red) 10%, var(--surface)); border-color: color-mix(in srgb, var(--red) 40%, transparent); }
-.btn-primary.danger-btn { background: var(--red); box-shadow: 0 10px 24px -10px var(--red); }
-.btn-primary.danger-btn:hover { background: #c93a3f; }
+.btn-primary.danger-btn { background: #C1272D; box-shadow: 0 10px 24px -10px var(--red); }
+.btn-primary.danger-btn:hover { background: #A81F25; }
+.danger-text { color: #B3261E !important; } [data-theme="dark"] .danger-text { color: #FFA3A3 !important; }
 .content .select { padding: 10px 14px; }
 .content .search input { padding-top: 11px; padding-bottom: 11px; }
 .editor-grid > div:last-child .fields { grid-template-columns: minmax(0, 1fr); }
