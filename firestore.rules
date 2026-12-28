@@ -403,27 +403,35 @@ service cloud.firestore {
       function mine() { return uid == 'jfN9Vmp4dcTP4zIiYhGIydqtj252' && financeOwner(); }
       function whole(n) { return n is int && n >= 0 && n <= 10000000000; }
       function sum4(m) { return m.tithe + m.living + m.savings + m.growth; }
+      function key(k) { return k is string && k.matches('^[A-Za-z0-9_-]{1,40}$'); }
       function four(m) { return m is map && m.keys().hasOnly(['tithe', 'living', 'savings', 'growth']) && whole(m.tithe) && whole(m.living) && whole(m.savings) && whole(m.growth); }
       function splitOk(e) { return four(e.split) && sum4(e.split) == e.amt && four(e.pct) && sum4(e.pct) == 100; }
       function studioOk(e) { return e.studio in ['digital', 'creative', 'other']; }
       function entryOk(e) {
-        return e.keys().hasOnly(['book', 'type', 'amt', 'date', 'sort', 'source', 'cat', 'studio', 'pot', 'kind', 'note', 'split', 'pct', 'moved', 'splitAt', 'pair', 'receipt', 'deleted', 'rev', 'createdAt', 'updatedAt'])
+        return e.keys().hasOnly(['book', 'type', 'amt', 'date', 'sort', 'source', 'cat', 'studio', 'pot', 'kind', 'note', 'split', 'pct', 'moved', 'splitAt', 'pair', 'receipt', 'deleted', 'rev', 'createdAt', 'updatedAt',
+              'what', 'item', 'name', 'opening', 'acct', 'plat', 'fee', 'month', 'period', 'extra'])
           && whole(e.amt) && (e.amt > 0 || e.type == 'opening')
           && e.date is string && e.date.matches('^20[0-9]{2}-[01][0-9]-[0-3][0-9]$') && e.date >= '2027-01-01'
           && e.sort is string && e.sort[0:10] == e.date && e.sort.size() <= 40
           && e.note is string && e.note.size() <= 300
           && e.deleted is bool && e.rev is int && e.updatedAt == request.time
+          && (!('name' in e) || str(e.name, 0, 80)) && (!('item' in e) || key(e.item)) && (!('acct' in e) || key(e.acct)) && (!('plat' in e) || key(e.plat))
+          && (!('period' in e) || e.period.matches('^20[0-9]{2}-[01][0-9]$')) && (!('fee' in e) || (whole(e.fee) && e.fee <= e.amt && e.source == 'connect'))
           && (e.type == 'opening' ? (e.book == 'business' ? !('pot' in e) : (e.book == 'personal' && e.pot in ['tithe', 'living', 'savings', 'growth']))
             : e.book == 'business' ? (
-                (e.type == 'income' && studioOk(e) && e.source in ['connect', 'edupro', 'cash', 'other'])
-                || (e.type == 'expense' && studioOk(e) && e.cat in ['hosting', 'sms', 'data', 'domains', 'equipment', 'printing', 'transport', 'marketing', 'fees', 'other'])
-                || (e.type == 'pay' && e.pair is string))
+                (e.type == 'income' && studioOk(e) && e.source in ['connect', 'edupro', 'cash', 'other', 'interest'])
+                || (e.type == 'expense' && studioOk(e) && e.cat in ['hosting', 'sms', 'data', 'domains', 'equipment', 'printing', 'transport', 'marketing', 'fees', 'other', 'internet', 'legal', 'interest'])
+                || (e.type == 'pay' && e.pair is string)
+                || (e.type == 'move' && e.what in ['lend', 'back', 'writeoff', 'borrow', 'payback', 'forgiven', 'ownerin', 'ownerback', 'tocapital', 'capital', 'advance', 'advback', 'topup', 'asset', 'assetsold', 'platform']
+                    && (e.what != 'topup' || key(e.acct)) && (e.what != 'platform' || key(e.plat))))
             : e.book == 'personal' && (
-                (e.type == 'income' && e.source in ['business', 'gift', 'salary', 'other'] && splitOk(e))
+                (e.type == 'income' && e.source in ['business', 'gift', 'salary', 'other', 'interest', 'return'] && splitOk(e))
                 || (e.type == 'expense' && e.pot in ['tithe', 'living', 'savings', 'growth'] && e.kind in ['need', 'want', 'gave']
-                    && e.cat in ['food', 'transport', 'data', 'rent', 'family', 'church', 'clothing', 'health', 'fun', 'other'])));
+                    && e.cat in ['food', 'transport', 'data', 'rent', 'family', 'church', 'clothing', 'health', 'fun', 'other', 'utilities', 'interest'])
+                || (e.type == 'move' && e.pot in ['tithe', 'living', 'savings', 'growth']
+                    && e.what in ['lend', 'back', 'writeoff', 'borrow', 'payback', 'forgiven', 'tobiz', 'frombiz', 'capital', 'advance', 'repaybiz', 'invest', 'matured', 'lost'])));
       }
-      // Balances, percentages, wallets and known costs.
+      // Balances, percentages, wallets, bills, salary, goals and limits.
       allow read: if mine();
       allow create, update: if mine() && (!('pct' in data()) || (four(data().pct) && sum4(data().pct) == 100));
 
@@ -435,6 +443,13 @@ service cloud.firestore {
         allow create: if mine() && entryOk(data()) && data().rev == 1 && data().createdAt == request.time;
         allow update: if mine() && entryOk(data()) && !('auto' in resource.data) && data().rev == resource.data.rev + 1
           && data().book == resource.data.book && data().type == resource.data.type && data().createdAt == resource.data.createdAt;
+      }
+      // Loans, equipment and investments, each with the entries it made. Same `rev` guard. Never deleted, only marked.
+      match /items/{id} {
+        function itemOk(i) { return i.kind in ['loan', 'asset', 'invest'] && whole(i.amt) && i.amt > 0 && i.open is bool && i.deleted is bool && i.rows is map && i.updatedAt == request.time; }
+        allow read: if mine();
+        allow create: if mine() && key(id) && itemOk(data()) && data().rev == 1 && data().createdAt == request.time;
+        allow update: if mine() && itemOk(data()) && data().rev == resource.data.rev + 1 && data().kind == resource.data.kind && data().createdAt == resource.data.createdAt;
       }
       match /years/{year} { allow read, create, update: if mine() && year.matches('^20[0-9]{2}$'); }
       // Who changed what, before and after. Nobody can edit or delete a line.

@@ -17,7 +17,7 @@ const state = async () => (await DB.get(ROOT)) || {};
 const year = async () => (await DB.get(`${ROOT}/years/2027`))?.m || {};
 /** The saved totals must equal a fresh count of the entries. */
 async function balanced() {
-  const want = delta((await DB.queryIn(ROOT, "entries")).map(after => ({ after }))), got = {}, walk = (o, at) => { for (const [k, v] of Object.entries(o)) typeof v === "number" ? v && (got[`${at}.${k}`] = v) : walk(v, `${at}.${k}`); };
+  const want = delta((await DB.queryIn(ROOT, "entries")).map(after => ({ after }))), got = {}, walk = (o, at) => { for (const [k, v] of Object.entries(o)) k === "nw" ? 0 : typeof v === "number" ? v && (got[`${at}.${k}`] = v) : walk(v, `${at}.${k}`); };
   walk((await state()).bal || {}, "bal"); walk(await year(), "y.2027.m"); assert.deepEqual(got, want);
 }
 let n = 0;
@@ -119,4 +119,22 @@ test("previews keep their own books", async () => {
   await wipe(); const s = setup(); s.env.LIVE = false; await DB.create("preview_invoices", { kind: "invoice", status: "paid", number: "P1", email: "a@b.co", payments: [manual()] }, "inv_P");
   const { PreviewStore } = await import("./index.js"); await syncInvoice(s.env, new PreviewStore(DB), "inv_P"); await checkFinance(s.env, new PreviewStore(DB), { force: true });
   assert.equal(await DB.get(ROOT), null); assert.equal((await DB.get(`preview_${ROOT}`)).bal.business, 50000);
+});
+
+test("the morning job: net worth, a text and emails to the owner only, once each, and nothing in the logs", async () => {
+  await wipe(); const s = setup(), sms = [], mail = [], loan = (o = {}) => ({ kind: "loan", dir: "out", book: "personal", person: "Kojo", phone: "0240000000", amt: 5000, date: "2027-01-05", due: "2027-02-01", type: "none", rate: 0, pot: "living", pays: [], open: true, sms: true, rows: {}, rev: 1, ...o });
+  s.env.NOW = Date.parse("2027-02-01T09:00:00Z"); Object.assign(s.env, { CONNECT_API_KEY: "k", CONNECT_URL: "https://connect.test", GMAIL_USER: "a@b.co", GMAIL_APP_PASSWORD: "x", MAIL: async m => { mail.push(m); } });
+  const old = s.env.FETCH; s.env.FETCH = async (url, init) => url.startsWith("https://connect.test") ? (sms.push({ key: init.headers["Idempotency-Key"], ...JSON.parse(init.body) }), new Response("{}")) : old(url, init);
+  await DB.set(ROOT, { bal: { business: 100000, living: 2000 }, debt: { pout: 5000 }, emails: { weekly: false, monthly: false } }); await DB.set(`${ROOT}/years/2027`, { m: { "01": { p: { out: 700, day: { 28: { need: 700 } } } } } });
+  await DB.create(`${ROOT}/items`, loan(), "k1"); await DB.create(`${ROOT}/items`, loan({ sms: false, person: "Ama" }), "k2"); await DB.create(`${ROOT}/items`, loan({ due: "2027-02-09" }), "k3");
+  assert.equal((await daily(s.env)).ok, true);
+  assert.equal((await DB.get(`${ROOT}/years/2027`)).m["02"].nw, 107000); assert.equal((await DB.get(`${ROOT}/years/2027`)).m["01"].p.out, 700, "the rest of the year is untouched");
+  assert.deepEqual(sms.map(x => [x.recipients, x.message]), [[["233551365207"], "ProfJero Finance: Kojo should repay you GHS 50.00, due today."]], "never the borrower"); assert.equal(mail.length, 0, "emails stay off until switched on");
+  await DB.set(ROOT, { emails: { weekly: true, monthly: true, to: OWNER } }, { merge: true });
+  for (const h of ["10", "11", "12"]) { s.env.NOW = Date.parse(`2027-02-01T${h}:00:00Z`); await daily(s.env); }
+  assert.equal(sms.length, 1); assert.deepEqual(mail.map(m => [m.to, m.subject]), [[OWNER, "Your week: GH₵ 7.00 spent"], [OWNER, "Your money in January 2027"]]);
+  assert.equal((await DB.query("smsLog")).length, 0); assert.equal((await DB.query("emailLog")).length, 0);
+  // Gmail down: tried again at the next run. A preview: nothing at all.
+  s.env.NOW = Date.parse("2027-02-08T09:00:00Z"); const ok = s.env.MAIL; s.env.MAIL = async () => { throw new Error("down"); }; await daily(s.env); s.env.MAIL = ok; s.env.NOW += 36e5; await daily(s.env); assert.equal(mail.length, 3);
+  s.env.LIVE = false; s.env.NOW = Date.parse("2027-02-15T09:00:00Z"); await daily(s.env); assert.equal(mail.length, 3); assert.equal(sms.length, 1);
 });

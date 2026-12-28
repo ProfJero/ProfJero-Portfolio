@@ -1,9 +1,11 @@
 // Finance on every admin page: the "Add expense" button, the entry forms, and the shared live balances.
 // Only loaded for the one account that may see Finance (app.js); the database rules refuse everyone else.
 import { $, $$, fb, state as app, esc, toast } from "./core.js";
+import { giving, overLimit, reminders } from "./finance-insights.js";
+import { addAlertSource } from "./alerts.js";
 import { PORTAL_API_URL } from "/assets/js/config.js";
 import { financeStore, shrinkReceipt } from "./finance-data.js";
-import { START, POTS, POT_KEYS, STUDIO, CATS, KINDS, SOURCES, DEFAULT_PCT, guess, toPesewas, plain, money, split, leftover, isoDay, problem, titleOf, shortDay, longDay } from "./finance-core.js";
+import { START, POTS, POT_KEYS, STUDIO, CATS, KINDS, SOURCES, AUTO, PLATFORMS, PREPAID, DEFAULT_PCT, guess, toPesewas, plain, money, split, leftover, isoDay, problem, titleOf, shortDay, longDay, monthName, addDays } from "./finance-core.js";
 
 export const fin = financeStore(fb, { onError: e => {
   console.error(e);
@@ -12,11 +14,15 @@ export const fin = financeStore(fb, { onError: e => {
 } });
 
 // ---------- live balances, read once and shared by the pages and the forms ----------
-export const live = { pct: DEFAULT_PCT, wallets: {}, costs: [], bal: {}, start: START, ready: false };
-const readers = new Set(); let off = null;
+export const live = { pct: DEFAULT_PCT, wallets: {}, costs: [], bal: {}, start: START, ready: false, items: [], years: {}, itemsReady: false };
+const readers = new Set(); let off = null, offs = [], theYear = "";
 export function onState(f) {
   readers.add(f); if (live.ready) f(live);
-  off ||= fin.onState(s => { Object.assign(live, s, { ready: true }); readers.forEach(r => r(live)); });
+  const tell = () => { if (live.ready) readers.forEach(r => r(live)); };
+  off ||= fin.onState(s => { Object.assign(live, s, { ready: true }); tell(); });
+  // Open loans, equipment and investments, and the saved totals of this year and the one before: read once, for every page and the bell.
+  const y = today().slice(0, 4);
+  if (theYear !== y) { theYear = y; offs.splice(0).forEach(x => x()); offs.push(fin.onItems(l => { live.items = l; live.itemsReady = true; tell(); })); for (const x of [y, String(y - 1)]) if (x >= live.start.slice(0, 4)) offs.push(fin.onYear(x, d => { live.years[x] = d; tell(); })); }
   return () => readers.delete(f);
 }
 export const today = () => isoDay();
@@ -28,12 +34,14 @@ export async function askServer(body = {}) {
   try { await fetch(`${PORTAL_API_URL}/finance`, { method: "POST", keepalive: true, headers: { "content-type": "application/json", authorization: `Bearer ${await fb.auth.currentUser.getIdToken()}` }, body: JSON.stringify(body) }); } catch { /* the morning check does the same */ }
 }
 
+export const prepaid = () => Object.entries({ ...PREPAID, ...live.prepaid }).map(([key, p]) => ({ key, ...PREPAID[key], ...p, left: live.pre?.[key] || 0 })).filter(p => !p.gone);
+export const platforms = () => Object.fromEntries(Object.entries({ ...PLATFORMS, ...live.platforms }).filter(([, n]) => n));
 // ---------- last used choices, on this device ----------
 const KEY = "pj_fin_last";
 const last = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 const remember = e => { try { const l = last(), b = l[e.book] ||= {}; l.book = e.book; b.cats = [e.cat, ...(b.cats || []).filter(c => c !== e.cat)]; if (e.book === "personal") (b.how ||= {})[e.cat] = { pot: e.pot, kind: e.kind }; else b.studio = e.studio; localStorage.setItem(KEY, JSON.stringify(l)); } catch { } };
-const ordered = book => { const used = (last()[book]?.cats || []).filter(c => CATS[book][c]); return [...used, ...Object.keys(CATS[book]).filter(c => !used.includes(c))]; };
-const savedNote = amt => toast(navigator.onLine === false ? `${money(amt)} saved on this device. It syncs when you're back online.` : `${money(amt)} saved`);
+const ordered = book => { const used = (last()[book]?.cats || []).filter(c => CATS[book][c]); return [...used, ...Object.keys(CATS[book]).filter(c => !used.includes(c) && !AUTO.cats.includes(c))]; };
+export const savedNote = amt => toast(navigator.onLine === false ? `${money(amt)} saved on this device. It syncs when you're back online.` : `${money(amt)} saved`);
 
 // ---------- the sheet: slides up from the bottom on phones, a normal dialog on computers ----------
 export function sheet(title, body, { submit = "Save", danger = "", onOpen, onSubmit, onDanger }) {
@@ -50,27 +58,27 @@ export function sheet(title, body, { submit = "Save", danger = "", onOpen, onSub
 }
 export const amountField = (value = "", label = "Amount in GH₵") => `<label class="fx-amt"><span aria-hidden="true">GH₵</span><input name="amt" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-label="${label}" value="${value}" maxlength="13"></label>`;
 export const readAmount = d => { const n = toPesewas($("[name=amt]", d).value); if (!n) { $("[name=amt]", d).focus(); throw new Error($("[name=amt]", d).value.trim() ? "Enter the amount like 25 or 25.50." : "Enter an amount."); } return n; };
-const choices = (name, map, on, cls = "") => `<div class="fx-seg ${cls}" role="radiogroup" aria-label="${name}">${Object.entries(map).map(([k, l]) => `<label><input type="radio" name="${name}" value="${k}" ${k === on ? "checked" : ""}><span>${esc(l)}</span></label>`).join("")}</div>`;
-const pick = (d, n) => $(`[name="${n}"]:checked`, d)?.value ?? $(`select[name="${n}"]`, d)?.value;
-const options = (map, on) => Object.entries(map).map(([k, l]) => `<option value="${k}" ${k === on ? "selected" : ""}>${esc(l)}</option>`).join("");
-const dateNote = (e, noteLabel = "Note (optional)") => `<div class="f"><label for="fx-date">Date</label><input id="fx-date" name="date" type="date" value="${e.date || today()}" min="${live.start}" max="${today()}"></div><div class="f"><label for="fx-note">${noteLabel}</label><input id="fx-note" name="note" maxlength="300" value="${esc(e.note || "")}"></div>`;
-const val = (d, n) => $(`[name="${n}"]`, d)?.value ?? "";
-const notYet = () => { if (open()) return false; toast(`Finance starts on ${longDay(live.start)}.`, "info", 5000); return true; };
+export const choices = (name, map, on, cls = "") => `<div class="fx-seg ${cls}" role="radiogroup" aria-label="${name}">${Object.entries(map).map(([k, l]) => `<label><input type="radio" name="${name}" value="${k}" ${k === on ? "checked" : ""}><span>${esc(l)}</span></label>`).join("")}</div>`;
+export const pick = (d, n) => $(`[name="${n}"]:checked`, d)?.value ?? $(`select[name="${n}"]`, d)?.value;
+export const options = (map, on) => Object.entries(map).map(([k, l]) => `<option value="${k}" ${k === on ? "selected" : ""}>${esc(l)}</option>`).join("");
+export const dateNote = (e, noteLabel = "Note (optional)") => `<div class="f"><label for="fx-date">Date</label><input id="fx-date" name="date" type="date" value="${e.date || today()}" min="${live.start}" max="${today()}"></div><div class="f"><label for="fx-note">${noteLabel}</label><input id="fx-note" name="note" maxlength="300" value="${esc(e.note || "")}"></div>`;
+export const val = (d, n) => $(`[name="${n}"]`, d)?.value ?? "";
+export const notYet = () => { if (open()) return false; toast(`Finance starts on ${longDay(live.start)}.`, "info", 5000); return true; };
 /** Runs `f` once the start date and balances are known (at once, unless this is the first use). */
-const ready = f => { if (live.ready) return f(); let ran = false; const go = () => { if (ran) return; ran = true; stop?.(); f(); }; const stop = onState(() => setTimeout(go)); setTimeout(go, 600); };
+export const ready = f => { if (live.ready) return f(); let ran = false; const go = () => { if (ran) return; ran = true; stop?.(); f(); }; const stop = onState(() => setTimeout(go)); setTimeout(go, 600); };
 
 // ---------- expense ----------
 /** `edit` = an entry to change; `cost` = a known cost being paid. */
 export const expense = (o = {}) => ready(() => expenseForm(o));
 function expenseForm({ book, edit, cost } = {}) {
   if (!edit && notYet()) return;
-  const start = edit || (cost ? { book: "business", amt: cost.amt, cat: cost.cat, studio: cost.studio, note: cost.name } : {}), fixed = !!(edit || cost);
+  const start = edit || (cost ? { book: cost.book || "business", amt: cost.amt, cat: cost.cat, studio: cost.studio, pot: cost.pot || "living", kind: cost.kind || "need", note: cost.name } : {}), fixed = !!(edit || cost);
   let at = start.book || book || last().book || "personal", photo = null, drop = false;
   const cat0 = b => start.cat && b === start.book ? start.cat : ordered(b)[0];
   const body = () => {
-    const c = cat0(at), h = edit ? start : { ...guess(c), ...(last().personal?.how?.[c] || {}) }, list = ordered(at), show = list.indexOf(c) < 5 ? 5 : list.length;
+    const c = cat0(at), h = edit || cost ? start : { ...guess(c), ...(last().personal?.how?.[c] || {}) }, list = ordered(at), show = list.indexOf(c) < 5 ? 5 : list.length;
     return `<div class="fx-cats" role="radiogroup" aria-label="Category">${list.map((k, i) => `<label ${i >= show ? "hidden" : ""}><input type="radio" name="cat" value="${k}" ${k === c ? "checked" : ""}><span><i class="fa-solid fa-${CATS[at][k][1]}" aria-hidden="true"></i>${CATS[at][k][0]}</span></label>`).join("")}${show < list.length ? '<button type="button" data-all><i class="fa-solid fa-ellipsis" aria-hidden="true"></i>More</button>' : ""}</div>
-      ${at === "personal" ? choices("kind", KINDS, h.kind, "small") : ""}
+      ${at === "personal" ? choices("kind", KINDS, h.kind, "small") : ""}<p class="muted small" data-tip></p>
       <details class="fx-more" ${fixed ? "open" : ""}><summary><span data-sum></span><b>Change</b></summary><div class="fields">
         ${at === "personal" ? `<div class="f"><label for="fx-pot">Pot</label><select id="fx-pot" name="pot">${POT_KEYS.map(k => `<option value="${k}" ${k === h.pot ? "selected" : ""}>${POTS[k].label}${live.ready ? `: ${money(live.bal?.[k] || 0)} left` : ""}</option>`).join("")}</select></div>`
         : `<div class="f"><label for="fx-studio">Studio</label><select id="fx-studio" name="studio">${options(STUDIO, start.studio || last().business?.studio || "other")}</select></div>`}
@@ -80,7 +88,12 @@ function expenseForm({ book, edit, cost } = {}) {
   sheet(edit ? "Edit expense" : "Add expense", `${amountField(start.amt ? plain(start.amt) : "")}${fixed ? "" : `<div data-book>${choices("book", { business: "Business", personal: "Personal" }, at, "book")}</div>`}<div data-rest>${body()}</div>`, {
     onOpen: d => {
       const rest = $("[data-rest]", d);
-      const sum = () => { const dt = val(d, "date"), when = dt === today() ? "Today" : dt ? shortDay(dt) : "No date"; $("[data-sum]", d).textContent = at === "personal" ? `From ${POTS[pick(d, "pot")].label} · ${when}` : `${STUDIO[pick(d, "studio")] === "Not set" ? "No studio" : STUDIO[pick(d, "studio")]} · ${when}`; };
+      // Warnings and hints that depend on the choices, before saving.
+      const tip = () => {
+        const c = pick(d, "cat"), n = toPesewas($("[name=amt]", d).value) || 0, when = val(d, "date") || today(), over = at === "personal" && c === "family" ? overLimit(live.limits?.give, giving(live.years, when) - (edit?.cat === "family" && edit.date.slice(0, 7) === when.slice(0, 7) ? edit.amt : 0), n) : null;
+        $("[data-tip]", d).innerHTML = over ? `<b class="bad">This goes ${money(over)} over your monthly giving limit of ${money(live.limits.give)}.</b>` : at === "business" && ["sms", "data"].includes(c) && !edit ? 'Topping up a provider wallet? Record it under <a href="#/prepaid" data-leave>Prepaid wallets</a>, so it counts as a cost only when it is used.' : "";
+      };
+      const sum = () => { tip(); const dt = val(d, "date"), when = dt === today() ? "Today" : dt ? shortDay(dt) : "No date"; $("[data-sum]", d).textContent = at === "personal" ? `From ${POTS[pick(d, "pot")].label} · ${when}` : `${STUDIO[pick(d, "studio")] === "Not set" ? "No studio" : STUDIO[pick(d, "studio")]} · ${when}`; };
       sum(); $("[name=amt]", d).focus();
       d.addEventListener("change", async e => {
         if (e.target.name === "book") { at = e.target.value; photo = null; rest.innerHTML = body(); }
@@ -88,7 +101,8 @@ function expenseForm({ book, edit, cost } = {}) {
         if (e.target.name === "photo") { const tip = $("[data-photo]", d); photo = null; if (e.target.files[0]) { tip.textContent = "Making it smaller…"; try { photo = await shrinkReceipt(e.target.files[0]); drop = false; tip.textContent = `Ready: ${Math.round(photo.size / 1024)} KB`; } catch (x) { tip.textContent = x.message; e.target.value = ""; } } }
         sum();
       });
-      d.addEventListener("click", e => { if (e.target.closest("[data-all]")) { $$(".fx-cats label", d).forEach(l => l.hidden = false); e.target.closest("[data-all]").remove(); } if (e.target.closest("[data-drop]")) { drop = true; $("[data-photo]", d).textContent = "The photo is removed when you save."; } });
+      $("[name=amt]", d).addEventListener("input", tip);
+      d.addEventListener("click", e => { if (e.target.closest("[data-leave]")) { d.close(); d.remove(); } if (e.target.closest("[data-all]")) { $$(".fx-cats label", d).forEach(l => l.hidden = false); e.target.closest("[data-all]").remove(); } if (e.target.closest("[data-drop]")) { drop = true; $("[data-photo]", d).textContent = "The photo is removed when you save."; } });
     },
     onSubmit: d => {
       if ($("[data-photo]", d)?.textContent === "Making it smaller…") throw new Error("The photo is still being made smaller. Try again in a moment.");
@@ -107,16 +121,16 @@ const splitTable = (amt, pct) => { if (!amt) return '<p class="muted small" styl
 export { splitTable };
 export const income = (book, edit) => ready(() => {
   if (!edit && notYet()) return;
-  const e0 = edit || {}, sources = Object.fromEntries(Object.entries(SOURCES[book]).filter(([k]) => !["invoice", "onlinefee", "business"].includes(k))), pct = edit?.pct || live.pct;
+  const e0 = edit || {}, sources = Object.fromEntries(Object.entries(SOURCES[book]).filter(([k]) => !AUTO.sources.includes(k))), pct = edit?.pct || live.pct;
   sheet(`${edit ? "Edit" : "Add"} ${book} income`, `${amountField(edit ? plain(edit.amt) : "")}
     ${choices("source", sources, e0.source || Object.keys(sources)[0], "wrap")}
-    ${book === "business" ? '<p class="muted small">Paid Hub invoices are added by themselves. Don\'t add them here.</p>' : `<div data-split>${splitTable(edit?.amt, pct)}</div>`}
-    <div class="fields">${book === "business" ? `<div class="f"><label for="fx-studio">Studio</label><select id="fx-studio" name="studio">${options(STUDIO, e0.studio || "other")}</select></div>` : ""}${dateNote(e0)}</div>`, {
-    onOpen: d => { $("[name=amt]", d).focus(); if (book === "personal") $("[name=amt]", d).addEventListener("input", e => { $("[data-split]", d).innerHTML = splitTable(toPesewas(e.target.value), pct); }); },
+    ${book === "business" ? '<p class="muted small">Paid Hub invoices are added by themselves. Don\'t add them here.</p><button type="button" class="btn btn-ghost btn-sm" data-connect style="align-self:start">Record a ProfJero Connect month</button>' : `<div data-split>${splitTable(edit?.amt, pct)}</div>`}
+    <div class="fields">${book === "business" ? `<div class="f"><label for="fx-studio">Studio</label><select id="fx-studio" name="studio">${options(STUDIO, e0.studio || "other")}</select></div><div class="f"><label for="fx-plat">Platform (optional)</label><select id="fx-plat" name="plat">${options({ "": "None", ...platforms() }, e0.plat || "")}</select></div>` : ""}${dateNote(e0)}</div>`, {
+    onOpen: (d, close) => { $("[name=amt]", d).focus(); $("[data-connect]", d)?.addEventListener("click", () => { close(); import("./finance-forms.js").then(m => m.connectMonth()); }); if (book === "personal") $("[name=amt]", d).addEventListener("input", e => { $("[data-split]", d).innerHTML = splitTable(toPesewas(e.target.value), pct); }); },
     onSubmit: d => {
       const amt = readAmount(d), more = { amt, source: pick(d, "source"), date: val(d, "date"), note: val(d, "note") }, o = { start: live.start };
-      if (edit) fin.change([edit], b => ({ ...b, ...more, ...(book === "business" ? { studio: pick(d, "studio") } : { split: split(amt, b.pct) }) }), o);
-      else if (book === "business") fin.add({ book, type: "income", studio: pick(d, "studio"), ...more }, o);
+      if (edit) fin.change([edit], b => ({ ...b, ...more, ...(book === "business" ? { studio: pick(d, "studio"), plat: pick(d, "plat") || undefined } : { split: split(amt, b.pct) }) }), o);
+      else if (book === "business") fin.add({ book, type: "income", studio: pick(d, "studio"), plat: pick(d, "plat") || undefined, ...more }, o);
       else { fin.addPersonalIncome({ ...more, pct }, o); location.hash = "#/pay"; }
       savedNote(amt);
     }
@@ -126,10 +140,16 @@ export const income = (book, edit) => ready(() => {
 /** Both halves of "Pay myself", whichever one was opened. */
 const withPair = async e => e.pair ? [e, await fin.entry(e.pair)].filter(Boolean) : [e];
 export function edit(e) {
+  if (e.month) return import("./finance-forms.js").then(m => m.connectMonth(e.month));
+  if (e.acct || e.type === "move") return simple(e, `Edit “${titleOf(e)}”`);
   if (e.type === "expense") return expense({ edit: e });
   if (e.type === "income" && !e.pair) return income(e.book, e);
+  simple(e, e.type === "opening" ? titleOf(e) : `Edit “${e.period ? titleOf(e) : "Paid to myself"}”`);
+}
+/** Amount, date and note only. */
+function simple(e, title) {
   const opening = e.type === "opening";
-  sheet(opening ? titleOf(e) : "Edit “Paid to myself”", `${amountField(plain(e.amt))}${opening ? "" : `<p class="muted small">The split keeps the percentages used at the time.</p><div class="fields">${dateNote(e)}</div>`}`, {
+  sheet(title, `${amountField(plain(e.amt))}${opening ? "" : `${e.split || e.type === "pay" ? '<p class="muted small">The split keeps the percentages used at the time.</p>' : ""}<div class="fields">${dateNote(e)}</div>`}`, {
     onOpen: d => $("[name=amt]", d).select(),
     onSubmit: async d => {
       const amt = opening ? toPesewas(val(d, "amt") || "0") : readAmount(d); if (amt === null) throw new Error("Enter the amount like 25 or 25.50.");
@@ -138,6 +158,12 @@ export function edit(e) {
       fin.change(list, b => ({ ...b, amt, date, note, ...(b.split ? { split: split(amt, b.pct) } : {}) }), { start: live.start }); savedNote(amt);
     }
   });
+}
+/** Marks a pot's share as moved. A split that came from a loan or investment is kept there. */
+export async function tickMoved(e, pot, on) {
+  if (!e.item) return fin.change([e], b => ({ ...b, moved: { ...b.moved, [pot]: on } }), { action: "moved", start: live.start });
+  const i = live.items.find(x => x.id === e.item) || await fin.item(e.item), key = e.id.slice(e.item.length + 1), set = o => ({ ...o, moved: { ...o.moved, [pot]: on } });
+  fin.saveItem(i, i.kind === "invest" ? { ...i, done: set(i.done) } : { ...i, pays: i.pays.map(p => key === `${p.id}i` || key === `${p.id}im` ? set(p) : p) }, { start: live.start });
 }
 /** Deletes or puts back (both halves of a transfer together). */
 export async function setDeleted(e, deleted) {
@@ -155,11 +181,12 @@ export function startFinance() {
   for (const b of [$("#fx-top"), $("#fx-dock button")]) b.onclick = () => expense();
   const show = () => { const on = open(); document.body.classList.toggle("has-dock", on); $("#fx-top").hidden = !on; };
   live.start = fb.db.demo ? "2000-01-01" : START; show();
-  onState(show); const timerId = setInterval(show, 6e4); stopTimer = () => clearInterval(timerId);
+  onState(show); addAlertSource(() => live.ready && live.itemsReady ? reminders({ state: live, years: live.years, items: live.items, today: today(), start: live.start }).map(r => ({ ...r, area: "finance", icon: "fa-solid fa-wallet", at: Date.parse(r.date) })) : [], onState);
+  const timerId = setInterval(show, 6e4); stopTimer = () => clearInterval(timerId);
   // Tells you while something is saved here but not in the database yet.
   let count = 0, before = false, timer; const paint = () => { const w = $("#fx-wait"), n = count || before; w.hidden = !n; w.innerHTML = n ? `<i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i> ${count ? `${count} ${count === 1 ? "change" : "changes"}` : "Some changes"} waiting to sync` : ""; };
   fin.waiting(n => { count = n; clearTimeout(timer); if (n) timer = setTimeout(paint, 1500); else paint(); });
   if (fb.waitForPendingWrites) { const t = setTimeout(() => { before = true; paint(); }, 2500); fb.waitForPendingWrites(fb.db).then(() => { clearTimeout(t); before = false; paint(); }, () => { }); }
 }
 let stopTimer = null;
-export function stopFinance() { stopTimer?.(); off?.(); off = null; readers.clear(); live.ready = false; $("#fx-dock")?.remove(); $("#fx-top")?.remove(); $("#fx-wait")?.remove(); $$(".fx-sheet").forEach(d => d.remove()); document.body.classList.remove("has-dock"); }
+export function stopFinance() { stopTimer?.(); off?.(); off = null; offs.splice(0).forEach(x => x()); theYear = ""; addAlertSource(null); readers.clear(); Object.assign(live, { ready: false, itemsReady: false, items: [], years: {} }); $("#fx-dock")?.remove(); $("#fx-top")?.remove(); $("#fx-wait")?.remove(); $$(".fx-sheet").forEach(d => d.remove()); document.body.classList.remove("has-dock"); }

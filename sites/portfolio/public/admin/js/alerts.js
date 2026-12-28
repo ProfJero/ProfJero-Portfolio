@@ -54,6 +54,9 @@ let isTest = () => false;   // test invoices and accounts never raise an alert
 export const watched = () => data;
 let alerts = [], listeners = [], onCount = () => { }, seen = null, timer;
 export const getAlerts = () => alerts;
+/** One more place alerts come from: the owner's private Finance reminders (finance-app.js). They stay in this browser. */
+let source = null;
+export function addAlertSource(f, watch) { source = f; watch?.(() => recompute()); }
 export function onAlerts(cb) { listeners.push(cb); cb(alerts); return () => { listeners = listeners.filter(l => l !== cb); }; }
 
 const H = 36e5, D = 864e5, M = 6e4;
@@ -131,11 +134,13 @@ function compute() {
     const at = toDate(r.updatedAt || r.createdAt)?.getTime() || now;
     if (now - at > t.reviewPendingDays * D) add({ id: `rv-${r.id}-${at}`, level: "info", icon: "fa-regular fa-star", area: "clients", title: `Approve ${r.name}'s testimonial`, detail: `Waiting ${days((now - at) / D)}`, href: "#/reviews", at });
   }
+  if (source) for (const a of source()) add(a);
   const d = dismissed(), rank = { danger: 0, warning: 1, info: 2 };
   return out.filter(a => !(d[a.id] > now)).sort((a, b) => rank[a.level] - rank[b.level] || a.at - b.at);
 }
 
 function recompute() {
+  if (!ready) return;
   alerts = compute();
   onCount(alerts.filter(a => a.level !== "info").length || alerts.length);
   listeners.forEach(l => l(alerts));
@@ -205,7 +210,8 @@ function wireBell() {
 }
 
 const unsubs = [];
-export function stopAlerts() { unsubs.splice(0).forEach(f => f()); clearInterval(timer); Object.keys(data).forEach(k => { data[k] = []; }); alerts = []; seen = null; }
+let ready = false;
+export function stopAlerts() { ready = false; unsubs.splice(0).forEach(f => f()); clearInterval(timer); Object.keys(data).forEach(k => { data[k] = []; }); alerts = []; seen = null; }
 let wired = false;
 export async function startAlerts(opts = {}) {
   onCount = opts.onCount || onCount;
@@ -229,6 +235,7 @@ export async function startAlerts(opts = {}) {
   if (can("chat")) watch("threads", fb.query(col("threads"), fb.where("unreadAdmin", ">", 0)));
   if (can("messages")) watch("messages", fb.query(col("messages"), fb.where("status", "==", "new")));
   if (state.access.owner) watch("signins", fb.query(col("signinAlerts"), fb.where("bell", "==", true)));
+  ready = true;
   clearInterval(timer);
   timer = setInterval(recompute, 60000);   // time-based alerts (due soon, waiting too long)
   recompute();

@@ -1,6 +1,8 @@
 // Made-up records for the sample admin on a preview (/admin/?demo=1). Nobody here is real.
 // Left out of the live site by scripts/build.mjs.
-import { FINANCE_UID, DEFAULT_PCT, split, perDocument, nest, delta } from "../../admin/js/finance-core.js";
+import { FINANCE_UID, DEFAULT_PCT, split, perDocument, nest, delta, addMonths } from "../../admin/js/finance-core.js";
+import { entriesFor, isOpen } from "../../admin/js/finance-items.js";
+import { netWorth } from "../../admin/js/finance-insights.js";
 export const DEMO_USER = { uid: "demo-admin", email: "profjero947@gmail.com", emailVerified: true, displayName: "Sample Admin", photoURL: "" };
 
 const DAY = 864e5, iso = ms => new Date(ms).toISOString().slice(0, 10);
@@ -65,23 +67,49 @@ export function demoDocs(ts) {
   out["admins/helper@example.com"] = { name: "Sample Helper", role: "support", perms: { requests: true, chat: true }, createdAt: at(-30) };
   out["private/security"] = { requireMfa: false, idleMinutes: 30 };
   // ---------- Finance: made-up amounts. Totals are worked out from the entries, as the admin does. ----------
-  const F = `finance/${FINANCE_UID}`, entries = [], start = on(-60);
-  const entry = (id, e) => { const x = { note: "", deleted: false, rev: 1, sort: `${e.date}T10:00:0${entries.length % 10}`, createdAt: ts(Date.parse(e.date)), updatedAt: ts(Date.parse(e.date)), ...e }; if (x.split) x.splitAt = x.sort; entries.push(x); out[`${F}/entries/${id}`] = x; };
-  const biz = o => ({ book: "business", studio: "digital", ...o }), own = o => ({ book: "personal", type: "expense", pot: "living", kind: "need", ...o });
-  entry("opening_business", { book: "business", type: "opening", amt: 120000, date: start });
-  for (const [pot, amt] of [["tithe", 0], ["living", 18000], ["savings", 90000], ["growth", 12500]]) entry(`opening_${pot}`, { book: "personal", type: "opening", pot, amt, date: start });
-  [["Sample Bakery website", 2250, -40, "digital", 11.25, 44.1], ["Branded polo shirts", 1800, -24, "creative"], ["School management system", 4500, -12, "digital", 22.5, 88.2], ["Logo and brand guide", 1500, -4, "creative"], ["Website changes", 850, 0, "digital"]].forEach(([, amount, d, studio, cfee, fee], i) => {
-    const base = { ...biz({ studio }), auto: true, invoice: "inv_Demo", number: `INV-${on(d).slice(0, 4)}-00${i + 11}`, client: PEOPLE[i][0], date: on(d) };
+  const F = `finance/${FINANCE_UID}`, entries = [], start = on(-160), D = DEFAULT_PCT, thisMonth = on(0).slice(0, 7), mon = n => addMonths(`${thisMonth}-01`, n).slice(0, 7), later = (m, d) => `${m}-${String(d).padStart(2, "0")}`;
+  const entry = (id, e) => { const x = { note: "", deleted: false, rev: 1, sort: `${e.date}T10:00:0${entries.length % 10}`, createdAt: ts(Date.parse(e.date)), updatedAt: ts(Date.parse(e.date)), ...e }; if (x.split) x.splitAt = x.sort; entries.push(x); out[`${F}/entries/${id}`] = x; return x; };
+  const biz = o => ({ book: "business", studio: "digital", ...o }), own = o => ({ book: "personal", type: "expense", pot: "living", kind: "need", ...o }), moved = o => ({ type: "move", ...o });
+  entry("opening_business", { book: "business", type: "opening", amt: 520000, date: start });
+  for (const [pot, amt] of [["tithe", 0], ["living", 40000], ["savings", 380000], ["growth", 42500]]) entry(`opening_${pot}`, { book: "personal", type: "opening", pot, amt, date: start });
+  [["", 4500, -128, "digital", 22.5, 88.2], ["", 3200, -98, "creative"], ["", 2250, -40, "digital", 11.25, 44.1], ["", 1800, -24, "creative"], ["", 4500, -12, "digital", 22.5, 88.2], ["", 1500, -4, "creative"], ["", 850, 0, "digital"]].forEach(([, amount, d, studio, cfee, fee], i) => {
+    const base = { ...biz({ studio }), auto: true, invoice: "inv_Demo", number: `INV-${on(d).slice(0, 4)}-00${i + 11}`, client: PEOPLE[i % 5][0], date: on(d) };
     entry(`inv_${i}`, { ...base, type: "income", source: "invoice", amt: amount * 100 });
     if (cfee) { entry(`cfee_${i}`, { ...base, type: "income", source: "onlinefee", amt: cfee * 100 }); entry(`fee_${i}`, { ...base, type: "expense", source: "invoice", cat: "fees", amt: Math.round(fee * 100) }); }
   });
-  entry("b1", biz({ type: "income", source: "connect", amt: 42000, date: on(-8), note: "Profit for the month" }));
-  [["sms", 15000, -20, "SMS units top-up"], ["printing", 38000, -10, "Polo prints", "creative"], ["hosting", 9500, -6, ""], ["transport", 3000, -3, "Client meeting"], ["data", 12000, -2, ""], ["marketing", 5000, 0, "Flyers", "creative"]].forEach(([cat, amt, d, note, studio = "digital"], i) => entry(`x${i}`, biz({ type: "expense", cat, amt, note, studio, date: on(d) })));
-  [[200000, -30], [150055, -7]].forEach(([amt, d], i) => { entry(`pay${i}`, { book: "business", type: "pay", amt, date: on(d), pair: `pay${i}_in` }); entry(`pay${i}_in`, { book: "personal", type: "income", source: "business", amt, date: on(d), pair: `pay${i}`, pct: DEFAULT_PCT, split: split(amt, DEFAULT_PCT), moved: { tithe: true, living: true, savings: !i, growth: !i } }); });
-  [["food", 2500, 0], ["transport", 1200, 0], ["data", 2000, -1], ["food", 4850, -2], ["clothing", 18000, -3, "want"], ["fun", 6000, -4, "want"], ["family", 20000, -5, "gave"], ["rent", 80000, -6], ["church", 15005, -6, "gave", "tithe"], ["health", 7500, -9], ["food", 9000, -14], ["other", 30000, -5, "want", "growth", "Online course"]].forEach(([cat, amt, d, kind = "need", pot = "living", note = ""], i) => entry(`p${i}`, own({ cat, amt, kind, pot, note, date: on(d) })));
+  // ProfJero Connect: one total a month. The provider wallets it uses are topped up and used up separately.
+  [[-3, 184000, 3588], [-2, 207500, 4046], [-1, 231000, 4504]].forEach(([k, amt, fee]) => entry(`connect_${mon(k)}`, biz({ type: "income", source: "connect", amt, fee, month: mon(k), date: later(mon(k), 28) })));
+  [["ordermart", "OrderMart", 180000, 141500, "data"], ["dataplug", "DataPlug", 90000, 61200, "data"], ["elitedata", "EliteDataGH", 60000, 60000, "data"], ["arkesel", "Arkesel", 45000, 32650, "sms"]].forEach(([acct, name, top, used, cat]) => { entry(`top_${acct}`, moved({ book: "business", what: "topup", acct, name, amt: top, date: on(-34) })); entry(`use_${acct}`, biz({ type: "expense", acct, name, cat, plat: "connect", amt: used, date: on(-3) })); });
+  [["printing", 38000, -10, "Polo prints", "creative"], ["hosting", 9500, -6, ""], ["transport", 3000, -3, "Client meeting"], ["marketing", 5000, 0, "Flyers", "creative"], ["internet", 25000, -20, ""]].forEach(([cat, amt, d, note, studio = "digital"], i) => entry(`x${i}`, biz({ type: "expense", cat, amt, note, studio, date: on(d) })));
+  entry("plat1", moved({ book: "business", what: "platform", plat: "edupro", name: "ProfJero EduPro", amt: 145000, date: on(-70), note: "Design and content" })); entry("plat2", moved({ book: "business", what: "platform", plat: "connect", name: "ProfJero Connect", amt: 220000, date: on(-110) })); entry("edu1", biz({ type: "income", source: "edupro", amt: 62000, date: on(-18) }));
+  const cap = moved({ what: "capital", amt: 80000, date: on(-120) }); entry("cap", { ...cap, book: "business", pair: "cap_in" }); entry("cap_in", { ...cap, book: "personal", pot: "savings", pair: "cap" });
+  // Salary: paid for earlier months, partly paid last month, and still to pay this month.
+  const salary = (id, amt, date, period, extra) => { const more = { period, ...(extra ? { extra: true } : {}) }; entry(id, { book: "business", type: "pay", amt, date, pair: `${id}_in`, ...more }); entry(`${id}_in`, { book: "personal", type: "income", source: "business", amt, date, pair: id, pct: D, split: split(amt, D), moved: { tithe: true, living: true, savings: period < mon(-1), growth: period < mon(-1) }, ...more }); };
+  [-4, -3, -2].forEach(k => salary(`pay${-k}`, 150000, later(mon(k), 2), mon(k))); salary("pay1", 100000, later(mon(-1), 3), mon(-1)); salary("payx", 40000, later(mon(-1), 12), mon(-1), true);
+  // Everyday spending: a steady week, Fridays a bit higher, transport creeping up.
+  for (let d = -150, i = 0; d <= 0; d++, i++) {
+    const day = on(d), wd = new Date(day).getUTCDay(), k = Math.floor(i / 30), put = (n, o) => entry(`d${i}_${n}`, own({ date: day, ...o }));
+    if (wd % 2) put("f", { cat: "food", amt: 1450 + (i * 37) % 600 }); if (wd === 5) put("w", { cat: "fun", kind: "want", amt: 2600 + (i * 53) % 900 }); if (wd === 1 || wd === 4) put("t", { cat: "transport", amt: 500 + k * 90 }); if (wd === 6 && i % 2) put("d", { cat: "data", amt: 1500 });
+  }
+  [["clothing", 9000, -3, "want"], ["family", 9000, -5, "gave"], ["church", 24000, -6, "gave", "tithe"], ["health", 4500, -9], ["other", 30000, -45, "want", "growth", "Online course"], ["family", 5000, -40, "gave"]].forEach(([cat, amt, d, kind = "need", pot = "living", note = ""], i) => entry(`p${i}`, own({ cat, amt, kind, pot, note, date: on(d) })));
+  // Loans, equipment and investments make their own entries, exactly as the admin does.
+  const items = [], item = i => { const x = { rev: 1, deleted: false, createdAt: ts(Date.parse(i.date)), updatedAt: ts(Date.parse(i.date)), ...i }, rows = {}; for (const [k, e] of Object.entries(entriesFor(x, start, on(0)))) { const y = entry(`${x.id}_${k}`, e); rows[k] = { ...y }; } x.rows = rows; x.open = isOpen(x, on(0)); const { id, ...rest } = x; items.push(x); out[`${F}/items/${id}`] = rest; };
+  const loan = o => ({ kind: "loan", dir: "out", book: "personal", type: "none", rate: 0, fee: 0, per: "month", term: 0, due: "", phone: "", pot: "savings", pays: [], pen: { type: "none", grace: 0 }, terms: "", sms: false, opening: false, ...o }), back = (id, date, amt, pot = "savings") => ({ id, at: 1, date, amt, pot, pct: D });
+  const kd = on(-68), k2 = addMonths(kd, 1);
+  item(loan({ id: "demo_kojo", person: "Kojo (sample)", amt: 120000, date: kd, type: "flat", rate: 500, term: 6, pen: { type: "fixed", amt: 1000, grace: 5 }, pays: [back("a", k2, 26000)], terms: "Six equal instalments by MoMo, on the same day each month.", sms: true }));
+  item(loan({ id: "demo_esi", person: "Esi (sample)", amt: 8000, date: on(-20), due: on(9), pot: "living", pays: [back("a", on(-6), 3000, "living")] }));
+  item(loan({ id: "demo_yaw", person: "Yaw (sample)", dir: "in", amt: 20000, date: on(-25), due: on(5), pot: "living", type: "fee", fee: 1000 }));
+  item(loan({ id: "demo_biz", dir: "biz", amt: 100000, date: on(-80), due: on(60), pays: [back("a", on(-15), 35000)] }));
+  item(loan({ id: "demo_adv", dir: "adv", amt: 30000, date: on(-14), due: on(16), pot: "living", deduct: true }));
+  item({ id: "demo_laptop", kind: "asset", name: "Laptop (sample)", amt: 480000, date: later(mon(-14), 9), years: 4, use: "digital", opening: true }); item({ id: "demo_press", kind: "asset", name: "Heat press (sample)", amt: 185000, date: on(-52), years: 5, use: "creative", opening: false });
+  item({ id: "demo_tbill", kind: "invest", name: "91-day treasury bill (sample)", type: "tbill", amt: 100000, date: on(-86), due: on(5), expect: 3900, pot: "savings", opening: false });
   const total = perDocument(delta(entries.map(after => ({ after }))));
-  out[F] = { ...nest(total.state), start, opened: true, pct: DEFAULT_PCT, wallets: { tithe: "Church MoMo", living: "MTN MoMo", savings: "Bank savings", growth: "Telecel Cash" }, costs: [{ id: "c1", name: "Hosting", amt: 9500, due: on(9), repeat: "monthly", cat: "hosting", studio: "digital" }, { id: "c2", name: "Office laptop", amt: 950000, due: on(20), repeat: "no", cat: "equipment", studio: "digital" }, { id: "c3", name: "Domain renewal", amt: 18000, due: on(75), repeat: "yearly", cat: "domains", studio: "other" }] };
+  out[F] = { ...nest(total.state), start, opened: true, pct: D, wallets: { tithe: "Church MoMo", living: "MTN MoMo", savings: "Bank savings", growth: "Telecel Cash" }, salary: [{ from: mon(-4), amt: 150000, day: 1 }], limits: { lend: 100000, give: 15000 }, emails: { weekly: false, monthly: false },
+    prepaid: { ordermart: { checked: on(-3) }, dataplug: { checked: on(-3) }, elitedata: { checked: on(-3) }, arkesel: { checked: on(-3) } }, goals: { g1: { name: "Laptop", target: 240000, saved: 90000, by: addMonths(on(0), 8), done: false }, g2: { name: "Emergency fund", target: 150000, saved: 45000, by: "", done: false } },
+    costs: [{ id: "c1", name: "Hosting", amt: 9500, due: on(9), repeat: "monthly", cat: "hosting", studio: "digital" }, { id: "c2", name: "SMS units", amt: 45000, due: on(6), repeat: "monthly", book: "business", acct: "arkesel", cat: "sms", studio: "digital" }, { id: "c3", name: "Domain renewal", amt: 18000, due: on(75), repeat: "yearly", cat: "domains", studio: "other" }, { id: "c4", name: "ORC business name renewal", amt: 7000, due: on(140), repeat: "yearly", book: "business", cat: "legal", studio: "other" }, { id: "c5", name: "ECG", amt: 6000, due: on(1), repeat: "monthly", book: "personal", cat: "utilities", pot: "living", kind: "need" }, { id: "c6", name: "Rent", amt: 40000, due: on(24), repeat: "monthly", book: "personal", cat: "rent", pot: "living", kind: "need" }] };
+  const now0 = netWorth({ state: out[F], items, today: on(0) }).total;
   for (const [yr, t] of Object.entries(total.years)) out[`${F}/years/${yr}`] = nest(t);
-  out[`${F}/history/h1`] = { at: at(-2), by: DEMO_USER.email, action: "edited", entry: "p3", text: "Food", before: { ...own({ cat: "food", amt: 4580, date: on(-2) }) }, after: { ...own({ cat: "food", amt: 4850, date: on(-2) }) } };
+  [-5, -4, -3, -2, -1].forEach((k, i) => { const m = mon(k), d = out[`${F}/years/${m.slice(0, 4)}`]; if (d) ((d.m ||= {})[m.slice(5)] ||= {}).nw = Math.round(now0 * (.72 + i * .055)); });
+  out[`${F}/history/h1`] = { at: at(-2), by: DEMO_USER.email, action: "edited", entry: "d1", text: "Food", before: { ...own({ cat: "food", amt: 1450, date: on(-2) }) }, after: { ...own({ cat: "food", amt: 1540, date: on(-2) }) } };
   return out;
 }

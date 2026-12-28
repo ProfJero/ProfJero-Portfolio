@@ -27,7 +27,7 @@ const VIEWS = {
   clients: () => import("./views/clients.js"), clientProjects: () => import("./views/collections.js"), chat: () => import("./views/chat.js"),
   reviews: () => import("./views/reviews.js"), products: () => import("./views/collections.js"), hub: () => import("./views/hubsettings.js"),
   profile: () => import("./views/profile.js"), media: () => import("./views/media.js"), subscribers: () => import("./views/subscribers.js"),
-  ...Object.fromEntries(["money", "pay", "entries", "pots", "costs"].map(k => [k, () => import("./views/finance.js")])),
+  ...Object.fromEntries(["money", "pay", "owner", "loans", "bills", "prepaid", "assets", "goals", "insights", "entries", "pots"].map(k => [k, () => import("./views/finance.js")])),
   admins: () => import("./views/admins.js"), settings: () => import("./views/settings.js"), account: () => import("./views/account.js")
 };
 
@@ -38,6 +38,7 @@ export function guardLeave() {
 
 async function route() {
   const [name, ...rest] = (location.hash.replace(/^#\/?/, "") || "dashboard").split("/");
+  if (name === "costs") return location.replace("#/bills");   // its old name
   const key = VIEWS[name] ? name : "dashboard";
   const item = ITEMS[key];
   markActive(key);

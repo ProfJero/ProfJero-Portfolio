@@ -185,16 +185,23 @@ Other actions: **Duplicate**, **Convert quotation to invoice**, mark a quote **A
 
 Finance holds your business and personal money. The database rules open it for **one account only, by its user ID**. No other admin can read or write it, whatever their role, and it is left out of the backup, the exports, the general audit log and the public sites. This browser keeps a copy so that it works offline, so sign in only on devices that are yours.
 
-- **Start date:** 1 January 2027. Nothing dated earlier counts. On that day, enter what the business and each pot has under **Pots & percentages → Opening amounts**.
+- **Start date:** 1 January 2027. Nothing dated earlier counts. On that day, enter what the business and each pot has under **Pots & settings → Opening amounts**. Loans, equipment and investments you already had are added on their own pages with "I already had this when Finance started" ticked.
 - **Add expense** is on every admin page: at the bottom on phones, at the top on computers. Enter the amount, choose business or personal and a category, then save. The category you used last comes first. Without a connection it is saved on the device and sent later; you'll see "waiting to sync".
 - **Invoices come in by themselves**, online or recorded by hand. Refunds, edits, removed payments and test marks correct themselves: straight away, when you open Finance, and every morning. Don't add invoice payments by hand.
 - **Online payments make three entries:** the invoice amount, the 0.5% fee the client paid on top, and Paystack's actual fee as an expense. Together they equal what Paystack pays you.
-- **Pay myself** splits an amount by your percentages. Every pot is rounded down and leftover pesewas go to Savings. Tick each amount once you've moved the real money. Each split keeps the percentages used at the time.
+- **Salary:** each month shows as paid, partly paid or overdue. Before you pay yourself, the page shows what stays in the business and how many weeks of known costs that covers. The amount is split by your percentages; pots are rounded down and leftover pesewas go to Savings. A salary change starts from the month you choose. "Take back what I owe the business" splits the full salary first, then repays the business from the pot that received the money.
+- **Me & the business:** lending to the business, putting in capital and borrowing from it. None of it is income or spending.
+- **Loans & debts:** money you lend or borrow, with six kinds of interest and a schedule. Only interest and penalties count as income (or cost), and only on the day they are paid. Writing off a loan counts as "Gave". You are reminded; the other person never is.
+- **Bills & renewals:** you're reminded 7 days and 1 day before. **Mark paid** records the expense and moves a repeating bill to its next date.
+- **Prepaid wallets:** a top-up is not a cost. When you enter the balance from the provider's app, the difference is counted as cost of sales.
+- **ProfJero Connect month:** one entry with the month's sales and its Paystack fees. Choose a month again to correct it. Enter sales, not profit, because what you use from the wallets is already a cost.
+- **Assets & investments:** equipment and platform money stay out of monthly expenses and appear as "Invested this month". Equipment loses value evenly over its life. Platform money isn't in net worth.
+- **Goals & giving:** goals share the Savings pot. The giving limit covers family, friends and written-off loans, not tithe or church.
+- **Insights:** last week, what's ahead, patterns, and switches for the weekly and monthly email. The emails go to the admin login address and stay off until you switch them on. The 9:00 morning job sends them, saves the month's net worth, and sends your own loan texts.
 - **All entries:** open an entry to edit, delete or put it back. **History of changes** keeps the values before and after.
-- **Known costs** warn you when the business balance can't cover the next 30 days. **Paid** records the expense and moves a repeating cost to its next date.
 - **Receipt photos** are optional and made smaller than about 150 KB on your device before they are saved.
 
-For developers: the sums are in `admin/js/finance-core.js`, saving is in `finance-data.js`, and the server part is `workers/portal-api/src/finance.js`. The user ID and the start date are in `finance-core.js` **and** `firestore.rules`. Run `npm run test:finance`, `npm run test:finance-server` and `npm run test:rules`.
+For developers: the sums are in `admin/js/finance-core.js`, loans and assets in `finance-items.js`, forecasts and net worth in `finance-insights.js`, saving in `finance-data.js`, and the server part is `workers/portal-api/src/finance.js` and `finance-morning.js`. The user ID and the start date are in `finance-core.js` **and** `firestore.rules`. Run `npm run test:finance`, `npm run test:finance-server` and `npm run test:rules`.
 
 ### Alerts (deadlines and things waiting on you)
 

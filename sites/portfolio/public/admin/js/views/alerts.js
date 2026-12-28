@@ -40,7 +40,7 @@ export async function render(view) {
 
   const paint = () => {
     const areas = [...new Set(list.map(a => a.area))];
-    $("#al-tabs").innerHTML = [["all", `All`], ...areas.map(a => [a, AREAS[a]?.label || (a === "security" ? "Sign-in security" : a)])].map(([k, l]) => `<button type="button" class="${filter === k ? "active" : ""}" data-f="${k}">${esc(l)}<span>${k === "all" ? list.length : list.filter(a => a.area === k).length}</span></button>`).join("");
+    $("#al-tabs").innerHTML = [["all", `All`], ...areas.map(a => [a, AREAS[a]?.label || (a === "security" ? "Sign-in security" : a === "finance" ? "Finance" : a)])].map(([k, l]) => `<button type="button" class="${filter === k ? "active" : ""}" data-f="${k}">${esc(l)}<span>${k === "all" ? list.length : list.filter(a => a.area === k).length}</span></button>`).join("");
     const shown = list.filter(a => filter === "all" || a.area === filter);
     $("#al-count").textContent = `${list.filter(a => a.level === "danger").length} urgent · ${list.filter(a => a.level === "warning").length} soon · ${list.filter(a => a.level === "info").length} FYI`;
     $("#al-list").innerHTML = shown.length ? `<div class="alert-list">${shown.map(a => alertRow(a)).join("")}</div>` : emptyState("fa-regular fa-circle-check", "All caught up. Nothing needs your attention.");

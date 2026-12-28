@@ -5,6 +5,7 @@
 // LIVE is true only on https://profjerohub.pages.dev. Everywhere else (previews) every record this
 // service reads or writes is in separate "preview_…" collections and only Paystack TEST keys work,
 // so a preview can never touch a real invoice, client or phone number.
+import { financeMorning } from "./finance-morning.js";
 import { Firestore, now } from "./firestore.js";
 import { verifyIdToken } from "./google.js";
 import { dueEmails } from "./emails.js";
@@ -216,6 +217,8 @@ export async function daily(env) {
     const jobs = []; await sweepRefunds(env, store, j => jobs.push(j)); await Promise.allSettled(jobs);
   }
   await checkFinance(env, store, { force: true }).catch(e => console.error("[finance]", e.message));
+  // Only on the live site: a preview must never text or email from the real books.
+  if (env.LIVE) await financeMorning(env, store, { owner: OWNER, sms: (key, to, message) => connect(env, "/v1/sms/send", { method: "POST", headers: { "Idempotency-Key": key }, body: JSON.stringify({ senderId: SMS_SENDER, message, recipients: [to] }) }) }).catch(e => console.error("[finance]", e.message));
   return { ok: true };
 }
 

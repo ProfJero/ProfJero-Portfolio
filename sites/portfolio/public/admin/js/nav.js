@@ -40,10 +40,16 @@ export const NAV = [
   // The owner's private money. Only one account ever sees it (accessFor below, firestore.rules).
   { id: "finance", label: "Finance", private: true, icon: "fa-solid fa-wallet", items: [
     { key: "money", label: "Money overview", icon: "fa-solid fa-chart-pie", scope: "both", perm: "finance" },
-    { key: "pay", label: "Pay myself", icon: "fa-solid fa-right-left", scope: "both", perm: "finance" },
+    { key: "pay", label: "Salary", icon: "fa-solid fa-right-left", scope: "both", perm: "finance" },
+    { key: "owner", label: "Me & the business", icon: "fa-solid fa-handshake-angle", scope: "both", perm: "finance" },
+    { key: "loans", label: "Loans & debts", icon: "fa-solid fa-hand-holding-dollar", scope: "both", perm: "finance" },
+    { key: "bills", label: "Bills & renewals", icon: "fa-solid fa-calendar-days", scope: "both", perm: "finance" },
+    { key: "prepaid", label: "Prepaid wallets", icon: "fa-solid fa-sim-card", scope: "both", perm: "finance" },
+    { key: "assets", label: "Assets & investments", icon: "fa-solid fa-laptop", scope: "both", perm: "finance" },
+    { key: "goals", label: "Goals & giving", icon: "fa-solid fa-bullseye", scope: "both", perm: "finance" },
+    { key: "insights", label: "Insights", icon: "fa-solid fa-lightbulb", scope: "both", perm: "finance" },
     { key: "entries", label: "All entries", icon: "fa-solid fa-list", scope: "both", perm: "finance" },
-    { key: "pots", label: "Pots & percentages", icon: "fa-solid fa-jar", scope: "both", perm: "finance" },
-    { key: "costs", label: "Known costs", icon: "fa-solid fa-calendar-days", scope: "both", perm: "finance" }
+    { key: "pots", label: "Pots & settings", icon: "fa-solid fa-jar", scope: "both", perm: "finance" }
   ] },
   { id: "sales", label: "Clients & sales", icon: "fa-solid fa-handshake", items: [
     { key: "bookings", label: "Bookings", icon: "fa-regular fa-calendar-check", scope: "hub", perm: "requests", badge: "bookings" },
