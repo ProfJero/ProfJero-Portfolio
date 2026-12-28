@@ -6,7 +6,7 @@ import { isDemo, IS_LOCAL } from "./preview.js";
 
 const API = "/api/portal";
 const saveDemo = (fb, inv, payments) => { const t = computeTotals({ ...inv, payments }); return fb.updateDoc(fb.doc(fb.db, "invoices", inv.id), { payments, amountPaid: t.paid, balance: t.balance, status: t.balance <= 0 ? "paid" : t.paid > 0 ? "partial" : "sent" }); };
-const demoSession = () => {
+export const demoSession = () => {
   if (!isDemo()) return undefined;
   let s = localStorage.getItem("pj_demo_session");
   if (!s) localStorage.setItem("pj_demo_session", s = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join(""));

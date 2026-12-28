@@ -10,6 +10,7 @@ import { renderInvoiceDoc, renderReceiptDoc, paidWith, displayStatus, computeTot
 import { esc } from "./utils.js";
 import { canPayOnline, openPay, confirmPayment, demoRefunds, owes } from "./pay.js";
 import { isDemo } from "./preview.js";
+import { canAsk } from "./client-push.js";
 
 initTheme();
 const root = $("#inv-root"), params = new URLSearchParams(location.search);
@@ -62,7 +63,7 @@ const receiptLink = p => `/invoice/?id=${encodeURIComponent(id)}&receipt=${encod
     const state = await confirmPayment(fb, id, reference);
     await load().catch(() => { });
     const p = (inv.payments || []).find(x => x.id === reference);
-    if (state === "paid" && p) say("ok", "fa-circle-check", `Payment received: <b>${money(p.amount)}</b>. Thank you! <a href="${receiptLink(p)}">View and download your receipt</a>`);
+    if (state === "paid" && p) say("ok", "fa-circle-check", `Payment received: <b>${money(p.amount)}</b>. Thank you! <a href="${receiptLink(p)}">View and download your receipt</a>${canAsk() && (isDemo() || fb.auth.currentUser && !fb.auth.currentUser.isAnonymous) ? `<br><a href="/portal/#/profile/notifications"><i class="fa-regular fa-bell" aria-hidden="true"></i> Get told about your next invoice or payment</a>` : ""}`);
     else if (state === "failed") say("bad", "fa-circle-xmark", "That payment didn't go through. Nothing was added to your invoice. Please try again.");
     else if (state === "review") say("", "fa-magnifying-glass", `We've received something from Paystack and are checking it. Please don't pay again. Your reference is <b>${esc(reference)}</b>.`);
     else say("", "fa-clock", `We haven't had confirmation yet. If money left your account, please don't pay again: this page updates once Paystack confirms it. Your reference is <b>${esc(reference)}</b>.`);

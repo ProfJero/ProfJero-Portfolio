@@ -1,6 +1,6 @@
 // Which SMS is due for a record, and its wording. Pure functions, so they are easy to test.
 // "GHS" is used instead of "GH₵": the cedi sign would cut an SMS from 160 to 70 characters.
-import { computeTotals } from "../../../shared/assets/js/invoice-doc.js";
+import { computeTotals, money as cedis } from "../../../shared/assets/js/invoice-doc.js";
 import { stageKey } from "../../../shared/assets/js/utils.js";
 
 const PORTAL = "profjerohub.pages.dev/portal";
@@ -22,8 +22,9 @@ export function ghanaNumber(phone) {
 }
 
 /**
- * Notices due for a record right now: [{ key, text }]. The key names the event, and each key is
- * sent once ever. `sent` lists keys already used for this record.
+ * Notices due for a record right now: [{ key, text, push }]. The key names the event, and each key is
+ * sent once ever. `push` is the same event worded as a notification, for the ones clients get by push.
+ * `sent` lists keys already used for this record.
  */
 export function dueNotices(collection, r, { sent = [], today = isoDay() } = {}) {
   const ref = r.ref || r.number || "";
@@ -42,15 +43,18 @@ export function dueNotices(collection, r, { sent = [], today = isoDay() } = {}) 
     const t = computeTotals(r), out = [];
     // Older invoices edited later don't count as newly issued.
     if (r.status === "sent" && !r.payments?.length && String(r.issueDate || "") >= isoDay(Date.parse(today) - 7 * 864e5))
-      out.push({ key: "issued", text: `ProfJero: invoice ${ref} for ${money(t.balance)} is ready${r.dueDate ? `, due ${day(r.dueDate)}` : ""}. View it at ${PORTAL}` });
+      out.push({ key: "issued", text: `ProfJero: invoice ${ref} for ${money(t.balance)} is ready${r.dueDate ? `, due ${day(r.dueDate)}` : ""}. View it at ${PORTAL}`,
+        push: { type: "invoice", title: `Invoice ${ref} is ready`, body: `${cedis(t.balance)}${r.dueDate ? ` · due ${day(r.dueDate)}` : ""}`, url: "/portal/#/invoices" } });
     const last = (r.payments || []).filter(p => p.kind !== "refund").at(-1), back = last?.id && r.payments.some(p => p.refundOf === last.id);
     if (last && !back && String(last.date || today) >= isoDay(Date.parse(today) - 7 * 864e5))
-      out.push({ key: `paid-${keyPart(last.id || last.reference || r.payments.length)}`, text: `ProfJero: we received ${money(last.amount)} for invoice ${ref}. ${t.balance > 0 ? `Left to pay: ${money(t.balance)}.` : "Paid in full."} Thank you.` });
+      out.push({ key: `paid-${keyPart(last.id || last.reference || r.payments.length)}`, text: `ProfJero: we received ${money(last.amount)} for invoice ${ref}. ${t.balance > 0 ? `Left to pay: ${money(t.balance)}.` : "Paid in full."} Thank you.`,
+        push: { type: "paid", title: `Payment received: ${cedis(last.amount)}`, body: `Invoice ${ref} · ${t.balance > 0 ? `${cedis(t.balance)} left to pay` : "paid in full"}. Thank you!`, url: "/portal/#/invoices" } });
     return out;
   }
   if (collection === "clientProjects" && !["completed", "cancelled"].includes(r.status))
     return (r.stages || []).filter(s => s.review && !s.done && !(r.approvals || {})[stageKey(s)])
-      .map(s => ({ key: `review-${stageKey(s)}`, text: `ProfJero: "${plain(s.name, 32)}" is ready for your approval (${plain(r.title, 26)}). See Projects at ${PORTAL}` }));
+      .map(s => ({ key: `review-${stageKey(s)}`, text: `ProfJero: "${plain(s.name, 32)}" is ready for your approval (${plain(r.title, 26)}). See Projects at ${PORTAL}`,
+        push: { type: "review", title: "Ready for your approval", body: `${s.name} · ${r.title}`, url: "/portal/#/projects" } }));
   return [];
 }
 

@@ -15,7 +15,7 @@ import { dueNotices, reminder, owes, ghanaNumber, isoDay } from "./messages.js";
 import { validSignature } from "./paystack.js";
 import { start, settle, sweep, PayError } from "./payments.js";
 import { isRefundEvent, isDisputeEvent, eventReference, checkRefunds, recordDispute, sweepRefunds } from "./refunds.js";
-import { push, tick, pushPayment, pushProblem } from "./push.js";
+import { push, tick, tellClient, pushPayment, pushProblem } from "./push.js";
 import { syncQuietly, checkFinance } from "./finance.js";
 import { FINANCE_UID } from "../../../sites/portfolio/public/admin/js/finance-core.js";
 import { demoDocs } from "../../../sites/hub/public/assets/js/demo-data.js";
@@ -108,14 +108,15 @@ async function demoInvoice(store, session, id) {
   return key;
 }
 
-/** Push notifications for the admin (push.js). "ping" also works for visitors who aren't signed in. */
+/** Push notifications (push.js). "ping" also works for visitors who aren't signed in. */
 async function pushApi(request, env, path, origin) {
   const { stop, cors } = await signedIn(request, env, origin, false);
   if (stop) return stop;
   const b = await request.json().catch(() => ({})), store = db(env), token = (request.headers.get("authorization") || "").replace(/^Bearer /, "");
-  // The sample admin on a preview has no account, only a random name kept in that browser.
+  // The sample admin and the test client on a preview have no account, only a random name kept in that browser.
   let who = !env.LIVE && /^[a-z0-9]{16}$/.test(b.demo || "") ? { demo: b.demo } : null;
   if (!who && token) who = await (env.VERIFY || verifyIdToken)(token, PROJECT).catch(() => null);
+  if (who && !who.demo && !who.email) who = null;   // a visitor's anonymous account
   if (!who && path !== "ping") return json(401, { error: "Please sign in." }, cors);
   try {
     const [status, body] = await push(env, store, path, b, { who, ip: request.headers.get("cf-connecting-ip") || "local", mayUse: () => who.demo ? true : isStaff(store, who) });
@@ -162,7 +163,7 @@ async function events(request, env, origin, after) {
   if (collection === "invoices") after(syncQuietly(env, store, id));
   const before = await store.query("smsLog", [["record", "==", `${collection}/${id}`]]);
   const results = [];
-  for (const n of dueNotices(collection, record, { sent: before.map(x => x.key) })) results.push(await sendOnce(env, store, collection, record, n));
+  for (const n of dueNotices(collection, record, { sent: before.map(x => x.key) })) results.push(await pushThenText(env, store, collection, record, n));
   if (mailOn(env)) after((async () => { for (const m of dueEmails(collection, record, { site: site(env, request) })) await emailOnce(env, store, collection, record, m); })().catch(e => console.error("[email]", e.message)));
   return json(200, { ok: true, results }, cors);
 }
@@ -214,7 +215,7 @@ async function paidNotices(env, store, inv, ref) {
   const notice = dueNotices("invoices", then).find(isPaid), mail = dueEmails("invoices", then, { site: site(env) }).find(isPaid);
   if (mail) await emailOnce(env, store, "invoices", inv, mail).catch(e => console.error("[email]", e.message));
   if (!notice) return {};
-  const sms = await sendOnce(env, store, "invoices", inv, notice);
+  const sms = await pushThenText(env, store, "invoices", inv, notice);
   return { sms, smsError: sms === "failed" ? why((await store.get(`smsLog/${logId("invoices", inv, notice)}`))?.error) : "" };
 }
 async function refundEmails(env, store, id, refundIds) {
@@ -264,7 +265,12 @@ async function isStaff(store, who) {
 }
 
 const logId = (collection, record, notice) => `${collection}_${record.id}_${notice.key}`.slice(0, 200);
-export async function sendOnce(env, store, collection, record, notice) {
+/** The notification first, where the client has push on. The SMS follows, unless they asked to skip it and the push was accepted. */
+async function pushThenText(env, store, collection, record, notice) {
+  const p = notice.push ? await tellClient(env, store, record, `${collection}/${record.id}/${notice.key}`, notice.push) : {};
+  return p.result === "busy" ? "already being sent" : sendOnce(env, store, collection, record, notice, { skip: p.skip });
+}
+export async function sendOnce(env, store, collection, record, notice, { skip = false } = {}) {
   if (!env.CONNECT_API_KEY) return "SMS is off";
   const user = record.uid ? await store.get(`users/${record.uid}`) : null;
   if (user?.notify?.sms === false) return "switched off by the client";
@@ -272,10 +278,10 @@ export async function sendOnce(env, store, collection, record, notice) {
   const to = env.LIVE ? ghanaNumber(record.phone || record.clientPhone) || ghanaNumber(user?.phone) : ghanaNumber(env.SMS_TEST_TO);
   if (!to) return "no Ghana mobile number";
   const id = logId(collection, record, notice);
-  const entry = { record: `${collection}/${record.id}`, key: notice.key, to, text: notice.text, status: "sending", tries: 0, createdAt: now() };
+  const entry = { record: `${collection}/${record.id}`, key: notice.key, to, text: notice.text, status: skip ? "skipped" : "sending", tries: 0, createdAt: now() };
   try { await store.create("smsLog", entry, id); }
   catch (e) { if (e.status === 409 || e.status === 400 && /exist/i.test(e.message)) return "already sent"; throw e; }
-  return deliver(env, store, id, entry);
+  return skip ? "sent as a notification instead" : deliver(env, store, id, entry);
 }
 
 const CONNECT = env => env.CONNECT_URL || "https://profjero-sms-api-prod.amoakob947.workers.dev";

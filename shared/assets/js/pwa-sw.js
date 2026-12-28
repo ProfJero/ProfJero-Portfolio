@@ -50,11 +50,17 @@ self.addEventListener("fetch", e => {
 // ---------- push notifications ----------
 self.addEventListener("push", e => {
   let m = {}; try { m = e.data.json(); } catch { }
-  e.waitUntil(self.registration.showNotification(m.title || "ProfJero", {
+  e.waitUntil(reading(m).then(yes => yes || self.registration.showNotification(m.title || "ProfJero", {
     body: m.body || "", tag: m.tag || undefined, renotify: !!m.tag && !m.quiet, requireInteraction: !!m.urgent,
     icon: `/assets/img/brand/app-${APP}-192.png`, badge: "/assets/img/brand/badge-96.png", data: { url: m.url || SCOPE }
-  }));
+  })));
 });
+// A chat reply while the client has the portal in front of them: the page shows it. Apple stops push for apps that stay
+// silent, so there it is always shown.
+async function reading(m) {
+  if (APP !== "portal" || m.type !== "chat" || !/chrome|firefox/i.test(self.navigator.userAgent)) return false;
+  return (await self.clients.matchAll({ type: "window", includeUncontrolled: true })).some(c => c.visibilityState === "visible" && new URL(c.url).pathname.startsWith(SCOPE));
+}
 self.addEventListener("notificationclick", e => {
   e.notification.close();
   const to = new URL(e.notification.data?.url || SCOPE, self.location.origin);

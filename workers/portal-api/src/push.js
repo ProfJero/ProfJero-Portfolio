@@ -1,11 +1,12 @@
-// Push notifications for the admin. POST /api/portal/push/…
+// Push notifications for the admin and, further down, for clients. POST /api/portal/push/…
 //   state {endpoint}                 the settings, and which devices are on
 //   on {sub, name} · off {id}        this device, or remove one
 //   prefs {types, quiet, details}    what to be told about, and quiet hours
 //   test {type}                      a sample to the caller's own devices
 //   ping {collection, id}            a visitor or client just saved something: look at the record and tell the team
 // Everything is in collections only this server can open: pushAdmins/{uid} (settings, devices and what is held
-// back overnight) and pushLog (what was already announced, so nothing is sent twice).
+// back overnight), pushClients/{uid} (a client's devices and SMS choice), pushDevices (who a browser belongs to)
+// and pushLog (what was already announced, so nothing is sent twice).
 import { now } from "./firestore.js";
 import { flood } from "./admin.js";
 import { readKey, goodEndpoint, goodKeys, sendPush } from "./webpush.js";
@@ -32,9 +33,9 @@ async function mayGet(env, store, a, area) {
 }
 
 /** Sends to every device of one admin. Dead devices are removed. True when at least one push service took it. */
-async function toDevices(env, store, a, message) {
+async function toDevices(env, store, a, message, col = "pushAdmins") {
   const results = await Promise.all(list(a).map(async d => [d.id, await sendPush(env, pushKey(env), d, message)])), gone = results.filter(r => r[1] === "gone");
-  if (gone.length) await store.commit([{ path: `pushAdmins/${a.id}`, data: Object.fromEntries(gone.map(([id]) => [`devices.${id}`, undefined])), merge: true, exists: true }]).catch(e => console.error("[push]", e.message));
+  if (gone.length) await store.commit([{ path: `${col}/${a.id}`, data: Object.fromEntries(gone.map(([id]) => [`devices.${id}`, undefined])), merge: true, exists: true }]).catch(e => console.error("[push]", e.message));
   return { sent: results.some(r => r[1] === "sent"), retry: results.some(r => r[1] === "failed") && !results.some(r => r[1] === "sent"), gone: gone.length };
 }
 
@@ -114,7 +115,10 @@ export async function tick(env, store) {
   if (minute < 15) {
     const since = new Date(t - 2 * 36e5);
     for (const [c, f] of [["bookings", "createdAt"], ["orders", "createdAt"], ["messages", "createdAt"], ["threads", "lastAt"]])
-      for (const r of await store.query(c, [[f, ">=", since]], { orderBy: [f, "desc"], limit: 20 })) for (const n of noticesFor(env, c, r)) if (await announceOnceSoon(env, store, n)) done.push(n.type);
+      for (const r of await store.query(c, [[f, ">=", since]], { orderBy: [f, "desc"], limit: 20 })) {
+        for (const n of noticesFor(env, c, r)) if (await announceOnceSoon(env, store, n)) done.push(n.type);
+        if (c === "threads" && (await clientChat(env, store, r)).result === "sent") done.push("reply");
+      }
   }
   return done.filter(Boolean).join(", ") || "nothing to do";
 }
@@ -162,14 +166,16 @@ export async function push(env, store, path, b, { who, ip, mayUse }) {
     if (!key) return [200, { ok: true }];
     if (flood(`push ${ip}`, at(env))) return [429, { error: "Too many requests" }];
     const c = b.collection, id = String(b.id || ""); if (!["bookings", "orders", "messages", "threads"].includes(c) || !/^[\w-]{1,128}$/.test(id)) return bad("Unknown record");
-    if (c === "threads" && who?.sub !== id) return [404, { error: "Unknown record" }];
+    const staff = c === "threads" && who?.sub !== id; if (staff && !(who && await mayUse())) return [404, { error: "Unknown record" }];
     const r = await store.get(`${c}/${id}`); if (!r) return [404, { error: "Unknown record" }];
+    if (staff) { await clientChat(env, store, r); return [200, { ok: true }]; }   // the team wrote: tell the client
     for (const n of noticesFor(env, c, r, !!who && r.uid === who.sub)) {
       if (n.type === "chat") n.quiet = await chatty(env, store, id);
       await announce(env, store, n);
     }
     return [200, { ok: true }];
   }
+  if (path.startsWith("client/")) return clientPush(env, store, path.slice(7), b, who);
   if (!await mayUse()) return [403, { error: "You don't have access to this." }];
   const uid = who.demo ? `demo_${who.demo}` : who.sub, me = `pushAdmins/${uid}`, a = await store.get(me);
   const view = async (x, endpoint) => ({ key: key?.pub || "", ...prefsOf(x), held: (x?.held || []).length, devices: list(x).map(d => ({ id: d.id, name: d.name, at: d.at })), here: endpoint ? await hash(endpoint) : "" });
@@ -212,4 +218,78 @@ export async function push(env, store, path, b, { who, ip, mayUse }) {
 async function chatty(env, store, id) {
   const path = `pushLog/chat_${id}`, old = await store.get(path), t = at(env); if (old && t - Date.parse(old.at) < 5 * 6e4) return true;
   await store.commit([{ path, data: { key: "chat", type: "chat", at: new Date(t).toISOString() } }]); return false;
+}
+
+// ==================== CLIENTS ====================
+// push/client/state · on · off · prefs {skipSms} · test. Told about: an invoice issued, a payment confirmed, a milestone
+// to approve (the wording is in messages.js) and a reply in the chat. No quiet hours: these follow what the team or client does.
+const clientShape = n => ({ title: cut(n.title, 90), body: cut(n.body, 180), url: n.url, tag: cut(n.tag, 80), type: n.type, urgent: false, quiet: !!n.quiet });
+
+/** Whose devices a record belongs to: its account, else the account whose verified email it carries. */
+async function clientOf(env, store, r) {
+  const demo = !env.LIVE && /^demo_([a-z0-9]{16})_/.exec(r.id || ""); if (demo) return store.get(`pushClients/demo_${demo[1]}`);
+  if (r.uid) return store.get(`pushClients/${r.uid}`);
+  const email = String(r.email || "").trim().toLowerCase(); return email ? (await store.query("pushClients", [["email", "==", email]], { limit: 1 }))[0] || null : null;
+}
+/**
+ * Tells a client once. { result, skip }: result is "sent", "failed", "busy" (another request is sending it now) or
+ * "off"; skip is true when the client prefers push and a push service took this one, so no SMS is needed.
+ */
+export async function tellClient(env, store, record, key, n, { again = false } = {}) {
+  if (!pushKey(env) || !n) return { result: "off" };
+  try {
+    const a = await clientOf(env, store, record); if (!a || !list(a).length) return { result: "off" };
+    const path = `pushLog/${await hash(`client/${key}`)}`, entry = { key: cut(key, 150), type: n.type, at: new Date(at(env)).toISOString(), status: "sending" }, done = result => ({ result, skip: result === "sent" && a.skipSms === true });
+    try { await store.create("pushLog", entry, path.slice(8)); }
+    catch (e) {
+      if (e.status !== 409 && !(e.status === 400 && /exist/i.test(e.message))) throw e;
+      const old = await store.get(path); if (old?.status === "sending" && at(env) - Date.parse(old.at) < 6e4) return { result: "busy" };
+      if (!again || old?.status === "sent") return done(old?.status === "sent" ? "sent" : "failed");
+    }
+    const r = await toDevices(env, store, a, clientShape({ tag: key, ...n }), "pushClients"), status = r.sent ? "sent" : "failed";
+    await store.commit([{ path, data: { ...entry, status } }]);
+    return done(status);
+  } catch (e) { console.error("[push] client", n.type, e.message); return { result: "failed" }; }
+}
+/** A reply from the team the client hasn't read. One notification per chat, which updates. */
+async function clientChat(env, store, t) {
+  if (t.lastFrom !== "admin" || !t.lastAt || !(t.unreadClient > 0) || !fresh(env, t, "lastAt")) return { result: "off" };
+  const key = `threads/${t.id}/reply-${t.lastAt}`, old = await store.get(`pushLog/${await hash(`client/${key}`)}`); if (old?.status === "sent") return { result: "already" };
+  const a = await store.get(`pushClients/${t.id}`); if (!a || !list(a).length) return { result: "off" };
+  return tellClient(env, store, { uid: t.id }, key, { type: "chat", tag: "chat", title: "New message from ProfJero Hub", body: t.lastMessage, url: "/portal/#/messages", quiet: await chatty(env, store, `to_${t.id}`) }, { again: true });
+}
+
+const CLIENT_SAMPLES = {
+  invoice: ["Invoice INV-2026-0902 is ready", "GH₵ 3,000.00 · due Fri 8 Jan", "invoices"], paid: ["Payment received: GH₵ 1,500.00", "Invoice INV-2026-0902 · GH₵ 1,500.00 left to pay. Thank you!", "invoices"],
+  review: ["Ready for your approval", "Homepage design · Sample Bakery website", "projects"], chat: ["New message from ProfJero Hub", "Good morning! The new page is ready for you to look at.", "messages"]
+};
+async function clientPush(env, store, path, b, who) {
+  if (!who?.demo && !who?.email) return [401, { error: "Please sign in." }];
+  const key = pushKey(env), uid = who.demo ? `demo_${who.demo}` : who.sub, me = `pushClients/${uid}`, a = await store.get(me);
+  const view = async (x, endpoint) => ({ key: key?.pub || "", skipSms: x?.skipSms === true, devices: list(x).map(d => ({ id: d.id, name: d.name, at: d.at })), here: endpoint ? await hash(endpoint) : "" });
+  if (path === "state") return [200, await view(a, b.endpoint)];
+  if (!key) return [503, { error: "Notifications aren't available right now. SMS and email carry on as usual." }];
+  if (flood(`client ${uid}`, at(env), 60)) return [429, { error: "That's a lot of changes. Please wait 10 minutes." }];
+  if (path === "on") {
+    const s = b.sub || {}, k = s.keys || {}; if (!goodEndpoint(s.endpoint) || !goodKeys(k.p256dh, k.auth)) return bad("This browser can't receive our notifications. Please try another browser.");
+    const id = await hash(s.endpoint); if (list(a).filter(d => d.id !== id).length >= 8) return bad("You already have 8 devices. Remove one first.");
+    // A shared phone or computer only ever belongs to the last client who turned it on.
+    const was = (await store.get(`pushDevices/${id}`))?.uid;
+    if (was && was !== uid) await store.commit([{ path: `pushClients/${was}`, data: { [`devices.${id}`]: undefined }, merge: true, exists: true }]).catch(e => console.error("[push]", e.message));
+    await store.commit([{ path: `pushDevices/${id}`, data: { uid, at: now() } },
+      { path: me, data: { email: !who.demo && who.email_verified ? String(who.email).toLowerCase() : "", updatedAt: now(), [`devices.${id}`]: { endpoint: s.endpoint, p256dh: k.p256dh, auth: k.auth, name: cut(b.name || "This device", 60), at: now() } }, merge: true }]);
+    return [200, await view(await store.get(me), s.endpoint)];
+  }
+  if (!a) return bad("Turn on notifications first.");
+  if (path === "off") {
+    const id = b.id || (b.endpoint ? await hash(b.endpoint) : ""); if (!/^[0-9a-f]{24}$/.test(id)) return bad("Unknown device");
+    if (a.devices?.[id]) await store.commit([{ path: me, data: { [`devices.${id}`]: undefined, updatedAt: now() }, merge: true }]);
+    return [200, await view(await store.get(me), b.endpoint)];
+  }
+  if (path === "prefs") { await store.commit([{ path: me, data: { skipSms: b.skipSms === true, updatedAt: now() }, merge: true }]); return [200, { ok: true }]; }
+  if (path === "test") {
+    const s = who.demo && CLIENT_SAMPLES[b.type], n = s ? { type: b.type, title: s[0], body: s[1], url: `/portal/#/${s[2]}`, tag: `test-${b.type}` } : { type: "test", title: "Notifications are working", body: "This is a test from ProfJero Hub.", url: "/portal/#/profile", tag: "test" };
+    const r = await toDevices(env, store, a, clientShape(n), "pushClients"); return [200, { result: r.sent ? "sent" : r.gone ? "gone" : "failed" }];
+  }
+  return [404, { error: "Not found" }];
 }

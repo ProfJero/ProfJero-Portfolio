@@ -211,6 +211,8 @@ The 🔔 bell at the top and the **Alerts** page list what needs your attention:
 
 **Push notifications** on the same page do work when the admin is closed. Tap **Turn on notifications** on each phone or computer you use. Choose what to be told about, set quiet hours (22:00 to 06:00 at first; only urgent ones come through, the rest arrive as one summary), and use **Send a test**. On iPhone (iOS 16.4 or later), add the admin to your Home Screen first and turn it on there. It needs one secret, `PUSH_KEY`, in the `profjerohub` Pages project: the page makes the key for you. Changing the key later turns push off on every device.
 
+**Clients** can turn on notifications in the portal (Profile) for new invoices, confirmed payments, milestones to approve and your chat replies. If a client chooses "Skip the SMS when I get a notification", the Message log shows "Sent as a notification, no SMS" for those.
+
 ### Client chat
 
 Works like WhatsApp, for you and the client:

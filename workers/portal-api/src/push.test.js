@@ -23,7 +23,7 @@ function decrypt(body, d) {   // written separately from webpush.js, straight fr
 }
 let n = 0;
 const phone = (host = "fcm.googleapis.com") => { const ecdh = createECDH("prime256v1"); ecdh.generateKeys(); const auth = randomBytes(16), endpoint = `https://${host}/send/${Date.now()}-${++n}`; return { ecdh, auth, endpoint, got: [], status: 201, sub: { endpoint, keys: { p256dh: b64(ecdh.getPublicKey()), auth: b64(auth) } } }; };
-const PEOPLE = { owner: { sub: FINANCE_UID, email: OWNER }, boss: { sub: "boss", email: "boss@example.com" }, desk: { sub: "desk", email: "desk@example.com" }, ama: { sub: "ama", email: "ama@example.com" } };
+const PEOPLE = { owner: { sub: FINANCE_UID, email: OWNER }, boss: { sub: "boss", email: "boss@example.com" }, desk: { sub: "desk", email: "desk@example.com" }, ama: { sub: "ama", email: "ama@example.com" }, efua: { sub: "efua", email: "efua@example.com" }, guest: { sub: "anon1" } };
 
 async function setup(extra = {}) {
   await fetch(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/jerohub-1/databases/(default)/documents`, { method: "DELETE" });
@@ -83,7 +83,7 @@ test("old, missing and other people's records say nothing", async () => {
   await DB.create("bookings", booking({ createdAt: at(noon - 3 * 864e5) }), "PJBOLD01"); await s.ping("bookings", "PJBOLD01"); assert.equal((await s.ping("bookings", "nothing")).status, 404); assert.equal((await s.ping("users", "ama")).status, 400);
   await DB.create("bookings", booking({ uid: "ama", status: "cancelled" }), "PJBCAN01"); await s.ping("bookings", "PJBCAN01"); await s.ping("bookings", "PJBCAN01", "desk"); assert.equal(p.got.length, 0);
   await s.ping("bookings", "PJBCAN01", "ama"); assert.equal(p.got[0].title, "Kofi cancelled a booking");
-  await DB.create("threads", { name: "Ama", lastFrom: "client", lastMessage: "Hi", lastAt: at(noon) }, "ama"); assert.equal((await s.ping("threads", "ama")).status, 404); assert.equal((await s.ping("threads", "ama", "boss")).status, 404); assert.equal(p.got.length, 1);
+  await DB.create("threads", { name: "Ama", lastFrom: "client", lastMessage: "Hi", lastAt: at(noon) }, "ama"); assert.equal((await s.ping("threads", "ama")).status, 404); assert.equal((await s.ping("threads", "ama", "efua")).status, 404); assert.equal((await s.ping("threads", "ama", "boss")).status, 200); assert.equal(p.got.length, 1);   // the team may report its own replies: this was a client's
 });
 test("chat: one notification that updates, MoMo claims and asking for a person", async () => {
   const s = await setup(), p = await s.add("owner"), say = async (o, t) => { await DB.set("threads/ama", { name: "Ama", lastFrom: "client", lastAt: at(t), ...o }, { merge: true }); await s.ping("threads", "ama", "ama"); };
@@ -142,4 +142,50 @@ test("without the key everything else carries on", async () => {
 test("the timer keeps the morning job at 9 to 12", async () => {
   const real = globalThis.fetch, seen = []; globalThis.fetch = async u => { seen.push(u.split("/").pop()); return new Response("{}"); };
   try { for (const t of ["08:45", "09:00", "09:15", "12:00", "13:00"]) { seen.length = 0; await cron.scheduled({ scheduledTime: clock(t) }); assert.deepEqual(seen, ["09:00", "12:00"].includes(t) ? ["daily", "tick"] : ["tick"], t); } } finally { globalThis.fetch = real; }
+});
+
+// ---------- clients ----------
+const invoice = (o = {}) => ({ number: "INV-2027-0001", kind: "invoice", status: "sent", uid: "ama", email: "ama@example.com", clientName: "Ama", clientPhone: "0240000000", issueDate: DAY, dueDate: "2027-03-20", items: [{ description: "Site", qty: 1, rate: 1000 }], payments: [], ...o });
+async function clients(extra = {}) {
+  const texts = [], s = await setup({ CONNECT_API_KEY: "k", FETCH: async (u, i) => { texts.push(JSON.parse(i.body).message); return new Response("{}", { status: 200 }); }, ...extra });
+  const join = async (as, host, skipSms) => { const p = phone(host); s.phones.push(p); const r = await s.call("push/client/on", { sub: p.sub, name: "Phone" }, as, HUB); assert.equal(r.status, 200, JSON.stringify(r)); if (skipSms) await s.call("push/client/prefs", { skipSms }, as, HUB); return p; };
+  return { ...s, texts, join, event: (collection, id, as = "owner") => s.call("events", { collection, id }, as) };
+}
+test("client: turning on, test, off; needs a real account; a shared browser belongs to the last client", async () => {
+  const s = await clients(); for (const who of ["", "guest"]) assert.equal((await s.call("push/client/state", {}, who, HUB)).status, 401);
+  const st = await s.call("push/client/state", {}, "ama", HUB); assert.equal(st.skipSms, false); assert.deepEqual(st.devices, []); assert.equal((await s.call("push/client/test", {}, "ama", HUB)).status, 400);
+  assert.equal((await s.call("push/client/on", { sub: { endpoint: "https://evil.com/x", keys: phone().sub.keys } }, "ama", HUB)).status, 400);
+  const p = await s.join("ama"); assert.equal((await s.call("push/client/test", {}, "ama", HUB)).result, "sent"); assert.equal(p.got[0].url, "/portal/#/profile");
+  const v = await s.call("push/client/on", { sub: p.sub, name: "x" }, "efua", HUB); assert.equal(v.devices.length, 1); assert.ok(!JSON.stringify(v).includes("https://"));
+  assert.equal((await s.call("push/client/state", {}, "ama", HUB)).devices.length, 0); assert.equal((await s.call("push/client/off", { endpoint: p.endpoint }, "efua", HUB)).devices.length, 0);
+});
+test("client: an invoice is pushed and texted once; with 'skip' the SMS is replaced and logged", async () => {
+  const s = await clients(), p = await s.join("ama"), q = await s.join("efua", "web.push.apple.com", true);
+  await DB.create("invoices", invoice(), "one"); await Promise.all([1, 2, 3].map(() => s.event("invoices", "one"))); await s.event("invoices", "one");
+  assert.equal(p.got.length, 1); assert.deepEqual([p.got[0].title, p.got[0].url], ["Invoice INV-2027-0001 is ready", "/portal/#/invoices"]); assert.match(p.got[0].body, /1,000\.00 · due Sat 20 Mar/); assert.equal(s.texts.length, 1); assert.equal(q.got.length, 0);
+  await DB.create("invoices", invoice({ uid: "efua", email: "efua@example.com" }), "two"); await s.event("invoices", "two"); await s.event("invoices", "two");
+  assert.equal(q.got.length, 1); assert.equal(s.texts.length, 1); assert.equal((await DB.query("smsLog", [["record", "==", "invoices/two"]]))[0].status, "skipped");
+});
+test("client: a push that isn't accepted never replaces the SMS", async () => {
+  const s = await clients(), p = await s.join("ama", undefined, true); p.status = "down"; await DB.create("invoices", invoice(), "one"); await s.event("invoices", "one"); assert.equal(s.texts.length, 1);
+  p.status = 410; await DB.create("invoices", invoice({ number: "INV-2027-0002" }), "two"); await s.event("invoices", "two"); assert.equal(s.texts.length, 2);
+  assert.equal((await s.call("push/client/state", {}, "ama", HUB)).devices.length, 0); await DB.create("invoices", invoice({ number: "INV-2027-0003" }), "three"); await s.event("invoices", "three"); assert.equal(s.texts.length, 3);
+});
+test("client: milestone, payment, a guest invoice by verified email; bookings stay SMS only", async () => {
+  const s = await clients(), p = await s.join("ama", undefined, true);
+  await DB.create("clientProjects", { uid: "ama", email: "ama@example.com", title: "Bakery site", phone: "0240000000", status: "active", stages: [{ name: "Design", review: true }] }, "p1"); await s.event("clientProjects", "p1"); assert.deepEqual([p.got[0].title, p.got[0].body], ["Ready for your approval", "Design · Bakery site"]);
+  await DB.create("invoices", invoice({ uid: null, status: "partial", payments: [{ id: "m1", amount: 400, date: DAY, method: "momo" }] }), "g"); await s.event("invoices", "g"); assert.match(p.got[1].title, /Payment received: GH₵ 400\.00/); assert.match(p.got[1].body, /600\.00 left/); assert.equal(s.texts.length, 0);
+  await DB.create("bookings", booking({ uid: "ama", phone: "0240000000", status: "confirmed" }), "b"); await s.event("bookings", "b"); assert.equal(p.got.length, 2); assert.equal(s.texts.length, 1);
+});
+test("client: chat replies, only from the team, only unread, once, and found by the hourly check", async () => {
+  const s = await clients(), p = await s.join("ama"), t = { uid: "ama", name: "Ama", lastMessage: "It's ready", lastFrom: "admin", lastAt: at(noon - 6e4), unreadClient: 1 };
+  await DB.create("threads", t, "ama"); assert.equal((await s.ping("threads", "ama", "efua")).status, 404); assert.equal((await s.ping("threads", "ama")).status, 404); assert.equal(p.got.length, 0);
+  await s.ping("threads", "ama", "desk"); await s.ping("threads", "ama", "desk"); assert.equal(p.got.length, 1); assert.deepEqual([p.got[0].body, p.got[0].url, p.got[0].quiet], ["It's ready", "/portal/#/messages", false]);
+  await DB.set("threads/ama", { lastMessage: "And the invoice", lastAt: at(noon - 3e4) }, { merge: true }); await s.tick(noon + 36e5 - 5 * 6e4 + 1); await s.tick(noon + 36e5); assert.equal(p.got.length, 2);
+  for (const o of [{ lastFrom: "ai" }, { lastFrom: "admin", unreadClient: 0 }]) { await DB.set("threads/ama", { ...o, lastAt: at(noon) }, { merge: true }); await s.ping("threads", "ama", "desk"); } assert.equal(p.got.length, 2);
+});
+test("client: a preview only reaches the test account's own devices", async () => {
+  const s = await clients({ LIVE: false }), demo = "abcdefghijkmnpqr", p = phone(); s.phones.push(p); const o = "https://x.profjerohub.pages.dev";
+  assert.equal((await s.call("push/client/on", { demo, sub: p.sub, name: "x" }, "", o)).status, 200); for (const type of ["invoice", "paid", "review", "chat"]) assert.equal((await s.call("push/client/test", { demo, type }, "", o)).result, "sent"); assert.equal(p.got.length, 4);
+  assert.equal(await DB.get(`pushClients/demo_${demo}`), null); s.env.LIVE = true; assert.equal((await s.call("push/client/state", { demo }, "", HUB)).status, 401);
 });

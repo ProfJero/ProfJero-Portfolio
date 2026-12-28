@@ -328,7 +328,7 @@ async function auditView(view) {
 
 // ============================ MESSAGE LOG ============================
 const SMS_STATE = { delivered: ["ok", "Delivered"], failed: ["bad", "Not delivered"], undelivered: ["bad", "Not delivered"], rejected: ["bad", "Not delivered"], expired: ["bad", "Not delivered"] };
-const msgState = m => m.status === "failed" ? ["bad", "Not sent"] : m.status === "sending" ? ["", "Sending"] : m.kind === "email" ? ["ok", "Sent"] : SMS_STATE[m.delivery] || ["", "Accepted by Connect"];
+const msgState = m => m.status === "failed" ? ["bad", "Not sent"] : m.status === "skipped" ? ["ok", "Sent as a notification, no SMS"] : m.status === "sending" ? ["", "Sending"] : m.kind === "email" ? ["ok", "Sent"] : SMS_STATE[m.delivery] || ["", "Accepted by Connect"];
 const recordLink = r => { const [c, id] = String(r).split("/"); return ["invoices", "bookings", "orders", "clientProjects"].includes(c) ? `#/${c}/${encodeURIComponent(id)}` : ""; };
 /** SMS and emails the Hub sent to clients, what became of them, and why any failed. */
 async function messagesView(view) {

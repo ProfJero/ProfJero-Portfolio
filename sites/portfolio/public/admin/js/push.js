@@ -2,7 +2,7 @@
 // quiet hours, devices and a test. Settings are kept by the server (workers/portal-api/src/push.js).
 import { $, $$, esc, toast, fb, state, can, fmtDate, confirmDialog } from "./core.js";
 import { PORTAL_API_URL } from "/assets/js/config.js";
-import { pushState, subscribe, unsubscribe, currentPush, deviceName, makeKey } from "/assets/js/push-client.js";
+import { pushState, subscribe, unsubscribe, currentPush, deviceName, makeKey, iphoneGuide } from "/assets/js/push-client.js";
 import { PUSH_TYPES } from "./push-types.js";
 
 const FLAG = "pj_push";                                       // this device's push address, so a changed one is noticed
@@ -39,12 +39,7 @@ export async function stopPush() {
 /** A tap on a notification while the admin is already open. */
 navigator.serviceWorker?.addEventListener("message", e => { const h = e.data?.open; if (typeof h === "string" && /^#\/[\w/-]*$/.test(h) && state.access) { location.hash = h; focus(); } });
 
-const IPHONE = `<ol class="push-steps">
-  <li><span aria-hidden="true"><i class="fa-solid fa-arrow-up-from-bracket"></i></span><div>Open this page in <b>Safari</b> and tap <b>Share</b>.</div></li>
-  <li><span aria-hidden="true"><i class="fa-regular fa-square-plus"></i></span><div>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</div></li>
-  <li><span aria-hidden="true"><i class="fa-solid fa-mobile-screen-button"></i></span><div>Open <b>PJ Admin</b> from your Home Screen and sign in once more.</div></li>
-  <li><span aria-hidden="true"><i class="fa-regular fa-bell"></i></span><div>Come back to <b>Alerts</b> and tap <b>Turn on notifications</b>.</div></li></ol>
-  <p class="muted small">This needs iOS 16.4 or later. It's Apple's rule: a page in Safari can't send notifications.</p>`;
+const IPHONE = iphoneGuide("PJ Admin", "Come back to <b>Alerts</b> and tap <b>Turn on notifications</b>.");
 
 export async function pushCard(box) {
   const demo = !!fb.db.demo;

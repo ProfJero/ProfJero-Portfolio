@@ -13,6 +13,7 @@ import { plainText } from "./chat-format.js";
 import { chooseQuote } from "./quotes.js";
 import { canPayOnline, openPay, amountChoices, owes } from "./pay.js";
 import { notifyClient, pingTeam } from "./notify.js";
+import { startPush, stopPush, pushOn, pushCard, askCard } from "./client-push.js";
 import { CAN_DEMO, IS_LOCAL, isDemo, startDemo } from "./preview.js";
 
 initPWA({
@@ -248,7 +249,7 @@ function shell() {
   </div>
   <nav class="tabbar" aria-label="Client portal tabs">${PHONE_TABS.map(k => link(tabIcon(k))).join("")}
     <button type="button" id="tab-more-btn" aria-expanded="false" aria-controls="tab-more"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i> <span>More</span> ${badge("more")}</button></nav>`;
-  $$("[data-logout]", root).forEach(b => b.onclick = async () => { unsub.forEach(u => u()); dataUnsub.forEach(u => u()); dataUnsub = []; delete document.body.dataset.ptab; await fb.signOut(fb.auth); location.hash = ""; });
+  $$("[data-logout]", root).forEach(b => b.onclick = async () => { unsub.forEach(u => u()); dataUnsub.forEach(u => u()); dataUnsub = []; delete document.body.dataset.ptab; await stopPush(); await fb.signOut(fb.auth); location.hash = ""; });
   if ($("#p-reset")) $("#p-reset").onclick = () => { fb.resetDemo(); location.reload(); };
   $("#tab-more-btn").onclick = () => showMore($("#tab-more").hidden);
   paintBadges();
@@ -481,6 +482,7 @@ root.addEventListener("click", async e => {
 
 function renderProjects() {
   $("#pv").innerHTML = `${verifyBanner()}<div class="pv-head"><h1>Projects</h1><p>Progress, milestones, files and invoices for the work we're doing with you.</p></div>
+    ${data.projects.some(p => !["completed", "cancelled"].includes(p.status)) ? askCard("project") : ""}
     <div class="p-list">${data.projects.map(p => {
       const total = Number(p.invoice?.total || 0), paid = Number(p.invoice?.paid || 0);
       return `<article class="p-item project">
@@ -511,7 +513,8 @@ function renderMessages() {
     myName: profile.name || user.displayName || user.email,
     peer: { name: "ProfJero Hub team", sub: "Typically replies within a few hours", avatar: '<img src="/assets/img/brand/mark-192.png" alt="" class="avatar" style="background:#fff;padding:4px">' },
     threadDefaults: { name: (profile.name || user.displayName || user.email || "").slice(0, 100), email: user.email || "", ...(profile.photo ? { photo: profile.photo } : {}) },
-    notify: { title: "ProfJero Hub", icon: "/assets/img/brand/app-portal-192.png" }
+    notify: { title: "ProfJero Hub", icon: "/assets/img/brand/app-portal-192.png" }, popUps: () => !pushOn(),
+    onSent: () => { if (!$("#pv .push-ask")) $("#pv .ck-head")?.insertAdjacentHTML("afterend", askCard("chat")); }
   });
 }
 
@@ -600,7 +603,10 @@ function renderProfile() {
         <label class="switch"><input type="checkbox" id="pf-n-email" ${n.email !== false ? "checked" : ""}><span class="track"></span>Email me quotes, invoices, payment receipts and refunds</label>
         <label class="switch" style="margin-top:8px"><input type="checkbox" id="pf-n-wa" ${n.whatsapp !== false ? "checked" : ""}><span class="track"></span>WhatsApp updates are OK</label>
         <label class="switch" style="margin-top:8px"><input type="checkbox" id="pf-n-sms" ${n.sms !== false ? "checked" : ""}><span class="track"></span>SMS updates about bookings, quotes, invoices and projects</label></div>
-    </div><div class="form-foot"><button type="button" class="btn btn-ghost btn-sm" id="pf-reset"><i class="fa-solid fa-key"></i> Change password</button><button class="btn btn-primary" type="submit"><i class="fa-solid fa-floppy-disk"></i> Save profile</button></div></form>`;
+    </div><div class="form-foot"><button type="button" class="btn btn-ghost btn-sm" id="pf-reset"><i class="fa-solid fa-key"></i> Change password</button><button class="btn btn-primary" type="submit"><i class="fa-solid fa-floppy-disk"></i> Save profile</button></div></form>
+    <section class="card push-box" id="push-notes" aria-labelledby="push-h"><h2 id="push-h">Notifications on this device</h2><div id="push-card"></div></section>`;
+  pushCard($("#push-card"));
+  if (routeArg() === "notifications") setTimeout(() => $("#push-notes")?.scrollIntoView(), 60);
   $("#pf-photo-in").onchange = async e => {
     try { const p = await squarePhoto(e.target.files[0]); await savePhoto(p); toast("Photo updated"); renderProfile(); }
     catch (err) { toast(err.message, "error"); }
@@ -662,5 +668,6 @@ root.addEventListener("click", async e => {
     await loadAll();
     shell();
     listenMessages();
+    startPush(fb);
   });
 })();

@@ -12,7 +12,7 @@ export async function notifyClient(fb, collection, id) {
 }
 
 /**
- * Tells the team by push that a visitor or client saved something. Only its place is sent: the service reads
+ * Tells the team by push that a visitor or client saved something, or a client that the team replied in the chat. Only its place is sent: the service reads
  * the record itself and announces it once. If this never arrives, the hourly check finds the record.
  */
 export async function pingTeam(fb, collection, id) {

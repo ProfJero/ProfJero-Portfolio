@@ -20,10 +20,11 @@ export async function currentPush() {
   if (pushState() === "install" || !("serviceWorker" in navigator)) return null;
   const reg = await navigator.serviceWorker.getRegistration(location.pathname); return await reg?.pushManager?.getSubscription() || null;
 }
-/** Call straight from a tap: the browser only shows its question then. */
-export async function subscribe(key) {
+/** Call straight from a tap: the browser only shows its question then. `getKey` is the key, or a function that fetches it. */
+export async function subscribe(getKey) {
   const answer = await Notification.requestPermission();
   if (answer !== "granted") throw new Error(answer === "denied" ? "Notifications are blocked for this site. Allow them in your browser's site settings, then try again." : "Notifications weren't allowed.");
+  const key = typeof getKey === "function" ? await getKey() : getKey;
   const reg = await soon(navigator.serviceWorker.ready), k = bytes(key);
   let sub = await reg.pushManager.getSubscription();
   if (sub && !same(sub.options?.applicationServerKey, k)) { await sub.unsubscribe(); sub = null; }   // made with an older key
@@ -37,3 +38,11 @@ export async function makeKey() {
   const raw = s => atob(s.replace(/-/g, "+").replace(/_/g, "/")), url = s => btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   return `${url("\x04" + raw(j.x) + raw(j.y))}.${j.d}`;
 }
+
+/** How to add the app on an iPhone, as pictures and words. `app` is its name on the Home Screen, `then` the last step. */
+export const iphoneGuide = (app, then) => `<ol class="push-steps">
+  <li><span aria-hidden="true"><i class="fa-solid fa-arrow-up-from-bracket"></i></span><div>Open this page in <b>Safari</b> and tap <b>Share</b>.</div></li>
+  <li><span aria-hidden="true"><i class="fa-regular fa-square-plus"></i></span><div>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</div></li>
+  <li><span aria-hidden="true"><i class="fa-solid fa-mobile-screen-button"></i></span><div>Open <b>${app}</b> from your Home Screen and sign in once more.</div></li>
+  <li><span aria-hidden="true"><i class="fa-regular fa-bell"></i></span><div>${then}</div></li></ol>
+  <p class="muted small">This needs iOS 16.4 or later. It's Apple's rule: a page in Safari can't send notifications.</p>`;

@@ -71,7 +71,7 @@ function ping() {
  * Mounts a conversation into `root`.
  * opts: { fb, threadId, me: "client"|"admin", myName, peer: { name, avatar (html), sub }, onBack, toast,
  *         quickReplies: [{ key, text }], header (extra HTML for the header), threadDefaults (client: fields for a new thread),
- *         notify: { icon, title } }
+ *         notify: { icon, title }, popUps: () => boolean (false: push already does it), onSent: () => {} }
  */
 export function mountChat(root, opts) {
   const { fb, threadId, me } = opts;
@@ -322,7 +322,7 @@ export function mountChat(root, opts) {
   function notify(m) {
     if (!m) return;
     ping();
-    if ("Notification" in window && Notification.permission === "granted") try {
+    if (opts.popUps?.() !== false && "Notification" in window && Notification.permission === "granted") try {
       const n = new Notification(opts.notify?.title || opts.peer.name, { body: m.deleted ? "Message deleted" : (m.from === "ai" ? `${AI_NAME}: ` : "") + plainText(m.text) || (m.attachment?.type === "audio" ? "🎤 Voice note" : m.attachment?.type === "image" ? "📷 Photo" : "📄 Document"), icon: opts.notify?.icon, tag: `chat-${threadId}` });
       n.onclick = () => { focus(); n.close(); };
     } catch { /* phones only allow push notifications */ }
@@ -365,7 +365,8 @@ export function mountChat(root, opts) {
       const patch = { lastMessage: preview.slice(0, 200), lastAt: fb.serverTimestamp(), lastFrom: me, [`${me}Typing`]: null, [`${me}ReadAt`]: fb.serverTimestamp(), [`${me}SeenAt`]: fb.serverTimestamp() };
       if (me === "client") patch.unreadAdmin = fb.increment(1); else { patch.unreadClient = fb.increment(1); patch.unreadAdmin = 0; }
       await fb.updateDoc(tRef, patch);
-      if (me === "client") pingTeam(fb, "threads", threadId);
+      pingTeam(fb, "threads", threadId);   // from a client it tells the team; from the team, the client
+      opts.onSent?.();
       unreadFrom = null;
       toBottom();
       if (me === "client" && text && !thread?.handoffRequested) requestAiReply(text);
@@ -653,7 +654,6 @@ export function mountChat(root, opts) {
     d.addEventListener("close", () => d.remove());
   }
 
-  if (me === "client" && "Notification" in window && Notification.permission === "default") setTimeout(() => Notification.requestPermission().catch(() => { }), 4000);
   syncButtons();
   ta.focus({ preventScroll: true });
 
