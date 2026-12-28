@@ -49,9 +49,18 @@ async function installed(app, scope, v) {
   } catch { return false; }
 }
 
+// Asks the new service worker to open its own stored copy on the next load. Without one, a normal reload does it.
+async function useStored(scope, v) {
+  try {
+    const w = (await navigator.serviceWorker.getRegistration(scope))?.active;
+    if (!w?.scriptURL.endsWith(`&v=${v}`)) return;
+    await new Promise(done => { const c = new MessageChannel(); c.port1.onmessage = done; w.postMessage({ use: v }, [c.port2]); setTimeout(done, 1500); });
+  } catch { }
+}
+
 const EVERY = 5 * 60000, GAP = 60000, LATER = 4 * 3600000;
 function watch(app, scope, synced = async () => true) {
-  let last = 0, busy = false, failed = 0, quietUntil = 0, box = null, sure = false, step = "";
+  let next = "", last = 0, busy = false, failed = 0, quietUntil = 0, box = null, sure = false, step = "";
   const touched = new Set();
   document.addEventListener("input", e => { if (e.isTrusted && e.target.matches?.("textarea, input:not([type=search]):not([type=checkbox]):not([type=radio])")) touched.add(e.target); }, true);
   const typed = () => !!document.querySelector(".is-dirty") || [...touched].some(el => { if (!el.isConnected) touched.delete(el); return el.isConnected && el.value && el.offsetParent; });
@@ -67,6 +76,7 @@ function watch(app, scope, synced = async () => true) {
         if (version && storing && !await storing) storing = installed(app, scope, VERSION);      // e.g. opened in the middle of a deploy
         return;
       }
+      next = version;
       // Offer it only when every new file is really there. If storing keeps failing (e.g. no space), offer it anyway.
       if ("serviceWorker" in navigator && !await installed(app, scope, version) && ++failed < 4) { setTimeout(check, GAP + 1000); return; }
       if (Date.now() > quietUntil && !box) show("ask");
@@ -102,6 +112,7 @@ function watch(app, scope, synced = async () => true) {
     if (!ok) { sure = false; return show("ask"); }
     if (typed() && !sure) { sure = true; return show("typed"); }    // something was typed while it waited
     document.querySelectorAll(".is-dirty").forEach(el => el.classList.remove("is-dirty"));
+    await useStored(scope, next);
     location.reload();
   }
 

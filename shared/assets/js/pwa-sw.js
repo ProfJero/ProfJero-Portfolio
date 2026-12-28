@@ -66,13 +66,20 @@ async function kept(req, name) {
   } catch (e) { const old = await caches.match(req); if (old) return old; throw e; }
 }
 
+// "Tap to refresh": the next page comes from this version's stored copy, because a server that is still catching up
+// could answer with the old page.
+let fromStore = 0;
+self.addEventListener("message", e => { if (e.data?.use === VERSION) { fromStore = Date.now() + 15000; e.ports[0]?.postMessage("ok"); } });
+const stored = () => caches.open(CACHE).then(c => c.match(SCOPE));
+
 self.addEventListener("fetch", e => {
   const req = e.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url), own = url.origin === self.location.origin;
 
   if (req.mode === "navigate" && own && url.pathname.startsWith(SCOPE)) {
-    e.respondWith(fetch(req).catch(async () => (await caches.open(CACHE).then(c => c.match(SCOPE))) || new Response("<h1>You're offline</h1><p>Reconnect and try again.</p>", { headers: { "content-type": "text/html" } })));
+    const now = Date.now() < fromStore; fromStore = 0;
+    e.respondWith((async () => (now && await stored()) || fetch(req))().catch(async () => (await stored()) || new Response("<h1>You're offline</h1><p>Reconnect and try again.</p>", { headers: { "content-type": "text/html" } })));
   } else if (own && /\.(js|css)$/.test(url.pathname) && url.searchParams.has("b") && !url.pathname.endsWith("/pwa-sw.js")) {
     e.respondWith(code(url.href, url.searchParams.get("b")));
   } else if (own && url.pathname.startsWith("/assets/img/")) {
