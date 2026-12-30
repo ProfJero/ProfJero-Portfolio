@@ -5,7 +5,7 @@
 // scripts/build.mjs leaves this file out of the live site.
 import { DEMO_USER, demoDocs } from "./demo-data.js";
 
-const KEY = "pj_demo_db";
+const KEY = "pj_demo_db2";
 
 export class Timestamp {
   constructor(ms) { this.ms = ms; }

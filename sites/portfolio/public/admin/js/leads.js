@@ -1,13 +1,23 @@
 // Client accounts with no activity ("leads"): the follow-up message, up to two follow-up dates, and the
 // "Student (EduPro)" tag. Kept in /clientFlags/{uid}, which clients can't read. Shared rules: /assets/js/leads.js.
-import { $, fb, esc, can, state, toast, openDialog, closeDialog, firstName, fmtDate } from "./core.js";
-import { activeAccounts, followUpText, interestLabel, MAX_FOLLOW_UPS } from "/assets/js/leads.js";
+import { $, fb, esc, can, state, toast, openDialog, closeDialog, firstName, fmtDate, testData } from "./core.js";
+import { toDate } from "/assets/js/utils.js";
+import { activeAccounts, followUpText, interestLabel, MAX_FOLLOW_UPS, LEAD_HOURS } from "/assets/js/leads.js";
 
 /** Working out who has no activity means looking in all of these, so it needs all their permissions. */
 export const canLeads = () => ["clients", "requests", "invoices", "chat", "messages"].every(can);
 export const STUDENT_BADGE = '<span class="student-badge" title="Left out of leads and client counts"><i class="fa-solid fa-graduation-cap" aria-hidden="true"></i> Student (EduPro)</span>';
 
 const ask = async (c, field, values) => (await fb.getDocs(fb.query(fb.collection(fb.db, c), fb.where(field, "in", values)))).docs.map(d => d.data());
+/** People with no activity, each with its flags. Only their name, contact, interest and sign-up date for someone with just the Leads section. */
+export async function loadLeads() {
+  const list = async c => (await fb.getDocs(fb.collection(fb.db, c))).docs.map(d => ({ id: d.id, ...d.data() }));
+  if (!canLeads()) return withFlags(await list("leads"));
+  const [users, flags, admins, test] = await Promise.all([list("users"), loadFlags(), list("admins").then(l => l.map(a => a.id)).catch(() => []), testData()]);
+  const some = users.filter(u => !flags[u.id]?.student && !test.isTest(u) && !["profjero947@gmail.com", ...admins].includes(String(u.email || "").toLowerCase()) && !((toDate(u.createdAt)?.getTime() || 0) > Date.now() - LEAD_HOURS * 36e5)), active = await activeIds(some);
+  return some.filter(u => !active.has(u.id)).map(u => ({ ...u, flags: flags[u.id] || {} }));
+}
+export const withFlags = list => Promise.all(list.map(async u => ({ ...u, flags: (await fb.getDoc(fb.doc(fb.db, "clientFlags", u.id)).then(s => s.data()).catch(() => null)) || {} })));
 /** Ids of the accounts with any activity. Throws when it can't be checked, so nobody is called a lead by mistake. */
 export const activeIds = users => users.length ? activeAccounts(users, ask) : Promise.resolve(new Set());
 

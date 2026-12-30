@@ -21,7 +21,7 @@ async function setup(extra = {}) {
     VERIFY: async t => { if (t === "none") throw new Error("no"); return { sub: t, email: t === "anon" ? "" : `${t}@example.com`, email_verified: false }; }, ...extra };
   const call = async (path, as = "", origin = HUB, ip = "1") => { const jobs = [], r = await handle(new Request(`${HUB}/api/portal/${path}`, { method: "POST", headers: { Origin: origin, "cf-connecting-ip": ip, ...(as ? { authorization: `Bearer ${as}` } : {}) }, body: "{}" }), env, path, p => jobs.push(p)); await Promise.all(jobs); return { status: r.status, ...await r.json() }; };
   const user = (id, x = {}) => DB.create("users", { name: "Ama Mensah", email: `${id}@example.com`, phone: "", createdAt: ago(1), ...x }, id);
-  const phone = async () => { const d = createECDH("prime256v1"); d.generateKeys(); await DB.create("pushAdmins", { email: "profjero947@gmail.com", owner: true, devices: { aaaaaaaaaaaaaaaaaaaaaaaa: { endpoint: "https://fcm.googleapis.com/x", p256dh: d.getPublicKey("base64url"), auth: randomBytes(16).toString("base64url"), name: "P" } } }, "own"); };
+  const phone = async () => { const d = createECDH("prime256v1"); d.generateKeys(); await DB.create("pushAdmins", { email: "profjero947@gmail.com", owner: true, devices: { aaaaaaaaaaaaaaaaaaaaaaaa: { endpoint: "https://fcm.googleapis.com/x", p256dh: d.getPublicKey("base64url"), auth: randomBytes(16).toString("base64url"), name: "P" } } }, "jfN9Vmp4dcTP4zIiYhGIydqtj252"); };
   return { env, call, user, sms, mail, pushes, phone };
 }
 test("a new account gets one email and one SMS, however often it asks", async () => {
@@ -63,5 +63,5 @@ test("wording", () => {
   const u = { id: "u1", name: "Ama Mensah", email: "ama@example.com", interest: "website" }, m = buildMessage({ user: "a@b.co", fromName: "ProfJero Hub", to: "c@d.co", ...welcomeEmail(u, HUB) });
   const html = Buffer.from(m.split("base64\r\n\r\n")[2].split("--pj")[0], "base64").toString(); for (const x of ["Hello Ama,", "/booking/", "#/orders/new", "#/messages"]) assert.ok(html.includes(x), x);
   assert.equal(firstNameOf({ name: "kwame23", email: "kwame23@x.com" }), ""); assert.equal(firstNameOf({ name: "ama", email: "ama@x.com" }), ""); assert.ok(welcomeSms({ name: "A".repeat(90) }).text.length <= 160);
-  assert.match(leadNotice(u).action.url, /clients\/u1\/follow$/); for (const [k] of [...INTERESTS, [""]]) for (const second of [false, true]) assert.doesNotMatch(followUpText({ ...u, interest: k }, { by: "Benjamin", second }), /undefined|\n\n\n/);
+  assert.match(leadNotice(u).action.url, /leads\/u1\/follow$/); for (const [k] of [...INTERESTS, [""]]) for (const second of [false, true]) assert.doesNotMatch(followUpText({ ...u, interest: k }, { by: "Benjamin", second }), /undefined|\n\n\n/);
 });

@@ -114,9 +114,9 @@ export async function setTestAccount(email, on) {
 export const TEST_BADGE = '<span class="test-badge" title="Left out of revenue, reports and counts"><i class="fa-solid fa-flask" aria-hidden="true"></i> Test</span>';
 
 // ---------- Exports ----------
-/** Super admin only: asks first, records it in the audit log, and only then runs `save`. */
+/** The owner only: asks first, records it in the audit log, and only then runs `save`. */
 export async function exportData(what, count, save) {
-  if (!state.access?.owner) { toast("Only the super admin can export data.", "error"); return false; }
+  if (!state.access?.owner) { toast("Only the owner can export data.", "error"); return false; }
   if (!count) { toast("There is nothing to export yet.", "info"); return false; }
   if (!await confirmDialog(`Export <b>${esc(what)}</b>${typeof count === "number" ? ` (${count.toLocaleString()} record${count === 1 ? "" : "s"})` : ""}? This may contain clients' personal details. The export is recorded in the audit log.`, { title: "Export data", ok: "Export", danger: false })) return false;
   try { await fb.logAction("exported", "export", `Exported ${what}${typeof count === "number" ? ` (${count})` : ""}`); }

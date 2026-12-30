@@ -5,7 +5,7 @@
 // desktop notifications and sound while the admin app is open.
 import { pushOn } from "./push.js";
 import { $, $$, fb, esc, state, testData } from "./core.js";
-import { canLeads, activeIds, followUp } from "./leads.js";
+import { canLeads, activeIds, followUp, withFlags } from "./leads.js";
 import { interestLabel, LEAD_HOURS } from "/assets/js/leads.js";
 import { toDate, timeAgo, orderTitle } from "/assets/js/utils.js";
 
@@ -24,7 +24,7 @@ export const THRESHOLD_FIELDS = [
   { key: "quoteFollowUpDays", area: "requests", label: "Follow up a sent quote after", unit: "days" },
   { key: "invoiceDueDays", area: "invoices", label: "Invoice due soon", unit: "days before due date" },
   { key: "invoiceDraftDays", area: "invoices", label: "Draft invoice not sent after", unit: "days" },
-  { key: "projectDueDays", area: "clients", label: "Client project deadline approaching", unit: "days before" },
+  { key: "projectDueDays", area: "projects", label: "Client project deadline approaching", unit: "days before" },
   { key: "chatReplyMinutes", area: "chat", label: "Client chat waiting for a reply", unit: "minutes" },
   { key: "messageReplyHours", area: "messages", label: "Contact message not handled after", unit: "hours" },
   { key: "reviewPendingDays", area: "clients", label: "Client testimonial waiting for approval", unit: "days" }
@@ -119,8 +119,8 @@ function compute() {
   for (const p of data.projects) {
     if (!p.dueDate || ["completed", "cancelled"].includes(p.status)) continue;
     const due = new Date(`${String(p.dueDate).slice(0, 10)}T23:59`).getTime();
-    if (due < now) add({ id: `pr-${p.id}-late`, level: "danger", icon: "fa-solid fa-bars-progress", area: "clients", title: `Project past its deadline: ${p.title}`, detail: `${p.clientName || p.email || ""} · ${Number(p.progress) || 0}% done · ${days((now - due) / D)} late`, href: `#/clientProjects/${p.id}`, at: due });
-    else if (due - now < t.projectDueDays * D) add({ id: `pr-${p.id}-soon`, level: "warning", icon: "fa-solid fa-bars-progress", area: "clients", title: `Project deadline approaching: ${p.title}`, detail: `Due ${new Date(due).toLocaleDateString("en-GB")} · ${Number(p.progress) || 0}% done`, href: `#/clientProjects/${p.id}`, at: due });
+    if (due < now) add({ id: `pr-${p.id}-late`, level: "danger", icon: "fa-solid fa-bars-progress", area: "projects", title: `Project past its deadline: ${p.title}`, detail: `${p.clientName || p.email || ""} · ${Number(p.progress) || 0}% done · ${days((now - due) / D)} late`, href: `#/clientProjects/${p.id}`, at: due });
+    else if (due - now < t.projectDueDays * D) add({ id: `pr-${p.id}-soon`, level: "warning", icon: "fa-solid fa-bars-progress", area: "projects", title: `Project deadline approaching: ${p.title}`, detail: `Due ${new Date(due).toLocaleDateString("en-GB")} · ${Number(p.progress) || 0}% done`, href: `#/clientProjects/${p.id}`, at: due });
   }
   for (const th of data.threads) {
     const last = toDate(th.lastAt)?.getTime() || now;
@@ -140,7 +140,7 @@ function compute() {
     if (now - at > t.reviewPendingDays * D) add({ id: `rv-${r.id}-${at}`, level: "info", icon: "fa-regular fa-star", area: "clients", title: `Approve ${r.name}'s testimonial`, detail: `Waiting ${days((now - at) / D)}`, href: "#/reviews", at });
   }
   for (const u of dueSignups(now)) if (busy.get(u.id) === false)
-    add({ id: `ld-${u.id}`, level: "warning", tag: "New", icon: "fa-solid fa-user-plus", area: "clients", title: `New sign-up, no activity yet: ${u.name || u.email}`, detail: `${u.interest ? `Interested in: ${interestLabel(u.interest)}` : "No interest chosen"} · signed up ${timeAgo(u.createdAt)}`, href: `#/clients/${u.id}`, follow: u.id, at: toDate(u.createdAt).getTime() });
+    add({ id: `ld-${u.id}`, level: "warning", tag: "New", icon: "fa-solid fa-user-plus", area: "clients", title: `New sign-up, no activity yet: ${u.name || u.email}`, detail: `${u.interest ? `Interested in: ${interestLabel(u.interest)}` : "No interest chosen"} · signed up ${timeAgo(u.createdAt)}`, href: `#/leads/${u.id}`, follow: u.id, at: toDate(u.createdAt).getTime() });
   if (source) for (const a of source()) add(a);
   const d = dismissed(), rank = { danger: 0, warning: 1, info: 2 };
   return out.filter(a => !(d[a.id] > now)).sort((a, b) => rank[a.level] - rank[b.level] || a.at - b.at);
@@ -155,7 +155,7 @@ function dueSignups(now = Date.now()) {
   });
 }
 async function lookUp() {
-  if (looking) return; const now = Date.now(), again = now - looked > 30 * M, some = dueSignups(now).filter(u => busy.get(u.id) !== true && (again || !busy.has(u.id)));
+  if (looking || !canLeads()) return; const now = Date.now(), again = now - looked > 30 * M, some = dueSignups(now).filter(u => busy.get(u.id) !== true && (again || !busy.has(u.id)));
   if (!some.length) return; looking = true;
   try { const active = await activeIds(some); some.forEach(u => busy.set(u.id, active.has(u.id))); if (again) looked = now; } catch (e) { console.warn("[leads]", e.message); looked = now; } finally { looking = false; }
   recompute();
@@ -262,15 +262,18 @@ export async function startAlerts(opts = {}) {
   }
   if (can("invoices")) watch("invoices", fb.query(col("invoices"), fb.where("status", "in", ["draft", "sent", "partial"])));
   if (can("invoices")) watch("payments", fb.query(col("payments"), fb.where("bell", "==", true)));
-  if (can("clients")) {
-    watch("projects", col("clientProjects"));
-    watch("reviews", fb.query(col("reviews"), fb.where("status", "==", "pending")));
-  }
+  if (can("projects")) watch("projects", col("clientProjects"));
+  if (can("clients")) watch("reviews", fb.query(col("reviews"), fb.where("status", "==", "pending")));
   if (canLeads()) {
     staff = ["profjero947@gmail.com", ...await fb.getDocs(col("admins")).then(s => s.docs.map(d => d.id.toLowerCase())).catch(() => [])];
     watch("flags", col("clientFlags"));
     watch("signups", fb.query(col("users"), fb.where("createdAt", ">=", fb.Timestamp.fromMillis(Date.now() - 14 * D))));
   }
+  // Only the Leads section: the server's short list, where everyone is already known to have no activity.
+  else if (can("leads")) unsubs.push(fb.onSnapshot(col("leads"), async s => {
+    const some = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(u => Date.now() - (toDate(u.createdAt)?.getTime() || 0) < 14 * D);
+    const f = await withFlags(some); some.forEach(u => busy.set(u.id, false)); data.flags = f.map(u => ({ id: u.id, ...u.flags })); data.signups = some; recompute();
+  }, () => { }));
   if (can("chat")) watch("threads", fb.query(col("threads"), fb.where("unreadAdmin", ">", 0)));
   if (can("messages")) watch("messages", fb.query(col("messages"), fb.where("status", "==", "new")));
   if (state.access.owner) watch("signins", fb.query(col("signinAlerts"), fb.where("bell", "==", true)));

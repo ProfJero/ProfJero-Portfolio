@@ -65,7 +65,7 @@ export async function render(view, { params = [] }) {
 
 const studioOptions = cur => `<option value="">Work it out from the items</option>${Object.entries(STUDIOS).map(([k, l]) => `<option value="${k}"${cur === k ? " selected" : ""}>${k === "other" ? "Other" : l}</option>`).join("")}`;
 
-/** The super admin asked for the GH₵ 1 live payment test to be marked as test. Done once, on the live admin only, unless it has already been decided. */
+/** The owner asked for the GH₵ 1 live payment test to be marked as test. Done once, on the live admin only, unless it has already been decided. */
 export async function markTestInvoiceOnce() {
   if (location.hostname !== "profjero.pages.dev") return;
   try {

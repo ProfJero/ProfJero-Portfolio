@@ -59,7 +59,7 @@ export async function pushCard(box) {
     : can1 === "blocked" ? '<div class="callout warn"><i class="fa-solid fa-bell-slash" aria-hidden="true"></i><div><b>Notifications are blocked for this site.</b> Open the site settings (the icon beside the web address, or your phone\'s Settings for the installed app), allow notifications, then refresh this page.</div></div>'
     : can1 === "old" ? '<div class="callout warn"><i class="fa-solid fa-circle-info" aria-hidden="true"></i><div>This browser can\'t receive notifications. Use Chrome on Android, or an iPhone with iOS 16.4 or later.</div></div>'
     : '<p class="small">Get a notification on this device as soon as something happens, even when the admin is closed.</p><button type="button" class="btn btn-primary" data-on><i class="fa-regular fa-bell" aria-hidden="true"></i> Turn on notifications</button>';
-  const types = PUSH_TYPES.filter(t => t.area === "finance" ? state.access.finance : can(t.area)), any = s.devices.length > 0;
+  const types = PUSH_TYPES.filter(t => t.area === "finance" ? state.access.finance : t.area === "owner" ? state.access.owner : [t.area].flat().some(can)), any = s.devices.length > 0;
   box.innerHTML = `${status}
     ${any ? `<form class="push-form" novalidate>
       <fieldset><legend>Tell me about</legend>${types.map(t => `<label class="switch"><input type="checkbox" name="t-${t.key}" ${s.types[t.key] ? "checked" : ""}><span class="track"></span><span>${esc(t.label)}${t.urgent ? ' <span class="push-urgent">Urgent</span>' : ""}</span></label>`).join("")}
@@ -99,7 +99,7 @@ export async function pushCard(box) {
   };
 }
 
-/** Before the secret exists: only the super admin can do something about it. */
+/** Before the secret exists: only the owner can do something about it. */
 function setUp(box) {
   if (!state.access.owner) { box.innerHTML = '<p class="muted small">Push notifications aren\'t set up yet.</p>'; return; }
   box.innerHTML = `<p class="small">One secret is needed in Cloudflare first. The key is made in this browser and isn't sent anywhere.</p>

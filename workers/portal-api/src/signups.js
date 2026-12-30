@@ -29,7 +29,9 @@ export async function sendWelcome(env, store, u, { owner, send }) {
 
 /** From the timer, once an hour (in the second quarter, so it doesn't share the busy first one). */
 export async function signUps(env, store, { owner, send }) {
-  const t = at(env), minute = new Date(t).getUTCMinutes(); if (minute < 15 || minute >= 30) return "";
+  const t = at(env), minute = new Date(t).getUTCMinutes();
+  if (minute >= 30 && minute < 45) return await leadsList(env, store, owner);
+  if (minute < 15 || minute >= 30) return "";
   const between = (from, to) => store.query("users", [["createdAt", ">=", new Date(t - from)], ["createdAt", "<=", new Date(t - to)]], { orderBy: ["createdAt", "asc"], limit: 25 });
   const notYet = async (list, kind) => { const seen = await store.getAll(list.map(u => `jobs/${kind}_${u.id}`)); return list.filter(u => !seen.has(`jobs/${kind}_${u.id}`)); };
   const done = [];
@@ -42,6 +44,7 @@ export async function signUps(env, store, { owner, send }) {
     const tests = known.get("private/testAccounts")?.emails || [], active = await activeAccounts(due, (c, f, values) => store.query(c, [[f, "in", values]], { limit: 200 }));
     for (const u of due) {
       const flags = known.get(`clientFlags/${u.id}`) || {}, skip = active.has(u.id) || flags.student || flags.followUps?.length || tests.includes(low(u)) || low(u) === owner || known.has(`admins/${low(u)}`);
+      if (!active.has(u.id) && !flags.student && !tests.includes(low(u)) && low(u) !== owner && !known.has(`admins/${low(u)}`)) await store.set(`leads/${u.id}`, leadRecord(u));
       const r = skip ? "active" : await announce(env, store, leadNotice(u)); if (r === "failed") continue;
       await store.create("jobs", { at: now() }, `lead_${u.id}`).catch(e => { if (!taken(e)) throw e; });
       if (/sent|held/.test(r)) done.push("lead");
@@ -49,8 +52,36 @@ export async function signUps(env, store, { owner, send }) {
   }
   return done.join(", ");
 }
+/** All that someone with only the Leads section ever sees of an account. */
+const leadRecord = u => ({ name: String(u.name || "").slice(0, 100), email: String(u.email || "").slice(0, 150), phone: String(u.phone || "").slice(0, 30), interest: String(u.interest || ""), createdAt: new Date(u.createdAt) });
+/**
+ * Keeps /leads right, 30 accounts an hour, with a new round at most every 2 hours: adds who still has no activity, and takes
+ * off who has been in touch, was tagged as a student, or changed. New activity also takes someone off at once (dropLead).
+ */
+async function leadsList(env, store, owner) {
+  if (!(await store.query("admins", [["perms.leads", "==", true]], { limit: 1 })).length) return "";   // nobody has that section: nothing to keep
+  const cursor = (await store.get("jobs/leadsList"))?.after || ""; if (!cursor && new Date(at(env)).getUTCHours() % 2) return "";
+  const until = new Date(at(env) - LEAD_HOURS * H), low = u => String(u.email || "").toLowerCase(), STEP = 30;
+  const some = await store.query("users", [["createdAt", "<=", until], ...(cursor ? [["createdAt", ">", new Date(cursor)]] : [])], { orderBy: ["createdAt", "asc"], limit: STEP });
+  const writes = [];
+  if (some.length) {
+    const [known, active] = await Promise.all([store.getAll(["private/testAccounts", ...some.flatMap(u => [`clientFlags/${u.id}`, `leads/${u.id}`]), ...new Set(some.map(low).filter(Boolean).map(e => `admins/${e}`))]), activeAccounts(some, (c, f, values) => store.query(c, [[f, "in", values]], { limit: 300, select: ["uid", "email", "service", "lastAt"] }))]);
+    const tests = known.get("private/testAccounts")?.emails || [], same = (a, b) => ["name", "email", "phone", "interest"].every(k => a[k] === b[k]);
+    for (const u of some) {
+      const old = known.get(`leads/${u.id}`), lead = !active.has(u.id) && !known.get(`clientFlags/${u.id}`)?.student && !tests.includes(low(u)) && low(u) !== owner && !known.has(`admins/${low(u)}`);
+      if (lead && !(old && same(old, leadRecord(u)))) writes.push({ path: `leads/${u.id}`, data: leadRecord(u) });
+      if (!lead && old) writes.push({ delete: `leads/${u.id}` });
+    }
+  }
+  const after = some.length < STEP ? "" : some.at(-1).createdAt;
+  if (after !== cursor) writes.push({ path: "jobs/leadsList", data: { after, at: now() } });
+  if (writes.length) await store.commit(writes);
+  return writes.some(w => w.path?.startsWith("leads/") || w.delete) ? "leads list" : "";
+}
+/** Someone has been in touch: off the list straight away. */
+export const dropLead = (store, uid) => store.commit([{ delete: `leads/${uid}` }]).catch(e => console.error("[leads]", e.message));
 export const leadNotice = u => ({
   type: "leads", key: `users/${u.id}/no-activity`, title: `New sign-up, no activity yet: ${firstNameOf(u) ? u.name : u.email}`,
-  body: `${u.interest ? `Interested in: ${interestLabel(u.interest)}` : "No interest chosen"} · signed up 2 days ago`, url: `/admin/#/clients/${u.id}`,
-  action: { title: "Follow up on WhatsApp", url: `/admin/#/clients/${u.id}/follow` }
+  body: `${u.interest ? `Interested in: ${interestLabel(u.interest)}` : "No interest chosen"} · signed up 2 days ago`, url: `/admin/#/leads/${u.id}`,
+  action: { title: "Follow up on WhatsApp", url: `/admin/#/leads/${u.id}/follow` }
 });

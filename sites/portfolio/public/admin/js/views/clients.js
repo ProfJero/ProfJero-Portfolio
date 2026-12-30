@@ -1,5 +1,5 @@
 // Admin: client-portal accounts with their bookings, quotes, projects and chat.
-import { $, fb, esc, fmtDate, emptyState, downloadCsv, exportData, canExport, testData, setTestAccount, TEST_BADGE, toast } from "../core.js";
+import { $, can, fb, esc, fmtDate, emptyState, downloadCsv, exportData, canExport, testData, setTestAccount, TEST_BADGE, toast } from "../core.js";
 import { timeAgo, initials, hueFrom, orderTitle, toDate } from "/assets/js/utils.js";
 import { interestLabel, LEAD_HOURS } from "/assets/js/leads.js";
 import { canLeads, activeIds, loadFlags, setStudent, ticks, tick, followUp, STUDENT_BADGE } from "../leads.js";
@@ -33,7 +33,7 @@ export async function render(view, { params }) {
   view.innerHTML = `
     <div class="toolbar"><label class="search"><i class="fa-solid fa-magnifying-glass"></i><input id="cl-q" type="search" placeholder="Search clients…"></label>
       <span class="muted small">${real.users} account${real.users === 1 ? "" : "s"} · ${real.guests} guest${real.guests === 1 ? "" : "s"}${students().length || tests ? ` · not counted: ${[students().length ? `${students().length} student${students().length === 1 ? "" : "s"}` : "", tests ? `${tests} test` : ""].filter(Boolean).join(", ")}` : ""}</span><span class="spacer"></span>
-      <a class="btn btn-primary btn-sm" href="#/clientProjects"><i class="fa-solid fa-plus"></i> New client project</a>
+      <a class="btn btn-primary btn-sm" href="#/clientProjects" ${can("projects") ? "" : "hidden"}><i class="fa-solid fa-plus"></i> New client project</a>
       ${canExport() ? '<button class="btn btn-ghost btn-sm" id="cl-csv"><i class="fa-solid fa-file-csv"></i> Export</button>' : ""}</div>
     <div class="ld-bar"><div class="pill-tabs" id="cl-tabs" role="group" aria-label="Show"></div>
       <label class="ld-sort" id="cl-sort" hidden>Sign-up date <select class="input"><option value="new">Newest first</option><option value="old">Oldest first</option></select></label></div>

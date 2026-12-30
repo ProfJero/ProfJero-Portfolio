@@ -3,7 +3,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
   initializeFirestore, getFirestore,
-  persistentLocalCache, persistentMultipleTabManager, connectFirestoreEmulator,
+  persistentLocalCache, persistentMultipleTabManager, memoryLocalCache, terminate, clearIndexedDbPersistence, connectFirestoreEmulator,
   collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
   query, where, orderBy, limit, writeBatch, increment, serverTimestamp,
   Timestamp, onSnapshot, collectionGroup, getCountFromServer, runTransaction, arrayUnion, deleteField, waitForPendingWrites
@@ -33,6 +33,9 @@ try {
 // fallback MUST use getFirestore() to reuse that instance. Calling
 // initializeFirestore() a second time with different options always throws
 // "initializeFirestore() has already been called with different options".
+// The admin keeps an offline copy only on the owner's own devices (admin/js/device.js).
+let keep = true;
+try { keep = !/^\/admin(\/|$)/.test(location.pathname) || localStorage.getItem("pj_owner_device") === "1"; } catch { keep = false; }
 let db;
 if (useEmulator) {
   try {
@@ -44,7 +47,7 @@ if (useEmulator) {
 } else {
   try {
     db = initializeFirestore(app, {
-      localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+      localCache: keep ? persistentLocalCache({ tabManager: persistentMultipleTabManager() }) : memoryLocalCache()
     });
   } catch {
     db = getFirestore(app);
@@ -72,7 +75,7 @@ export function startAnalytics() {
 export {
   collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
   query, where, orderBy, limit, writeBatch, increment, serverTimestamp,
-  Timestamp, onSnapshot, collectionGroup, getCountFromServer, runTransaction, arrayUnion, deleteField, waitForPendingWrites,
+  Timestamp, onSnapshot, collectionGroup, getCountFromServer, runTransaction, arrayUnion, deleteField, waitForPendingWrites, terminate, clearIndexedDbPersistence,
   onAuthStateChanged, signInAnonymously, signInWithPopup, GoogleAuthProvider,
   signInWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail,
   signOut, updateProfile, createUserWithEmailAndPassword, updatePassword,

@@ -70,7 +70,14 @@ export function demoDocs(ts) {
   log("l4", 71, "exported", "export", "", "Exported the client list (5)");
   out["auditLog/a1"] = { at: new Date(now - DAY).toISOString(), by: "Paystack", invoice: "inv_DemoPartPaid00000001", number: "INV-SAMPLE", text: "Online payment of GH₵ 2,250.00 confirmed" };
   out["signinAlerts/s1"] = { kind: "failed", email: DEMO_USER.email, count: 4, lastAt: new Date(now - 3 * 36e5).toISOString(), country: "GH", bell: true };
-  out["admins/helper@example.com"] = { name: "Sample Helper", role: "support", perms: { requests: true, chat: true }, createdAt: at(-30) };
+  // Team & access: `sample` stands for what the server would say about each sign-in.
+  const person = (email, name, role, areas, days, sample) => { out[`admins/${email}`] = { name, role, perms: Object.fromEntries(areas.map(a => [a, true])), createdAt: at(-days), sample }; };
+  person("ama@example.com", "Ama Sample", "custom", ["leads", "visits", "blog", "coteachers"], 12, { twoStep: true, last: now - 3 * 36e5 });
+  person("kojo@example.com", "Kojo Example", "accounts", ["invoices", "clients"], 40, { twoStep: true, last: now - 26 * 36e5 }); out["admins/kojo@example.com"].perms.projects = false;
+  person("helper@example.com", "Sample Helper", "support", ["requests", "chat", "messages"], 30, { twoStep: false, last: 0 });
+  out["hqAccess/kojo@example.com"] = { name: "Kojo Example", businesses: ["hub"], level: "view", business: true, personal: false, alerts: false, until: on(180), grantedAt: new Date(now - 5 * DAY).toISOString(), grantedBy: DEMO_USER.email, firstVisit: new Date(now - 4 * DAY).toISOString(), lastVisit: new Date(now - DAY).toISOString() };
+  log("l5", 120, "access", "hqAccess", "kojo@example.com", "HQ access given: Kojo Example (kojo@example.com). Hub · view only · Business Finance summary");
+  for (const [k, v] of Object.entries(out)) if (/^users\/demo-new[0-3]$/.test(k) && v.createdAt.ms < now - 2 * DAY) out[k.replace("users", "leads")] = { name: v.name, email: v.email, phone: v.phone, interest: v.interest || "", createdAt: v.createdAt };
   out["private/security"] = { requireMfa: false, idleMinutes: 30 };
   // ---------- Finance: made-up amounts. Totals are worked out from the entries, as the admin does. ----------
   const F = `finance/${FINANCE_UID}`, entries = [], start = on(-160), D = DEFAULT_PCT, thisMonth = on(0).slice(0, 7), mon = n => addMonths(`${thisMonth}-01`, n).slice(0, 7), later = (m, d) => `${m}-${String(d).padStart(2, "0")}`;

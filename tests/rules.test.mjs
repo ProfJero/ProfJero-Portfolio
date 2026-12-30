@@ -15,7 +15,8 @@ const env = await initializeTestEnvironment({
   firestore: { rules: readFileSync(new URL("../firestore.rules", import.meta.url), "utf8"), host: "127.0.0.1", port: Number(process.env.RULES_PORT) || 8080 }
 });
 
-const owner = env.authenticatedContext("owner", { email: "profjero947@gmail.com", email_verified: true }).firestore();
+const NOW = () => Math.floor(Date.now() / 1000);
+const owner = env.authenticatedContext(F.FINANCE_UID, { email: "profjero947@gmail.com", email_verified: true, auth_time: NOW() }).firestore();
 const fakeOwner = env.authenticatedContext("fake", { email: "profjero947@gmail.com", email_verified: false }).firestore();
 const alice = env.authenticatedContext("alice").firestore();
 const bob = env.authenticatedContext("bob").firestore();
@@ -78,7 +79,7 @@ await t("anonymous (no auth) cannot comment", () => assertFails(comment(anon, "x
 await t("cannot impersonate uid", () => assertFails(comment(bob, "alice", "c3")));
 await t("visitor cannot fake author badge", () => assertFails(comment(bob, "bob", "c4", { isAuthor: true })));
 await t("visitor cannot pre-like / pin", () => assertFails(comment(bob, "bob", "c5", { likes: 99 })));
-await t("owner can post as author", () => assertSucceeds(comment(owner, "owner", "c6", { isAuthor: true })));
+await t("owner can post as author", () => assertSucceeds(comment(owner, F.FINANCE_UID, "c6", { isAuthor: true })));
 await t("bump commentCount without comment denied", () => assertFails(updateDoc(doc(bob, "posts/hello"), { commentCount: increment(1), lastCommentId: "nope" })));
 await t("bob cannot delete alice's comment", () => assertFails(deleteDoc(doc(bob, "posts/hello/comments/c1"))));
 await t("bob cannot pin", () => assertFails(updateDoc(doc(bob, "posts/hello/comments/c1"), { pinned: true })));
@@ -212,7 +213,7 @@ await t("blog admin cannot edit pricing/settings", () => assertFails(setDoc(doc(
 await t("blog admin cannot read contact messages", () => assertFails(getDoc(doc(writer, "messages/m1"))));
 await t("blog admin cannot confirm bookings", () => assertFails(updateDoc(doc(writer, "bookings/PJB7K2M9QX"), { status: "confirmed" })));
 await t("blog admin cannot create invoices", () => assertFails(setDoc(doc(writer, "invoices/abcdefghijklmnopqrstu"), { status: "draft" })));
-await t("blog admin can read client list (for pickers)", () => assertSucceeds(getDoc(doc(writer, "users/alice"))));
+await t("blog admin cannot read client accounts", () => assertFails(getDoc(doc(writer, "users/alice"))));
 await t("admin may rename self", () => assertSucceeds(updateDoc(doc(writer, "admins/writer@gmail.com"), { name: "Ama Writer" })));
 await t("admin cannot grant self permissions", () => assertFails(updateDoc(doc(writer, "admins/writer@gmail.com"), { perms: { blog: true, settings: true } })));
 await t("disabled admin loses access", async () => {
@@ -312,7 +313,7 @@ await t("oversized photo rejected", () => assertFails(setDoc(doc(alice, "users/a
 
 console.log("Admin portal: audit log, test data, top pages and two-step sign-in");
 const log = (by, o = {}) => ({ by, ts: serverTimestamp(), action: "edited", area: "invoices", record: "x", label: "Invoice INV-1", text: "Invoice INV-1 edited", changes: [{ field: "a", from: "1", to: "2" }], ...o });
-const OWNER = "profjero947@gmail.com", ownerCode = env.authenticatedContext("owner", { email: OWNER, email_verified: true, firebase: { sign_in_second_factor: "totp" } }).firestore();
+const OWNER = "profjero947@gmail.com", ownerCode = env.authenticatedContext(F.FINANCE_UID, { email: OWNER, email_verified: true, auth_time: NOW(), firebase: { sign_in_second_factor: "totp" } }).firestore();
 const deskCode = env.authenticatedContext("desk", { ...{ email: "desk@gmail.com", email_verified: true }, firebase: { sign_in_second_factor: "totp" } }).firestore();
 await t("a change and its log entry are saved together", () => assertSucceeds((() => { const b = writeBatch(owner); b.set(doc(owner, "products/p9"), { name: "Mug" }); b.set(doc(owner, "adminLog/l1"), log(OWNER, { area: "products" })); return b.commit(); })()));
 await t("an admin logs under their own name", () => assertSucceeds(setDoc(doc(desk, "adminLog/l2"), log("desk@gmail.com"))));
@@ -320,7 +321,7 @@ await t("an admin cannot log as someone else", () => assertFails(setDoc(doc(desk
 await t("an admin cannot choose the time", () => assertFails(setDoc(doc(desk, "adminLog/l3"), log("desk@gmail.com", { ts: new Date(2020, 1, 1) }))));
 await t("no unknown fields and no huge entries", async () => { await assertFails(setDoc(doc(desk, "adminLog/l3"), log("desk@gmail.com", { extra: 1 }))); await assertFails(setDoc(doc(desk, "adminLog/l3"), log("desk@gmail.com", { changes: Array(41).fill({}) }))); });
 for (const [who, db] of [["client", alice], ["visitor", anon]]) await t(`${who} cannot write or read the log`, async () => { await assertFails(setDoc(doc(db, "adminLog/l4"), log("a@x.com"))); await assertFails(getDoc(doc(db, "adminLog/l1"))); });
-await t("only the super admin reads the log", async () => { await assertSucceeds(getDocs(query(collection(owner, "adminLog"), orderBy("ts", "desc")))); await assertFails(getDoc(doc(desk, "adminLog/l2"))); });
+await t("only the owner reads the log", async () => { await assertSucceeds(getDocs(query(collection(owner, "adminLog"), orderBy("ts", "desc")))); await assertFails(getDoc(doc(desk, "adminLog/l2"))); });
 await t("nobody edits or deletes an entry, not even the owner", async () => { for (const [d, id] of [[owner, "l1"], [desk, "l2"]]) { await assertFails(updateDoc(doc(d, "adminLog/" + id), { text: "x" })); await assertFails(deleteDoc(doc(d, "adminLog/" + id))); } });
 await t("test accounts: client managers and settings admins only", async () => { await assertSucceeds(setDoc(doc(owner, "private/testAccounts"), { emails: ["me@x.co"] })); await assertFails(setDoc(doc(desk, "private/testAccounts"), { emails: [] })); await assertFails(getDoc(doc(alice, "private/testAccounts"))); });
 await t("the admin's own save code writes the change and its log entry", async () => {
@@ -340,17 +341,59 @@ const month = new Date().toISOString().slice(0, 7), page = (path, o = {}) => ({ 
 await t("a page visit is counted", async () => { const r = doc(anon, `stats_pages/${month}_hub_~blog~my-post`); await assertSucceeds(setDoc(r, page("/blog/my-post"), { merge: true })); await assertSucceeds(setDoc(r, page("/blog/my-post"), { merge: true })); await assertSucceeds(setDoc(doc(anon, `stats_pages/${month}_hub_~`), page("/"), { merge: true })); });
 await t("page counters cannot be faked", async () => { const r = `stats_pages/${month}_hub_~a`; await assertFails(setDoc(doc(anon, r), page("/a", { visits: 500 }))); await assertFails(setDoc(doc(anon, r), page("/b"))); await assertFails(setDoc(doc(anon, r), page("/a", { site: "x" }))); await assertFails(setDoc(doc(anon, r), page("/a", { note: "x" }))); await assertFails(setDoc(doc(anon, `stats_pages/${month}_hub_~blog~my-post`), { visits: 900 }, { merge: true })); await assertFails(getDoc(doc(anon, `stats_pages/${month}_hub_~`))); });
 await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), "signinAlerts/s1"), { email: OWNER, count: 3, bell: true }); await setDoc(doc(c.firestore(), "adminSecurity/owner"), { codes: ["x"] }); await setDoc(doc(c.firestore(), "signinLimits/a"), { n: 1 }); });
-await t("sign-in alerts: the super admin reads and clears them, nothing else", async () => { await assertSucceeds(getDocs(query(collection(owner, "signinAlerts"), where("bell", "==", true)))); await assertSucceeds(updateDoc(doc(owner, "signinAlerts/s1"), { bell: false })); await assertFails(updateDoc(doc(owner, "signinAlerts/s1"), { count: 0 })); await assertFails(getDoc(doc(desk, "signinAlerts/s1"))); });
-for (const c of ["adminSecurity/owner", "signinLimits/a", "pushAdmins/owner", "pushLog/a", "pushClients/alice", "pushDevices/a"]) await t(`${c} is closed to everyone`, async () => { await assertFails(getDoc(doc(ownerCode, c))); await assertFails(setDoc(doc(ownerCode, c), { a: 1 })); });
+await t("sign-in alerts: the owner reads and clears them, nothing else", async () => { await assertSucceeds(getDocs(query(collection(owner, "signinAlerts"), where("bell", "==", true)))); await assertSucceeds(updateDoc(doc(owner, "signinAlerts/s1"), { bell: false })); await assertFails(updateDoc(doc(owner, "signinAlerts/s1"), { count: 0 })); await assertFails(getDoc(doc(desk, "signinAlerts/s1"))); });
+for (const c of ["adminSecurity/owner", "signinLimits/a", "pushAdmins/owner", "hqData/snapshot", "pushLog/a", "pushClients/alice", "pushDevices/a"]) await t(`${c} is closed to everyone`, async () => { await assertFails(getDoc(doc(ownerCode, c))); await assertFails(setDoc(doc(ownerCode, c), { a: 1 })); });
 const sec = o => ({ requireMfa: false, idleMinutes: 30, updatedAt: serverTimestamp(), updatedBy: OWNER, ...o });
-await t("sign-in security: super admin only, with sensible values", async () => { await assertSucceeds(setDoc(doc(owner, "private/security"), sec())); await assertFails(setDoc(doc(desk, "private/security"), sec())); await assertFails(setDoc(doc(owner, "private/security"), sec({ idleMinutes: 1 }))); await assertFails(deleteDoc(doc(owner, "private/security"))); });
+await t("sign-in security: owner only, with sensible values", async () => { await assertSucceeds(setDoc(doc(owner, "private/security"), sec())); await assertFails(setDoc(doc(desk, "private/security"), sec())); await assertFails(setDoc(doc(owner, "private/security"), sec({ idleMinutes: 1 }))); await assertFails(deleteDoc(doc(owner, "private/security"))); });
 await t("two-step can't be required by someone who hasn't used a code (no lock-out)", () => assertFails(setDoc(doc(owner, "private/security"), sec({ requireMfa: true }))));
-await t("the super admin requires it after using a code", () => assertSucceeds(setDoc(doc(ownerCode, "private/security"), sec({ requireMfa: true }))));
+await t("the owner requires it after using a code", () => assertSucceeds(setDoc(doc(ownerCode, "private/security"), sec({ requireMfa: true }))));
 await t("then a sign-in without a code has no admin access", async () => { for (const d of [owner, desk]) { await assertFails(getDocs(collection(d, "bookings"))); await assertFails(setDoc(doc(d, "adminLog/l9"), log(d === owner ? OWNER : "desk@gmail.com"))); } await assertFails(setDoc(doc(owner, "settings/site"), { name: "x" }, { merge: true })); await assertFails(setDoc(doc(owner, "private/security"), sec())); await assertFails(getDocs(collection(owner, "invoices"))); });
 await t("but can still see that it is required, and their own admin record", async () => { await assertSucceeds(getDoc(doc(owner, "private/security"))); await assertSucceeds(getDoc(doc(desk, "private/security"))); await assertSucceeds(getDoc(doc(desk, "admins/desk@gmail.com"))); await assertFails(getDoc(doc(alice, "private/security"))); });
 await t("and with a code everything works", async () => { await assertSucceeds(getDocs(collection(ownerCode, "invoices"))); await assertSucceeds(getDocs(collection(deskCode, "bookings"))); await assertSucceeds(setDoc(doc(deskCode, "adminLog/l9"), log("desk@gmail.com"))); });
 await t("visitors and clients are unaffected", async () => { await assertSucceeds(getDoc(doc(anon, "settings/site"))); await assertSucceeds(getDoc(doc(alice, "users/alice"))); });
 await t("it can be turned off again by someone with a code", () => assertSucceeds(setDoc(doc(ownerCode, "private/security"), sec())));
+
+await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), "private/security"), { requireMfa: false, idleMinutes: 30 }));
+
+console.log("Team & access: each person opens only their sections");
+{
+  const E = "@team.example", person = id => env.authenticatedContext(id, { email: id + E, email_verified: true, auth_time: NOW() }).firestore(), all = p => Object.fromEntries(p.map(k => [k, true]));
+  const TEAM = {
+    helper: { role: "custom", perms: all(["leads", "visits", "blog", "coteachers"]) }, coteacher: { role: "custom", perms: { coteachers: true } }, viewer: { role: "custom", perms: { visits: true } }, nothing: { role: "custom", perms: {} },
+    old: { role: "custom", perms: { clients: true } }, split: { role: "custom", perms: { clients: true, projects: false } }, builder: { role: "custom", perms: { projects: true } }, books: { role: "custom", perms: { invoices: true } }, bookings: { role: "custom", perms: { requests: true } },
+    talk: { role: "custom", perms: { chat: true } }, inbox: { role: "custom", perms: { messages: true } }, site: { role: "custom", perms: { portfolio: true } }, sets: { role: "custom", perms: { settings: true } }, full: { role: "full" }, paused: { role: "full", disabled: true } };
+  await env.withSecurityRulesDisabled(async c => { const d = c.firestore(), put = (p, v) => setDoc(doc(d, p), v);
+    for (const [id, r] of Object.entries(TEAM)) await put(`admins/${id}${E}`, { name: id, ...r });
+    for (const [p, v] of Object.entries({ "users/zed": { name: "Zed", email: "zed@example.com" }, "clientProjects/zp": { uid: "zed", title: "x" }, "invoices/zzzzzzzzzzzzzzzzzzzzz": { uid: "zed", status: "draft" }, "bookings/ZB": { uid: "zed" }, "orders/ZO": { uid: "zed" }, "threads/zed": { uid: "zed" }, "messages/zm": { name: "Z" }, "subscribers/zs": { email: "z@example.com" },
+      "stats_daily/2027-01-01": { visits: 1 }, "stats_pages/2027-01_hub_~": { visits: 1 }, "clientFlags/zed": { name: "Zed", student: false, followUps: [] }, "leads/zed": { name: "Zed", email: "zed@example.com" }, "clientFlags/far": { name: "Far", student: true, followUps: [] }, "media/zz": { url: "x" }, "private/integrations": { enc: 1 }, "private/vault": { k: 1 }, "private/chat": { a: 1 }, "private/alerts": { a: 1 }, "private/testAccounts": { emails: [] },
+      [`hqAccess/books${E}`]: { businesses: ["hub"] }, "hqLog/a": { a: 1 }, "hqData/snapshot": { a: 1 }, "payments/PZ": { invoice: "z" }, "auditLog/z": { a: 1 }, "staffNotes/bookings_ZB": { note: "x" } })) await put(p, v); });
+  const READS = {   // who may read what. Everyone not named is refused.
+    "users/zed": ["old", "split", "builder", "books", "full"], "clientProjects/zp": ["old", "builder", "full"], "invoices/zzzzzzzzzzzzzzzzzzzzz": ["books", "full"], "threads/zed": ["talk", "full"], "messages/zm": ["inbox", "full"],
+    "stats_daily/2027-01-01": ["helper", "viewer", "full"], "stats_pages/2027-01_hub_~": ["helper", "viewer", "full"], "stats/site": ["helper", "viewer", "full"], "leads/zed": ["helper", "old", "split", "full"], "clientFlags/zed": ["helper", "old", "split", "full"], "clientFlags/far": ["old", "split", "full"], "media/zz": ["helper", "old", "builder", "site", "sets", "full"],
+    "private/integrations": ["helper", "old", "builder", "site", "sets", "full"], "private/vault": ["helper", "old", "builder", "site", "sets", "full"], "private/chat": ["talk", "sets", "full"], "private/testAccounts": ["old", "split", "books", "bookings", "sets", "full"], "private/alerts": Object.keys(TEAM).filter(k => k !== "paused"),
+    "payments/PZ": ["books", "full"], [`hqAccess/books${E}`]: [], "hqLog/a": [], "hqData/snapshot": [], [`admins/full${E}`]: ["full"], [`finance/${F.FINANCE_UID}`]: [], [`finance/${F.FINANCE_UID}/entries/a`]: [] };
+  for (const id of Object.keys(TEAM)) await t(`${id}: reads only what goes with ${TEAM[id].role === "full" ? "a full admin" : Object.keys(TEAM[id].perms).join(", ") || "nothing"}${id === "paused" ? " (paused: nothing at all)" : ""}`, async () => {
+    const db = person(id); for (const [p, who] of Object.entries(READS)) await (who.includes(id) ? assertSucceeds : assertFails)(getDoc(doc(db, p))).catch(e => { throw new Error(`${p}: ${e.message}`); });
+    for (const c of ["admins", "hqAccess", "hqLog", "finance"]) await assertFails(getDocs(collection(db, c)));
+    for (const [c, p] of [["bookings", "ZB"], ["orders", "ZB"], ["users", "users/zed"], ["clientProjects", "clientProjects/zp"], ["invoices", "invoices/zzzzzzzzzzzzzzzzzzzzz"], ["leads", "leads/zed"], ["clientFlags", "clientFlags/far"], ["stats_daily", "stats_daily/2027-01-01"]]) await ((p === "ZB" ? ["bookings", "full"] : READS[p]).includes(id) ? assertSucceeds : assertFails)(getDocs(collection(db, c))).catch(e => { throw new Error(`list ${c}: ${e.message}`); });
+  });
+  for (const id of Object.keys(TEAM)) await t(`${id}: can't change roles, their own or anyone's, or touch HQ and Finance`, async () => {
+    const db = person(id), mine = `admins/${id}${E}`;
+    for (const [p, v] of [[mine, { role: "admin" }], [mine, { perms: { settings: true, invoices: true } }], [mine, { disabled: false, role: "owner" }], ["admins/friend@example.com", { role: "full" }], [`hqAccess/${id}${E}`, { businesses: ["hub"] }], [`hqAccess/books${E}`, { personal: true }], ["hqData/snapshot", { a: 2 }], ["hqLog/a", { a: 2 }], [`finance/${F.FINANCE_UID}`, { a: 1 }], ["leads/zed", { name: "x" }]]) await assertFails(setDoc(doc(db, p), v, { merge: true })).catch(e => { throw new Error(`${p}: ${e.message}`); });
+    await assertFails(deleteDoc(doc(db, `admins/viewer${E}`))); await assertFails(deleteDoc(doc(db, `hqAccess/books${E}`)));
+    if (id !== "full" && id !== "sets") await assertFails(setDoc(doc(db, "private/security"), { requireMfa: false, idleMinutes: 30, updatedAt: serverTimestamp(), updatedBy: id + E }));
+  });
+  const flag = (id, o) => ({ name: "Zed", student: false, followUps: [{ at: "x", by: id + E }], updatedAt: serverTimestamp(), updatedBy: id + E, ...o });
+  await t("Leads: ticks a follow-up for a lead, but can't tag a student or touch anyone else", async () => { const h = person("helper");
+    await assertSucceeds(setDoc(doc(h, "clientFlags/zed"), flag("helper"))); await assertFails(setDoc(doc(h, "clientFlags/zed"), flag("helper", { student: true }))); await assertFails(setDoc(doc(h, "clientFlags/far"), flag("helper", { student: true }))); await assertFails(deleteDoc(doc(h, "clientFlags/zed"))); await assertFails(deleteDoc(doc(h, "leads/zed")));
+    await env.withSecurityRulesDisabled(c => deleteDoc(doc(c.firestore(), "clientFlags/zed"))); await assertSucceeds(getDoc(doc(h, "clientFlags/zed"))); await assertFails(setDoc(doc(h, "clientFlags/zed"), flag("helper", { student: true }))); await assertSucceeds(setDoc(doc(h, "clientFlags/zed"), flag("helper"))); });
+  await t("client projects: only that section saves them", async () => { await assertSucceeds(updateDoc(doc(person("builder"), "clientProjects/zp"), { title: "y" })); await assertSucceeds(updateDoc(doc(person("old"), "clientProjects/zp"), { title: "z" })); for (const id of ["split", "helper", "books", "bookings"]) await assertFails(updateDoc(doc(person(id), "clientProjects/zp"), { title: "n" })); });
+  await t("uploads: only sections with files", async () => { await assertSucceeds(setDoc(doc(person("helper"), "media/n1"), { url: "x" })); for (const id of ["viewer", "coteacher", "inbox", "bookings"]) await assertFails(setDoc(doc(person(id), "media/n2"), { url: "x" })); });
+  const at = (uid, o) => env.authenticatedContext(uid, { email: OWNER, email_verified: true, auth_time: NOW(), ...o }).firestore(), role = d => setDoc(doc(d, `admins/viewer${E}`), { perms: { visits: true } }, { merge: true });
+  await t("the owner changes roles only soon after entering their password", async () => { await assertSucceeds(role(at(F.FINANCE_UID))); await assertFails(role(at(F.FINANCE_UID, { auth_time: NOW() - 31 * 60 }))); await assertFails(deleteDoc(doc(at(F.FINANCE_UID, { auth_time: NOW() - 7200 }), `admins/viewer${E}`))); await assertSucceeds(getDocs(collection(at(F.FINANCE_UID, { auth_time: NOW() - 7200 }), "admins"))); await assertSucceeds(getDocs(collection(owner, "hqAccess"))); });
+  await t("the owner can always set their own display name", async () => { const d = at(F.FINANCE_UID, { auth_time: NOW() - 7200 }), mine = doc(d, `admins/${OWNER}`); await assertSucceeds(setDoc(mine, { name: "Benjamin", updatedAt: serverTimestamp() }, { merge: true })); await assertSucceeds(setDoc(mine, { name: "Ben", updatedAt: serverTimestamp() }, { merge: true })); });
+  await t("the owner's email on another account is nobody", async () => { const d = at("someone-else"); await assertFails(role(d)); for (const p of ["users/zed", "admins/full" + E, "hqAccess/books" + E, "clientFlags/zed", "private/chat"]) await assertFails(getDoc(doc(d, p))); await assertFails(setDoc(doc(d, "settings/site"), { name: "x" }, { merge: true })); });
+}
 
 console.log("Finance (the owner's private money)");
 {

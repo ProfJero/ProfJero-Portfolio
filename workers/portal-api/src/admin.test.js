@@ -14,21 +14,21 @@ class FakeDb {
 }
 let n = 0;
 function setup(docs) {
-  const DB = new FakeDb(docs), user = { localId: "own", email: OWNER, mfaInfo: [{ mfaEnrollmentId: "m1" }] }, s = { DB, user, password: "right", now: Date.parse("2026-12-28T10:00:00Z"), ip: `10.0.0.${++n}`, failUpdate: false };
+  const DB = new FakeDb(docs), user = { localId: "jfN9Vmp4dcTP4zIiYhGIydqtj252", email: OWNER, mfaInfo: [{ mfaEnrollmentId: "m1" }] }, s = { DB, user, password: "right", now: Date.parse("2026-12-28T10:00:00Z"), ip: `10.0.0.${++n}`, failUpdate: false };
   const FETCH = async (url, init) => {
     const b = JSON.parse(init.body), ok = d => new Response(JSON.stringify(d));
     if (/projects\//.test(url)) assert.equal(init.headers.authorization, "Bearer svc"); else assert.ok(!init.headers.authorization);
-    if (url.includes("accounts:lookup")) return ok({ users: b.email?.[0] === OWNER || b.localId?.[0] === "own" ? [s.user] : [] });
-    if (url.includes("accounts:update")) { if (s.failUpdate) return new Response("no", { status: 500 }); assert.deepEqual(b, { localId: "own", mfa: { enrollments: [] } }); s.user.mfaInfo = []; return ok({}); }
-    if (url.includes("signInWithPassword")) return b.password === s.password ? ok(s.user.mfaInfo.length ? { localId: "own", email: b.email, mfaPendingCredential: "p" } : { localId: "own", idToken: "t" }) : new Response('{"error":{"message":"INVALID_LOGIN_CREDENTIALS"}}', { status: 400 });
-    if (url.includes("signInWithIdp")) return ok({ localId: b.postBody.includes("mine") ? "own" : "thief", email: b.postBody.includes("mine") ? OWNER : "thief@x.co", mfaPendingCredential: "p" });
+    if (url.includes("accounts:lookup")) return ok({ users: b.email?.[0] === OWNER || b.localId?.[0] === "jfN9Vmp4dcTP4zIiYhGIydqtj252" ? [s.user] : [] });
+    if (url.includes("accounts:update")) { if (s.failUpdate) return new Response("no", { status: 500 }); assert.deepEqual(b, { localId: "jfN9Vmp4dcTP4zIiYhGIydqtj252", mfa: { enrollments: [] } }); s.user.mfaInfo = []; return ok({}); }
+    if (url.includes("signInWithPassword")) return b.password === s.password ? ok(s.user.mfaInfo.length ? { localId: "jfN9Vmp4dcTP4zIiYhGIydqtj252", email: b.email, mfaPendingCredential: "p" } : { localId: "jfN9Vmp4dcTP4zIiYhGIydqtj252", idToken: "t" }) : new Response('{"error":{"message":"INVALID_LOGIN_CREDENTIALS"}}', { status: 400 });
+    if (url.includes("signInWithIdp")) return ok({ localId: b.postBody.includes("mine") ? "jfN9Vmp4dcTP4zIiYhGIydqtj252" : "thief", email: b.postBody.includes("mine") ? OWNER : "thief@x.co", mfaPendingCredential: "p" });
     throw new Error(url);
   };
   s.call = async (path, body = {}, { claims, origin = ORIGIN } = {}) => {
     const r = await handle(new Request(`https://w/api/portal/admin/${path}`, { method: "POST", headers: { Origin: origin, "cf-connecting-ip": s.ip, ...(claims ? { authorization: "Bearer x" } : {}) }, body: JSON.stringify(body) }), { DB, LIVE: true, FETCH, IDP_TOKEN: "svc", NOW: s.now, VERIFY: async t => { if (!t) throw new Error("no"); return claims; } }, `admin/${path}`);
     return { status: r.status, ...(await r.json().catch(() => ({}))) };
   };
-  s.claims = (o = {}) => ({ sub: "own", email: OWNER, email_verified: true, auth_time: s.now / 1000 - 60, ...o });
+  s.claims = (o = {}) => ({ sub: "jfN9Vmp4dcTP4zIiYhGIydqtj252", email: OWNER, email_verified: true, auth_time: s.now / 1000 - 60, ...o });
   return s;
 }
 
@@ -71,7 +71,7 @@ test("lost phone: the password AND a code are needed, and codes work once", asyn
   assert.equal((await s.call("recover", { email: OWNER, googleToken: "theirs", code: codes[0] })).status, 403); assert.equal(s.user.mfaInfo.length, 1);
   s.failUpdate = true; assert.equal((await s.call("recover", { email: OWNER, password: "right", code: codes[0] })).status, 502); s.failUpdate = false;
   assert.equal((await s.call("recover", { email: OWNER, password: "right", code: ` ${codes[3].toLowerCase()} ` })).status, 200, "the codes survived a failed attempt");
-  assert.equal(s.user.mfaInfo.length, 0); assert.ok(s.DB.of("signinAlerts").some(a => a.kind === "recovered" && a.bell)); assert.deepEqual(s.DB.docs["adminSecurity/own"].codes, []);
+  assert.equal(s.user.mfaInfo.length, 0); assert.ok(s.DB.of("signinAlerts").some(a => a.kind === "recovered" && a.bell)); assert.deepEqual(s.DB.docs["adminSecurity/jfN9Vmp4dcTP4zIiYhGIydqtj252"].codes, []);
   s.user.mfaInfo = [{}]; assert.equal((await s.call("recover", { email: OWNER, password: "right", code: codes[4] })).status, 403);
   assert.equal((await s.call("codes", {}, { claims: s.claims() })).status, 200, "a new phone gets new codes");
 });

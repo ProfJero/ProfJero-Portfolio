@@ -820,3 +820,19 @@ html:has(.has-dock) { scroll-padding-bottom: 96px; } .fx-dock { display: none; }
 @media (max-width: 600px) { .alert-row:has(.alert-act) .alert-body { flex: 1 1 calc(100% - 100px); } .bell-pop { position: fixed; top: 70px; left: 12px; right: 12px; width: auto; max-width: none; } }
 @media (max-width: 1250px) { .ld { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .ld > .btn { justify-self: start; } }
 @media (max-width: 620px) { .ld { grid-template-columns: minmax(0, 1fr); } .ld > .btn { justify-self: stretch; justify-content: center; } }
+
+/* ---------- Team & access ---------- */
+.tm-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; font-size: .8rem; color: var(--text-2); }
+.tm-meta .ok { color: #067A4A; } .tm-meta .bad { color: #B42318; font-weight: 600; }
+[data-theme="dark"] .tm-meta .ok { color: #4ADE9C; } [data-theme="dark"] .tm-meta .bad { color: #FDA29B; }
+.tm-grant { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--brand-50); }
+.tm-grant > i { color: var(--brand); } .tm-grant div { flex: 1; min-width: 0; font-size: .86rem; } .tm-grant small { display: block; color: var(--text-2); }
+.admin-card footer .btn-row { flex-wrap: wrap; } .admin-card header small { overflow-wrap: anywhere; white-space: normal; }
+.tm-pre { display: flex; flex-wrap: wrap; gap: 8px; }
+.perm-opt.tm-plain span { padding-left: 14px; padding-right: 40px; }
+.tm-level { border: 0; padding: 0; margin: 18px 0 0; display: flex; flex-wrap: wrap; gap: 10px 24px; } .tm-level legend { font-weight: 700; margin-bottom: 8px; padding: 0; }
+.tm-level label { display: flex; gap: 10px; align-items: flex-start; min-height: 44px; } .tm-level input { width: 18px; height: 18px; margin-top: 2px; flex: none; } .tm-level small { display: block; color: var(--text-2); }
+.tm-log { list-style: none; margin: 0; padding: 0; } .tm-log li { padding: 10px 0; border-top: 1px solid var(--line); font-size: .9rem; overflow-wrap: anywhere; } .tm-log li:first-child { border: 0; } .tm-log small { display: block; }
+.l-out { margin-left: auto; font-size: .7rem; opacity: .7; } .nav-rail-on .l-out { margin-left: 8px; }
+.sample-as { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 16px clamp(16px, 2.4vw, 28px) 0; padding: 10px 14px; border-radius: 12px; border: 1px dashed var(--brand); background: var(--surface); font-size: .9rem; }
+:root[data-theme="dark"] .callout.warn a { color: #9CC2FF; }

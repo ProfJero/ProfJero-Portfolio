@@ -16,7 +16,7 @@ export async function render(view, { params = [] }) {
     const s = r.sum, kpi = (c, label, value, sub) => `<div class="kpi" style="--c:${c}"><small>${label}</small><strong>${value}</strong><span>${sub}</span></div>`;
     view.innerHTML = `
       <div class="toolbar no-print"><label class="rp-year" for="rp-year">Year</label><select id="rp-year" class="input">${r.years.map(y => `<option${y === r.year ? " selected" : ""}>${y}</option>`).join("")}</select><span class="spacer"></span>
-        ${canExport() ? '<button class="btn btn-ghost btn-sm" id="rp-csv"><i class="fa-solid fa-file-csv" aria-hidden="true"></i> Export CSV</button><button class="btn btn-primary btn-sm" id="rp-pdf"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i> Save as PDF</button>' : '<span class="muted small">Only the super admin can export reports.</span>'}</div>
+        ${canExport() ? '<button class="btn btn-ghost btn-sm" id="rp-csv"><i class="fa-solid fa-file-csv" aria-hidden="true"></i> Export CSV</button><button class="btn btn-primary btn-sm" id="rp-pdf"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i> Save as PDF</button>' : '<span class="muted small">Only the owner can export reports.</span>'}</div>
       <div class="report">
         <header class="rp-head"><h2>Yearly report ${r.year}${r.current ? " (so far)" : ""}</h2><p class="muted small">ProfJero Hub. Money received by payment date, in GH₵, less refunds. Paystack fees and test records are left out${hidden ? ` (${hidden} test invoice${hidden === 1 ? "" : "s"})` : ""}.</p></header>
         <div class="kpis">

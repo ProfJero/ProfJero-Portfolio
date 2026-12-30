@@ -1,4 +1,4 @@
-// "Remove account" on a client's page: super admin only. The Hub's server (workers/portal-api/src/remove.js) checks
+// "Remove account" on a client's page: the owner only. The Hub's server (workers/portal-api/src/remove.js) checks
 // who is asking, refuses when there is an invoice, payment or project, deletes everything and writes the audit log.
 import { $, fb, esc, state, toast, openDialog } from "./core.js";
 import { PORTAL_API_URL } from "/assets/js/config.js";

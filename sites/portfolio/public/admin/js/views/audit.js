@@ -1,4 +1,4 @@
-// Audit log (super admin only): who changed what, when, and the values before and after.
+// Audit log (the owner only): who changed what, when, and the values before and after.
 // Admin changes come from /adminLog; online payments, refunds and disputes from /auditLog (written by the server).
 import { $, fb, esc, emptyState } from "../core.js";
 

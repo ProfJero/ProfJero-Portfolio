@@ -8,34 +8,19 @@ export const SCOPES = {
   both: { label: "Both", title: "Used by both websites" }
 };
 
-export const AREAS = {
-  blog: { label: "Blog", icon: "fa-solid fa-pen-nib", desc: "Write, publish and moderate blog posts and comments" },
-  portfolio: { label: "Portfolio website", icon: "fa-solid fa-id-card", desc: "Profile & site, pricing, projects, skills, experience, team, testimonials" },
-  hub: { label: "Hub website", icon: "fa-solid fa-cubes", desc: "Hub homepage, studios & services, branded products" },
-  requests: { label: "Bookings & quotes", icon: "fa-regular fa-calendar-check", desc: "Confirm bookings, send quotes and update orders" },
-  clients: { label: "Clients & projects", icon: "fa-solid fa-user-group", desc: "Client list, client projects and client testimonials" },
-  invoices: { label: "Invoices", icon: "fa-solid fa-file-invoice-dollar", desc: "Create, send and record payments on invoices" },
-  chat: { label: "Client chat", icon: "fa-regular fa-comments", desc: "Read and reply to client chats" },
-  messages: { label: "Inbox & subscribers", icon: "fa-solid fa-inbox", desc: "Contact-form messages and newsletter subscribers" },
-  media: { label: "Media library", icon: "fa-regular fa-images", desc: "Manage uploaded images, videos and files" },
-  settings: { label: "Settings", icon: "fa-solid fa-sliders", desc: "Integrations, alert thresholds, import & backup" }
-};
+import { AREAS, ROLES, areasOf, roleOf } from "./areas.js";
+export { AREAS, ROLES };
 
-export const ROLES = {
-  full: { label: "Full admin", desc: "Everything except managing admins", perms: Object.keys(AREAS) },
-  editor: { label: "Content editor", desc: "Blog, both websites' content and media", perms: ["blog", "portfolio", "hub", "media"] },
-  manager: { label: "Hub manager", desc: "Bookings, quotes, clients, invoices, chat and the inbox", perms: ["requests", "clients", "invoices", "chat", "messages", "hub", "media"] },
-  support: { label: "Support agent", desc: "Client chat, inbox and bookings", perms: ["chat", "messages", "requests"] },
-  accounts: { label: "Accounts", desc: "Invoices and the client list", perms: ["invoices", "clients"] },
-  custom: { label: "Custom", desc: "Pick exactly what they can do", perms: [] }
-};
-
-// perm: null = any admin; "owner" = super admin only; "finance" = the owner's own account only.
+// perm: null = any admin; a list = any one of these sections; "owner" and "finance" = the owner's own account only.
+// href: a link to another website instead of a page here.
+const WORK = ["requests", "clients", "projects", "invoices", "messages", "chat"];
 export const NAV = [
   { id: "overview", label: "Overview", icon: "fa-solid fa-house", items: [
-    { key: "dashboard", label: "Dashboard", icon: "fa-solid fa-chart-line", scope: "both", perm: null },
+    { key: "dashboard", label: "Dashboard", icon: "fa-solid fa-gauge-high", scope: "both", perm: WORK },
     { key: "alerts", label: "Alerts", icon: "fa-regular fa-bell", scope: "both", perm: null, badge: "alerts" },
-    { key: "messages", label: "Inbox", icon: "fa-solid fa-inbox", scope: "both", perm: "messages", badge: "messages" }
+    { key: "messages", label: "Inbox", icon: "fa-solid fa-inbox", scope: "both", perm: "messages", badge: "messages" },
+    { key: "visits", label: "Website visits", icon: "fa-solid fa-chart-line", scope: "both", perm: "visits" },
+    { key: "coteachers", label: "Co-teachers (EduPro)", icon: "fa-solid fa-graduation-cap", scope: "both", perm: "coteachers", href: "https://profjero-edupro.pages.dev" }
   ] },
   // The owner's private money. Only one account ever sees it (accessFor below, firestore.rules).
   { id: "finance", label: "Finance", private: true, icon: "fa-solid fa-wallet", items: [
@@ -56,7 +41,8 @@ export const NAV = [
     { key: "orders", label: "Quotes & orders", icon: "fa-solid fa-file-signature", scope: "hub", perm: "requests", badge: "orders" },
     { key: "invoices", label: "Invoices", icon: "fa-solid fa-file-invoice-dollar", scope: "both", perm: "invoices", badge: "invoices" },
     { key: "reports", label: "Yearly reports", icon: "fa-solid fa-chart-column", scope: "hub", perm: "invoices" },
-    { key: "clientProjects", label: "Client projects", icon: "fa-solid fa-bars-progress", scope: "hub", perm: "clients" },
+    { key: "clientProjects", label: "Client projects", icon: "fa-solid fa-bars-progress", scope: "hub", perm: "projects" },
+    { key: "leads", label: "Leads", icon: "fa-solid fa-user-plus", scope: "hub", perm: ["leads", "clients"] },
     { key: "clients", label: "Clients", icon: "fa-solid fa-user-group", scope: "hub", perm: "clients" },
     { key: "chat", label: "Client chat", icon: "fa-regular fa-comments", scope: "hub", perm: "chat", badge: "chat" },
     { key: "reviews", label: "Client testimonials", icon: "fa-regular fa-star", scope: "both", perm: "clients", badge: "reviews" }
@@ -81,7 +67,7 @@ export const NAV = [
   { id: "system", label: "Media & settings", icon: "fa-solid fa-gear", items: [
     { key: "media", label: "Media library", icon: "fa-regular fa-images", scope: "both", perm: "media" },
     { key: "subscribers", label: "Subscribers", icon: "fa-solid fa-users", scope: "both", perm: "messages" },
-    { key: "admins", label: "Admins & roles", icon: "fa-solid fa-user-shield", scope: "both", perm: "owner" },
+    { key: "admins", label: "Team & access", icon: "fa-solid fa-user-shield", scope: "both", perm: "owner" },
     { key: "audit", label: "Audit log", icon: "fa-solid fa-clock-rotate-left", scope: "both", perm: "owner" },
     { key: "settings", label: "Settings", icon: "fa-solid fa-sliders", scope: "both", perm: "settings" },
     { key: "account", label: "My account", icon: "fa-solid fa-user-gear", scope: "both", perm: null }
@@ -90,13 +76,13 @@ export const NAV = [
 
 export const ITEMS = Object.fromEntries(NAV.flatMap(g => g.items.map(i => [i.key, { ...i, group: g.id }])));
 
-/** What the signed-in admin may do. `rec` is their /admins/{email} document. */
-export function accessFor(email, ownerEmail, rec) {
-  if (email === ownerEmail) return { owner: true, role: "owner", roleLabel: "Super admin", perms: new Set(Object.keys(AREAS)), name: rec?.name || "" };
-  const role = rec?.role === "admin" || !rec?.role ? "full" : rec.role;
-  // Same logic as firestore.rules can(): "full" has every area, other roles use their saved perms map.
-  const perms = role === "full" ? Object.keys(AREAS) : Object.keys(rec?.perms || {}).filter(k => rec.perms[k] === true);
-  return { owner: false, role, roleLabel: ROLES[role]?.label || "Admin", perms: new Set(perms), name: rec?.name || "" };
+/** What the signed-in admin may do. `rec` is their /admins/{email} document. The owner is one account, by user ID too. */
+export function accessFor(isOwner, rec) {
+  if (isOwner) return { owner: true, role: "owner", roleLabel: "Owner", perms: new Set(Object.keys(AREAS)), name: rec?.name || "" };
+  const role = roleOf(rec);
+  return { owner: false, role, roleLabel: ROLES[role]?.label || "Admin", perms: new Set(areasOf(rec)), name: rec?.name || "" };
 }
 
-export const allowed = (access, item) => !item || item.perm === null || (item.perm === "owner" ? access.owner : item.perm === "finance" ? access.owner && access.finance === true : access.perms.has(item.perm));
+export const allowed = (access, item) => !item || item.perm === null || (item.perm === "owner" ? access.owner : item.perm === "finance" ? access.owner && access.finance === true : [item.perm].flat().some(p => access.perms.has(p)));
+/** The page to open first: the dashboard, or the first page this person has. */
+export const homeOf = access => { const mine = NAV.filter(g => !g.private).flatMap(g => g.items).filter(i => !i.href && i.key !== "alerts" && allowed(access, i)); return (mine[0] || ITEMS.alerts).key; };

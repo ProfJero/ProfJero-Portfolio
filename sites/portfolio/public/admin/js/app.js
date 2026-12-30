@@ -6,7 +6,8 @@ import { SITE } from "/assets/js/config.js";
 import { avatar } from "/assets/js/render.js";
 import { initPWA } from "/assets/js/pwa.js";
 import { markTestInvoiceOnce } from "./views/invoices.js";
-import { NAV, ITEMS, SCOPES, accessFor, allowed } from "./nav.js";
+import { settleDevice, forgetRecords } from "./device.js";
+import { NAV, ITEMS, SCOPES, accessFor, allowed, homeOf } from "./nav.js";
 import { startAlerts, stopAlerts, popUp } from "./alerts.js";
 import { refreshPush, stopPush } from "./push.js";
 import { loadSecurity } from "./views/security.js";
@@ -30,7 +31,7 @@ const VIEWS = {
   projects: () => import("./views/collections.js"), studios: () => import("./views/collections.js"), skills: () => import("./views/collections.js"),
   testimonials: () => import("./views/collections.js"), experience: () => import("./views/collections.js"), team: () => import("./views/collections.js"),
   bookings: () => import("./views/requests.js"), orders: () => import("./views/requests.js"), invoices: () => import("./views/invoices.js"), reports: () => import("./views/reports.js"), audit: () => import("./views/audit.js"),
-  clients: () => import("./views/clients.js"), clientProjects: () => import("./views/collections.js"), chat: () => import("./views/chat.js"),
+  leads: () => import("./views/leads.js"), visits: () => import("./views/dashboard.js"), clients: () => import("./views/clients.js"), clientProjects: () => import("./views/collections.js"), chat: () => import("./views/chat.js"),
   reviews: () => import("./views/reviews.js"), products: () => import("./views/collections.js"), hub: () => import("./views/hubsettings.js"),
   profile: () => import("./views/profile.js"), media: () => import("./views/media.js"), subscribers: () => import("./views/subscribers.js"),
   ...Object.fromEntries(["money", "pay", "owner", "loans", "bills", "prepaid", "assets", "goals", "insights", "entries", "pots"].map(k => [k, () => import("./views/finance.js")])),
@@ -43,9 +44,9 @@ export function guardLeave() {
 }
 
 async function route() {
-  const [name, ...rest] = (location.hash.replace(/^#\/?/, "") || "dashboard").split("/");
+  const [name, ...rest] = (location.hash.replace(/^#\/?/, "") || homeOf(state.access)).split("/");
   if (name === "costs") return location.replace("#/bills");   // its old name
-  const key = VIEWS[name] ? name : "dashboard";
+  const key = VIEWS[name] ? name : homeOf(state.access);
   const item = ITEMS[key];
   markActive(key);
   drawer(false, false);
@@ -57,9 +58,9 @@ async function route() {
   old.replaceWith(view);
   current?.destroy?.();
   current = null;
-  if (item.perm === "finance" && !allowed(state.access, item)) { location.replace("#/dashboard"); return; }   // nobody else learns it exists
+  if (item.perm === "finance" && !allowed(state.access, item)) { location.replace(`#/${homeOf(state.access)}`); return; }   // nobody else learns it exists
   if (!allowed(state.access, item)) {
-    view.innerHTML = `<div class="empty-page"><i class="fa-solid fa-lock"></i><h2>You don't have access to ${esc(item.label)}</h2><p class="muted">Ask the super admin to add this to your role in <b>Admins &amp; roles</b>.</p><a class="btn btn-primary" href="#/dashboard">Back to dashboard</a></div>`;
+    view.innerHTML = `<div class="empty-page"><i class="fa-solid fa-lock"></i><h2>You don't have access to ${esc(item.label)}</h2><p class="muted">Ask the owner to add this section for you.</p><a class="btn btn-primary" href="#/${homeOf(state.access)}">Back</a></div>`;
     return;
   }
   view.innerHTML = `<div class="kpis">${'<div class="kpi skeleton" style="height:110px"></div>'.repeat(4)}</div><div class="card skeleton" style="height:320px"></div>`;
@@ -123,8 +124,8 @@ function renderNav() {
         <span class="group-badge" data-gbadge="${g.id}" hidden></span><i class="fa-solid fa-chevron-down chev" aria-hidden="true"></i>
       </button>
       <div class="nav-group-body" id="ng-${g.id}"><div class="fly-title" aria-hidden="true">${esc(g.label)}</div><div class="nav-group-inner">
-        ${items.map(i => `<a class="side-link" href="#/${i.key}" data-key="${i.key}" data-label="${esc(`${i.label} ${g.label}`.toLowerCase())}">
-          <i class="${i.icon}" aria-hidden="true"></i><span class="l-text">${esc(i.label)}</span>
+        ${items.map(i => `<a class="side-link" ${i.href ? `href="${i.href}" target="_blank" rel="noopener noreferrer"` : `href="#/${i.key}"`} data-key="${i.key}" data-label="${esc(`${i.label} ${g.label}`.toLowerCase())}">
+          <i class="${i.icon}" aria-hidden="true"></i><span class="l-text">${esc(i.label)}${i.href ? '<span class="sr-only"> (opens another website)</span>' : ""}</span>${i.href ? '<i class="fa-solid fa-arrow-up-right-from-square l-out" aria-hidden="true"></i>' : ""}
           ${["hubsite", "portfolio"].includes(g.id) ? `<span class="scope-tag ${i.scope}" title="${esc(SCOPES[i.scope].title)}">${SCOPES[i.scope].label}</span>` : ""}
           ${i.badge ? `<span class="side-badge" id="badge-${i.badge}" data-n="0"></span>` : ""}
         </a>`).join("")}
@@ -186,7 +187,7 @@ $("#nav-q").addEventListener("input", e => {
 });
 $("#nav-q").addEventListener("keydown", e => {
   const clear = () => { e.target.value = ""; e.target.dispatchEvent(new Event("input")); };
-  if (e.key === "Enter") { const a = $$("#side-nav .side-link").find(x => !x.hidden && !x.closest(".nav-group").hidden); if (a) { const to = a.getAttribute("href"); clear(); e.target.blur(); drawer(false, false); location.hash = to; } }
+  if (e.key === "Enter") { const a = $$("#side-nav .side-link").find(x => !x.hidden && !x.closest(".nav-group").hidden); if (a) { const to = a.getAttribute("href"); clear(); e.target.blur(); drawer(false, false); a.target ? a.click() : location.hash = to; } }
   if (e.key === "Escape" && e.target.value) { e.stopPropagation(); clear(); }
 });
 addEventListener("keydown", e => {
@@ -293,14 +294,23 @@ function paintUserChip() {
 }
 export function refreshIdentity() { paintUserChip(); }
 
+/** Sample admin only: looking at it as one of the made-up people. */
+function sampleBar() {
+  const b = Object.assign(document.createElement("div"), { className: "sample-as" }); b.innerHTML = `<span>Sample: this is what <b>${esc(state.access.name)}</b> sees.</span><button type="button" class="btn btn-ghost btn-sm">Back to the owner</button>`;
+  b.querySelector("button").onclick = () => { sessionStorage.removeItem("pj_demo_as"); location.hash = "#/admins"; location.reload(); }; $("#view").before(b);
+}
 const subs = [];
 async function startApp(u, rec) {
   const sec = await loadSecurity(), minutes = idleMinutes(sec.idleMinutes);
   if (expired(minutes)) return leave(`You were signed out after ${minutes} minutes without activity.`);
   if (!await secondStep(u, sec)) return;
+  const sampleAs = fb.db.demo && sessionStorage.getItem("pj_demo_as"), isOwner = u.email.toLowerCase() === SITE.ownerEmail && (u.uid === FINANCE_UID || !!fb.db.demo) && !sampleAs;
+  if (u.email.toLowerCase() === SITE.ownerEmail && !isOwner && !sampleAs) return leave("This isn't the owner's account.");
+  if (settleDevice(fb, isOwner)) return;
   state.user = u;
-  state.access = accessFor(u.email.toLowerCase(), SITE.ownerEmail, rec);
-  state.access.finance = state.access.owner && (u.uid === FINANCE_UID || !!fb.db.demo);
+  state.access = accessFor(isOwner, sampleAs ? (await fb.getDoc(fb.doc(fb.db, "admins", sampleAs))).data() : rec);
+  state.access.finance = isOwner;
+  if (sampleAs) sampleBar();
   if (state.access.owner && !state.access.name) {
     try { const s = await fb.getDoc(fb.doc(fb.db, "settings", "site")); state.ownerName = s.exists() ? s.data().name || "" : ""; } catch { }
   }
@@ -359,7 +369,7 @@ fb.onAuthStateChanged(fb.auth, async u => {
     return;
   }
   await fb.signOut(fb.auth);
-  showLogin(`<span style="color:var(--red)"><i class="fa-solid fa-lock"></i> ${esc(u.email)} is not an admin.</span> Ask the super admin to add you in <b>Admins &amp; roles</b>.`);
+  showLogin(`<span style="color:var(--red)"><i class="fa-solid fa-lock"></i> ${esc(u.email)} is not an admin.</span> Ask the owner to add you.`);
 });
 
 $("#login-google").addEventListener("click", async () => {
@@ -393,7 +403,7 @@ $("#forgot").addEventListener("click", async e => {
   try { await fb.sendPasswordResetEmail(fb.auth, email); $("#login-msg").textContent = "Password reset email sent."; }
   catch (err) { $("#login-msg").textContent = friendly(err); }
 });
-$("#logout").addEventListener("click", async () => { if (guardLeave()) { document.querySelectorAll(".is-dirty").forEach(e => e.classList.remove("is-dirty")); await stopPush(); await leave(""); location.hash = ""; } });
+$("#logout").addEventListener("click", async () => { if (guardLeave()) { document.querySelectorAll(".is-dirty").forEach(e => e.classList.remove("is-dirty")); await stopPush(); const mine = state.access?.owner; await leave(""); location.hash = ""; if (!mine) return; if (await forgetRecords(fb)) location.reload(); else $("#login-msg").textContent = "Signed out. Some entries hadn't been saved online yet, so they're kept on this device and will be sent when you sign in here again."; } });
 
 const tooMany = s => `Too many wrong tries. Please wait ${Math.ceil(s / 60)} minute${s > 60 ? "s" : ""}, or use “Continue with Google”.`;
 const WRONG_LOGIN = "Incorrect email or password. If you normally sign in with Google, use “Continue with Google”, or tap “Forgot?” to set a password.";

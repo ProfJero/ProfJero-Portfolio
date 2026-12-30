@@ -5,6 +5,7 @@
 // Collections nobody can open from a browser: signinLimits, adminSecurity. The super admin's bell
 // reads signinAlerts. Every use is written to adminLog.
 import { now } from "./firestore.js";
+import { OWNER_UID } from "../../../sites/portfolio/public/admin/js/areas.js";
 import { accessToken } from "./google.js";
 import { firebaseConfig } from "../../../shared/assets/js/config.js";
 
@@ -84,7 +85,7 @@ export const newCode = () => { let s = ""; while (s.length < 12) for (const b of
 
 async function codes(env, store, who, owner) {
   const address = who?.email_verified ? String(who.email || "").toLowerCase() : "";
-  if (!address || !await isAdmin(store, address, owner)) throw new Stop(403, "Only admins can do this.");
+  if (!address || address === owner && who.sub !== OWNER_UID || !await isAdmin(store, address, owner)) throw new Stop(403, "Only admins can do this.");
   const user = await account(env, { localId: [who.sub] });
   if (!user?.mfaInfo?.length) throw new Stop(409, "Set up your authenticator app first.");
   const old = await store.get(`adminSecurity/${who.sub}`), second = !!who.firebase?.sign_in_second_factor;

@@ -180,9 +180,9 @@ test("client: milestone, payment, a guest invoice by verified email; bookings st
 test("client: chat replies, only from the team, only unread, once, and found by the hourly check", async () => {
   const s = await clients(), p = await s.join("ama"), t = { uid: "ama", name: "Ama", lastMessage: "It's ready", lastFrom: "admin", lastAt: at(noon - 6e4), unreadClient: 1 };
   await DB.create("threads", t, "ama"); assert.equal((await s.ping("threads", "ama", "efua")).status, 404); assert.equal((await s.ping("threads", "ama")).status, 404); assert.equal(p.got.length, 0);
-  await s.ping("threads", "ama", "desk"); await s.ping("threads", "ama", "desk"); assert.equal(p.got.length, 1); assert.deepEqual([p.got[0].body, p.got[0].url, p.got[0].quiet], ["It's ready", "/portal/#/messages", false]);
+  await s.ping("threads", "ama", "boss"); await s.ping("threads", "ama", "boss"); assert.equal(p.got.length, 1); assert.deepEqual([p.got[0].body, p.got[0].url, p.got[0].quiet], ["It's ready", "/portal/#/messages", false]);
   await DB.set("threads/ama", { lastMessage: "And the invoice", lastAt: at(noon - 3e4) }, { merge: true }); await s.tick(noon + 36e5 - 5 * 6e4 + 1); await s.tick(noon + 36e5); assert.equal(p.got.length, 2);
-  for (const o of [{ lastFrom: "ai" }, { lastFrom: "admin", unreadClient: 0 }]) { await DB.set("threads/ama", { ...o, lastAt: at(noon) }, { merge: true }); await s.ping("threads", "ama", "desk"); } assert.equal(p.got.length, 2);
+  for (const o of [{ lastFrom: "ai" }, { lastFrom: "admin", unreadClient: 0 }]) { await DB.set("threads/ama", { ...o, lastAt: at(noon) }, { merge: true }); await s.ping("threads", "ama", "boss"); } assert.equal(p.got.length, 2);
 });
 test("client: a preview only reaches the test account's own devices", async () => {
   const s = await clients({ LIVE: false }), demo = "abcdefghijkmnpqr", p = phone(); s.phones.push(p); const o = "https://x.profjerohub.pages.dev";

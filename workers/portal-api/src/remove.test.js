@@ -8,14 +8,14 @@ const HOST = process.env.FIRESTORE_EMULATOR_HOST, DB = new Firestore({ projectId
 const DOCS = `http://${HOST}/v1/projects/jerohub-1/databases/(default)/documents`;
 async function setup(o = {}) {
   await fetch(`http://${HOST}/emulator/v1/projects/jerohub-1/databases/(default)/documents`, { method: "DELETE" });
-  const s = { deleted: [], failDelete: false, auth: { stu: { localId: "stu", email: "stu@example.com", emailVerified: true }, ama: { localId: "ama", email: "ama@example.com", emailVerified: true }, own: { localId: "own", email: OWNER }, boss: { localId: "boss", email: "boss@example.com" } } };
+  const s = { deleted: [], failDelete: false, auth: { stu: { localId: "stu", email: "stu@example.com", emailVerified: true }, ama: { localId: "ama", email: "ama@example.com", emailVerified: true }, jfN9Vmp4dcTP4zIiYhGIydqtj252: { localId: "jfN9Vmp4dcTP4zIiYhGIydqtj252", email: OWNER }, boss: { localId: "boss", email: "boss@example.com" } } };
   const FETCH = async (url, i) => {
     assert.equal(i.headers.authorization, "Bearer svc"); const id = [JSON.parse(i.body).localId].flat()[0];
     if (url.endsWith(":lookup")) return Response.json(s.auth[id] ? { users: [s.auth[id]] } : {});
     if (url.endsWith("accounts:delete")) { if (s.failDelete) return new Response("no", { status: 500 }); s.deleted.push(id); delete s.auth[id]; return Response.json({}); }
     throw new Error(url);
   };
-  s.who = { sub: "own", email: OWNER, email_verified: true };
+  s.who = { sub: "jfN9Vmp4dcTP4zIiYhGIydqtj252", email: OWNER, email_verified: true };
   s.env = { DB, LIVE: true, IDP_TOKEN: "svc", FETCH, VERIFY: async t => { if (!t) throw new Error("no"); return s.who; }, ...o };
   s.call = async (b, { origin = "https://profjero.pages.dev", token = "x" } = {}) => { const r = await handle(new Request("https://profjerohub.pages.dev/api/portal/admin/remove-account", { method: "POST", headers: { Origin: origin, ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(b) }), s.env, "admin/remove-account"); return { status: r.status, ...await r.json() }; };
   await DB.create("users", { name: "Nana Student", email: "stu@example.com" }, "stu"); await DB.create("users", { name: "Ama", email: "ama@example.com" }, "ama"); await DB.create("admins", { role: "full" }, "boss@example.com");
@@ -48,9 +48,9 @@ test("refused even when the invoice email matches only the profile, or the email
 test("only the super admin, on the live site", async () => {
   const s = await setup(); assert.equal((await s.call(GO, { token: "" })).status, 401); assert.equal((await s.call(GO, { origin: "https://evil.com" })).status, 403);
   for (const w of [{ sub: "boss", email: "boss@example.com", email_verified: true }, { sub: "f", email: OWNER, email_verified: false }, { sub: "stu", email: "stu@example.com", email_verified: true }]) { s.who = w; assert.equal((await s.call(GO)).status, 403); }
-  s.who = { sub: "own", email: OWNER, email_verified: true }; await DB.create("private", { requireMfa: true }, "security"); assert.equal((await s.call(GO)).status, 403); await DB.delete("private/security");
+  s.who = { sub: "jfN9Vmp4dcTP4zIiYhGIydqtj252", email: OWNER, email_verified: true }; await DB.create("private", { requireMfa: true }, "security"); assert.equal((await s.call(GO)).status, 403); await DB.delete("private/security");
   s.env.LIVE = false; assert.equal((await s.call(GO, { origin: "https://x.profjero.pages.dev" })).status, 403); s.env.LIVE = true;
-  for (const uid of ["own", "boss"]) assert.equal((await s.call({ uid })).status, 409); assert.equal((await s.call({ uid: "../x" })).status, 400); assert.equal((await s.call({ uid: "nobody" })).status, 404); assert.equal(s.deleted.length, 0);
+  for (const uid of ["jfN9Vmp4dcTP4zIiYhGIydqtj252", "boss"]) assert.equal((await s.call({ uid })).status, 409); assert.equal((await s.call({ uid: "../x" })).status, 400); assert.equal((await s.call({ uid: "nobody" })).status, 404); assert.equal(s.deleted.length, 0);
 });
 test("an unconfirmed email never deletes someone's guest booking", async () => {
   const s = await setup(); s.auth.stu.emailVerified = false; await DB.create("bookings", { uid: null, email: "stu@example.com" }, "g"); await DB.create("messages", { email: "stu@example.com" }, "m");

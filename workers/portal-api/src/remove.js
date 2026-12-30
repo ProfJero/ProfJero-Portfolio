@@ -1,4 +1,4 @@
-// Removes a client's Hub account: their sign-in and their records together. Super admin only, and only on
+// Removes a client's Hub account: their sign-in and their records together. The owner only, and only on
 // the live site: previews share the real sign-ins, so they must never do this.
 //   POST admin/remove-account { uid }                          what would go, or why it can't
 //   POST admin/remove-account { uid, email, remove: true }     removes it (email = the one shown, checked again)
@@ -49,7 +49,7 @@ export async function removeAccount(env, store, b, { who, owner }) {
   const logs = (await Promise.all(["smsLog", "emailLog"].flatMap(c => chunks(records, 30).map(l => store.query(c, [["record", "in", l]], { select: ["record"] }).then(r => r.map(x => `${c}/${x.id}`)))))).flat();
   const gone = [...a.chat.map(x => `threads/${uid}/messages/${x.id}`), ...a.chatFiles.map(x => `threads/${uid}/files/${x.id}`), ...files, ...logs, ...a.messages.map(x => `messages/${x.id}`), ...a.devices.map(x => `pushDevices/${x.id}`),
     ...a.bookings.map(x => `staffNotes/bookings_${x.id}`), ...a.orders.map(x => `staffNotes/orders_${x.id}`), ...records.slice(1)];
-  const last = [`threads/${uid}`, `pushClients/${uid}`, `clientFlags/${uid}`, `reviews/${uid}`, `testimonials/review-${uid}`, `jobs/welcome_${uid}`, `jobs/lead_${uid}`, `jobs/remove_${uid}`, `users/${uid}`].map(p => ({ delete: p }));
+  const last = [`threads/${uid}`, `pushClients/${uid}`, `clientFlags/${uid}`, `leads/${uid}`, `reviews/${uid}`, `testimonials/review-${uid}`, `jobs/welcome_${uid}`, `jobs/lead_${uid}`, `jobs/remove_${uid}`, `users/${uid}`].map(p => ({ delete: p }));
 
   await store.set(`jobs/remove_${uid}`, { email: a.email, confirmed: a.confirmed, at: now() });
   if (a.found) await idp(env, `projects/${firebaseConfig.projectId}/accounts:delete`, { localId: uid }, true);

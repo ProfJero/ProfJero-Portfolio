@@ -1,9 +1,9 @@
 // What the admin can be told about by push. Used by the Alerts page and by the server (workers/portal-api/src/push.js).
-// `area` is the permission an admin needs. Urgent ones come through during quiet hours.
+// `area` is the section an admin needs ("owner" and "finance": only the owner). Urgent ones come through during quiet hours.
 export const PUSH_TYPES = [
   { key: "payments", area: "invoices", label: "Payments received", one: "payment", many: "payments" },
   { key: "problem", area: "invoices", label: "Payments that need checking", one: "payment to check", many: "payments to check", urgent: true },
-  { key: "leads", area: "clients", label: "New sign-ups with no activity after 48 hours", one: "new sign-up to follow up", many: "new sign-ups to follow up" },
+  { key: "leads", area: ["leads", "clients"], label: "New sign-ups with no activity after 48 hours", one: "new sign-up to follow up", many: "new sign-ups to follow up" },
   { key: "disputes", area: "invoices", label: "Disputes and refund problems", one: "dispute or refund problem", many: "disputes or refund problems", urgent: true },
   { key: "momo", area: "chat", label: "“I've paid by MoMo” messages", one: "MoMo claim", many: "MoMo claims" },
   { key: "bookings", area: "requests", label: "New bookings, and changes by clients", one: "booking", many: "bookings" },
@@ -12,6 +12,7 @@ export const PUSH_TYPES = [
   { key: "human", area: "chat", label: "A client asks for a person", one: "request for a person", many: "requests for a person" },
   { key: "contact", area: "messages", label: "Contact form messages", one: "contact message", many: "contact messages" },
   { key: "waitlist", area: "messages", label: "Waitlist sign-ups", one: "waitlist sign-up", many: "waitlist sign-ups" },
+  { key: "access", area: "owner", label: "HQ access given, used or removed", one: "change to HQ access", many: "changes to HQ access", urgent: true },
   { key: "finance", area: "finance", label: "Finance reminders (payday, bills, loans)", one: "Finance reminder", many: "Finance reminders" }
 ];
 export const PUSH_DEFAULTS = { types: Object.fromEntries(PUSH_TYPES.map(t => [t.key, t.key !== "finance"])), quiet: { on: true, from: "22:00", to: "06:00" }, details: false };

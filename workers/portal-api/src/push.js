@@ -13,6 +13,7 @@ import { readKey, goodEndpoint, goodKeys, sendPush } from "./webpush.js";
 import { computeTotals, money } from "../../../shared/assets/js/invoice-doc.js";
 import { FINANCE_UID, START, isoDay } from "../../../sites/portfolio/public/admin/js/finance-core.js";
 import { reminders } from "../../../sites/portfolio/public/admin/js/finance-insights.js";
+import { OWNER_UID, areasOf } from "../../../sites/portfolio/public/admin/js/areas.js";
 import { PUSH_TYPES, PUSH_DEFAULTS, inQuiet } from "../../../sites/portfolio/public/admin/js/push-types.js";
 
 const TYPE = Object.fromEntries(PUSH_TYPES.map(t => [t.key, t]));
@@ -26,10 +27,10 @@ const list = a => Object.entries(a?.devices || {}).map(([id, d]) => ({ id, ...d 
 /** May this admin still see this kind of thing? Asked again for every notification, so a removed admin gets nothing. */
 async function mayGet(env, store, a, area) {
   if (a.demo) return !env.LIVE;
-  if (a.owner) return a.email === env.OWNER && (area !== "finance" || a.id === FINANCE_UID);
-  if (area === "finance") return false;
+  if (a.owner) return a.email === env.OWNER && a.id === OWNER_UID;
+  if (area === "finance" || area === "owner") return false;
   const r = await store.get(`admins/${a.email}`);
-  return !!r && r.disabled !== true && (["full", "admin"].includes(r.role || "full") || r.perms?.[area] === true);
+  return [area].flat().some(x => areasOf(r).includes(x));
 }
 
 /** Sends to every device of one admin. Dead devices are removed. True when at least one push service took it. */
@@ -151,6 +152,7 @@ async function financeReminders(env, store) {
 
 // ---------- requests ----------
 const SAMPLES = {
+  access: ["HQ access given: Kojo Example", "Hub · view only · until 2027-06-30", "admins"],
   payments: ["GH₵ 1,500.00 received", "Ama Mensah · INV-2026-0902 · GH₵ 1,500.00 left", "invoices"], problem: ["Check a payment from Ama Mensah", "GH₵ 50.00 for INV-2026-0902. The amount doesn't match.", "invoices"],
   momo: ["Ama Mensah says they paid by MoMo", "GH₵ 500.00 by MoMo for invoice INV-2026-0902. Transaction ID: 0123456789.", "chat"], bookings: ["New booking: Kofi Boateng", "Website review call · Fri 8 Jan, 10:00", "bookings"],
   quotes: ["New project request: Esi Owusu", "Website project", "orders"], chat: ["Ama Mensah", "Hello, is the new logo ready?", "chat"], human: ["Ama Mensah asked for a person", "Open the chat to reply.", "chat"],
@@ -161,15 +163,16 @@ const SAMPLES = {
 const bad = m => [400, { error: m }];
 
 /** `who` is the signed-in admin (or { demo } for the sample admin on a preview). */
-export async function push(env, store, path, b, { who, ip, mayUse }) {
+export async function push(env, store, path, b, { who, ip, mayUse, inTouch }) {
   const key = pushKey(env);
   if (path === "ping") {
     if (!key) return [200, { ok: true }];
     if (flood(`push ${ip}`, at(env))) return [429, { error: "Too many requests" }];
     const c = b.collection, id = String(b.id || ""); if (!["bookings", "orders", "messages", "threads"].includes(c) || !/^[\w-]{1,128}$/.test(id)) return bad("Unknown record");
-    const staff = c === "threads" && who?.sub !== id; if (staff && !(who && await mayUse())) return [404, { error: "Unknown record" }];
+    const staff = c === "threads" && who?.sub !== id; if (staff && !(who && await mayUse("chat"))) return [404, { error: "Unknown record" }];
     const r = await store.get(`${c}/${id}`); if (!r) return [404, { error: "Unknown record" }];
     if (staff) { await clientChat(env, store, r); return [200, { ok: true }]; }   // the team wrote: tell the client
+    const account = c === "threads" ? id : r.uid; if (account && inTouch) await inTouch(account);   // no longer a lead
     for (const n of noticesFor(env, c, r, !!who && r.uid === who.sub)) {
       if (n.type === "chat") n.quiet = await chatty(env, store, id);
       await announce(env, store, n);
@@ -188,7 +191,7 @@ export async function push(env, store, path, b, { who, ip, mayUse }) {
     if (list(a).filter(d => d.id !== id).length >= 8) return bad("You already have 8 devices. Remove one first.");
     // The same browser may have been used by someone else before: it only ever belongs to the last person who signed in.
     for (const o of await store.query("pushAdmins", [], { limit: 50 })) if (o.id !== uid && o.devices?.[id]) await store.commit([{ path: `pushAdmins/${o.id}`, data: { [`devices.${id}`]: undefined }, merge: true }]);
-    const base = { email: who.demo ? "" : who.email, owner: !who.demo && who.email === env.OWNER, updatedAt: now(), ...(who.demo ? { demo: true } : {}) };
+    const base = { email: who.demo ? "" : who.email, owner: !who.demo && who.sub === OWNER_UID && who.email === env.OWNER, updatedAt: now(), ...(who.demo ? { demo: true } : {}) };
     await store.commit([{ path: me, data: { ...base, [`devices.${id}`]: device }, merge: true }]);
     return [200, await view(await store.get(me), s.endpoint)];
   }

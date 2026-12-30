@@ -12,15 +12,18 @@ service cloud.firestore {
     function verifiedEmail() {
       return signedIn() && authEmail() != '' && request.auth.token.get('email_verified', false) == true;
     }
-    // Two-step sign-in. Once the super admin turns on "Require" (private/security), an admin who didn't
+    // Two-step sign-in. Once the owner turns on "Require" (private/security), an admin who didn't
     // use a code from their authenticator app has no admin access at all, whatever page they use.
     function securityPath() { return /databases/$(database)/documents/private/security; }
     function usedCode() { return request.auth.token.get('firebase', {}).get('sign_in_second_factor', '') != ''; }
     function secondStepOk() {
       return usedCode() || !exists(securityPath()) || get(securityPath()).data.get('requireMfa', false) != true;
     }
-    // The super admin (owner) can do everything, including managing other admins.
-    function ownerEmail() { return verifiedEmail() && authEmail() == 'profjero947@gmail.com'; }
+    // The owner is one account: this user ID, with this verified email. A role name is never enough.
+    function ownerUid() { return 'jfN9Vmp4dcTP4zIiYhGIydqtj252'; }
+    function ownerEmail() { return verifiedEmail() && authEmail() == 'profjero947@gmail.com' && request.auth.uid == ownerUid(); }
+    // Entered their password (or Google) in the last 30 minutes. Asked for before changing who may do what.
+    function justSignedIn() { return request.time.toMillis() / 1000 - request.auth.token.get('auth_time', 0) < 1800; }
     function isOwner() { return ownerEmail() && secondStepOk(); }
     function adminPath() { return /databases/$(database)/documents/admins/$(authEmail()); }
     function adminRec() { return get(adminPath()).data; }
@@ -28,13 +31,27 @@ service cloud.firestore {
     function isStaff() {
       return isOwner() || (activeAdmin() && secondStepOk());
     }
-    function activeAdmin() { return verifiedEmail() && exists(adminPath()) && adminRec().get('disabled', false) != true; }
-    // Permission areas: blog, portfolio, hub, requests, clients, invoices, chat, messages, media, settings.
-    // Role "full" (or the older "admin") has every area; other roles list their areas in `perms`.
-    function can(area) {
-      return isOwner() || (isStaff() && (adminRec().get('role', 'full') in ['full', 'admin'] || adminRec().get('perms', {}).get(area, false) == true));
+    // The owner's email never counts here: only as the owner, with the right user ID.
+    function activeAdmin() { return verifiedEmail() && authEmail() != 'profjero947@gmail.com' && exists(adminPath()) && adminRec().get('disabled', false) != true; }
+    // Sections: leads, clients, projects, requests, invoices, chat, messages, visits, blog, portfolio, hub,
+    // media, coteachers, settings (sites/portfolio/public/admin/js/areas.js). Role "full" (or the older
+    // "admin") has every section; everyone else only those ticked in `perms`. HQ and Finance aren't sections.
+    function can(a) { return isOwner() || (activeAdmin() && secondStepOk() && ticked1(adminRec(), a)); }
+    // One lookup however many sections are named: the rules allow only so much work for each request.
+    function any(a, b, c, d, e, f) { return isOwner() || (activeAdmin() && secondStepOk() && ticked(adminRec(), a, b, c, d, e, f)); }
+    function ticked(r, a, b, c, d, e, f) {
+      let p = r.get('perms', {});
+      return r.get('role', 'full') in ['full', 'admin'] || p.get(a, false) == true || p.get(b, false) == true || p.get(c, false) == true
+        || p.get(d, false) == true || p.get(e, false) == true || p.get(f, false) == true
+        // Client projects used to be part of "clients": a person saved before the split keeps them.
+        || ('projects' in [a, b, c, d, e, f] && !('projects' in p) && p.get('clients', false) == true);
     }
-    function isAdmin() { return isStaff(); }
+    function ticked1(r, a) {
+      let p = r.get('perms', {});
+      return r.get('role', 'full') in ['full', 'admin'] || p.get(a, false) == true || (a == 'projects' && !('projects' in p) && p.get('clients', false) == true);
+    }
+    // Anyone whose work includes uploading images or files.
+    function uploads() { return any('blog', 'portfolio', 'hub', 'media', 'settings', 'projects'); }
     function data() { return request.resource.data; }
     function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
     function onlyChanged(keys) { return changed().hasOnly(keys); }
@@ -44,13 +61,21 @@ service cloud.firestore {
     // Small profile photos are stored inline as compressed data URLs (≤ ~150 KB) or as a URL.
     function photoOk(m, k) { return !(k in m) || (m[k] is string && m[k].size() <= 200000); }
 
-    // ---------- admins (managed by the super admin only) ----------
+    // ---------- admins (managed by the owner only) ----------
     match /admins/{adminEmail} {
-      allow read: if isStaff() || (verifiedEmail() && authEmail() == adminEmail);
-      allow create, delete: if isOwner();
-      // The super admin manages roles; an admin may only update their own display name.
-      allow update: if isOwner() || (verifiedEmail() && authEmail() == adminEmail && onlyChanged(['name', 'updatedAt']) && str(data().name, 1, 80));
+      allow read: if isOwner() || (verifiedEmail() && authEmail() == adminEmail);
+      // Only the owner decides who may do what, and only shortly after entering their password.
+      allow create, delete: if isOwner() && (justSignedIn() || (adminEmail == authEmail() && data().keys().hasOnly(['name', 'updatedAt'])));
+      // Everyone else may only change their own display name.
+      allow update: if (isOwner() && justSignedIn()) || (verifiedEmail() && authEmail() == adminEmail && onlyChanged(['name', 'updatedAt']) && str(data().name, 1, 80));
     }
+
+    // Who may open HQ, and what they see there. The owner can read the list; it is only changed through the
+    // Hub's server (workers/portal-api/src/hq.js), which checks for the owner again. What HQ shows never
+    // comes from here either: hqData and hqLog are closed to every browser.
+    match /hqAccess/{person} { allow read: if isOwner(); allow write: if false; }
+    match /hqData/{id} { allow read, write: if false; }
+    match /hqLog/{id} { allow read: if isOwner(); allow write: if false; }
 
     // ---------- public content managed by admins ----------
     match /settings/{id} {
@@ -140,13 +165,13 @@ service cloud.firestore {
 
     // ---------- analytics counters ----------
     match /stats/{id} {
-      allow read: if isStaff();
+      allow read: if can('visits');
       allow create: if data().keys().hasOnly(['visits']) && data().visits == 1;
       allow update: if onlyChanged(['visits']) && bumped('visits', 1) || can('settings');
     }
     // Top pages: one document per month, website and page, counted once per visit.
     match /stats_pages/{id} {
-      allow read: if isStaff();
+      allow read: if can('visits');
       allow create: if data().keys().hasOnly(['visits', 'month', 'site', 'path']) && data().visits == 1
         && data().month is string && data().month.matches('^20[0-9]{2}-(0[1-9]|1[0-2])$') && data().site in ['portfolio', 'hub']
         && data().path is string && data().path.matches('^/[a-z0-9/_-]{0,99}$')
@@ -154,7 +179,7 @@ service cloud.firestore {
       allow update: if onlyChanged(['visits']) && bumped('visits', 1);
     }
     match /stats_daily/{day} {
-      allow read: if isStaff();
+      allow read: if can('visits');
       allow create: if data().keys().hasOnly(['visits', 'date']) && data().visits == 1 && data().date == day;
       allow update: if onlyChanged(['visits']) && bumped('visits', 1) || can('settings');
     }
@@ -231,9 +256,9 @@ service cloud.firestore {
     }
 
     // Client accounts (portal). Admin rights never come from here (see /admins).
-    // Any admin may read them (to pick a client for a project or invoice).
+    // Sections that pick a client (projects, invoices) may read them too.
     match /users/{uid} {
-      allow read: if isStaff() || (signedIn() && request.auth.uid == uid);
+      allow read: if any('clients', 'projects', 'invoices', 'clients', 'clients', 'clients') || (signedIn() && request.auth.uid == uid);
       allow create, update: if signedIn() && request.auth.uid == uid
         && data().keys().hasOnly(['name', 'email', 'phone', 'company', 'photo', 'notify', 'online', 'lastSeen', 'createdAt', 'updatedAt', 'interest'])
         && (!('interest' in data()) || data().interest in ['website', 'system', 'branding', 'sms', 'browsing'])
@@ -246,10 +271,20 @@ service cloud.firestore {
     // Kept apart from /users, which the client can read. Id = the account's uid.
     match /clientFlags/{uid} {
       allow read, delete: if can('clients');
-      allow create, update: if can('clients') && data().keys().hasOnly(['name', 'student', 'followUps', 'updatedAt', 'updatedBy'])
+      // The Leads section: only for someone on the leads list, and never the student tag.
+      function lead() { return can('leads') && exists(/databases/$(database)/documents/leads/$(uid)); }
+      allow get: if lead();
+      allow create, update: if (can('clients') || (lead() && data().get('student', false) == (resource == null ? false : resource.data.get('student', false)))) && data().keys().hasOnly(['name', 'student', 'followUps', 'updatedAt', 'updatedBy'])
         && optStr(data(), 'name', 100) && (!('student' in data()) || data().student is bool)
         && (!('followUps' in data()) || (data().followUps is list && data().followUps.size() <= 2))
         && data().updatedBy == authEmail() && data().updatedAt == request.time;
+    }
+
+    // New accounts with no activity, for the Leads section: name, contact, interest and sign-up date only.
+    // The Hub's server keeps this list (workers/portal-api/src/signups.js).
+    match /leads/{uid} {
+      allow read: if any('leads', 'clients', 'clients', 'clients', 'clients', 'clients');
+      allow delete: if can('clients');
     }
 
     // Client testimonials submitted from the Hub client portal. One per client (id = uid).
@@ -273,8 +308,8 @@ service cloud.firestore {
     // Projects the admin tracks for a client, registered or not. Matched to the
     // client's account by uid or by their verified email.
     match /clientProjects/{id} {
-      allow read: if isStaff() || isOwnerOf(resource);
-      allow write: if can('clients');
+      allow read: if can('projects') || isOwnerOf(resource);
+      allow write: if can('projects');
       // The client may approve one milestone at a time, or ask for changes. Nothing else.
       allow update: if isOwnerOf(resource) && onlyChanged(['approvals', 'approvalKey', 'updatedAt']) && data().updatedAt == request.time
         && str(data().approvalKey, 1, 60)
@@ -288,8 +323,8 @@ service cloud.firestore {
     // The document id is long and random, so the "view invoice" link can be shared
     // like a hosted invoice page. Drafts stay private to admins.
     match /invoices/{id} {
-      allow get: if can('invoices') || isStaff() || (resource.data.status != 'draft' && id.size() >= 20);
-      allow list: if can('invoices') || isStaff() || (isOwnerOf(resource) && resource.data.status != 'draft');
+      allow get: if can('invoices') || (resource.data.status != 'draft' && id.size() >= 20);
+      allow list: if can('invoices') || (isOwnerOf(resource) && resource.data.status != 'draft');
       allow create, delete: if can('invoices');
       allow update: if can('invoices')
         // The client (or anyone holding the link) may only record that it was viewed.
@@ -305,7 +340,7 @@ service cloud.firestore {
     // Payments, refunds and disputes reported by Paystack. Written only by the Hub's server.
     match /auditLog/{id} { allow read: if can('invoices'); }
     // What admins changed: who, what, when, before and after. An admin can add an entry in their own
-    // name, at the real time. Nobody can edit or delete one. Only the super admin can read them.
+    // name, at the real time. Nobody can edit or delete one. Only the owner can read them.
     match /adminLog/{id} {
       allow read: if isOwner();
       allow create: if isStaff() && data().keys().hasOnly(['by', 'ts', 'action', 'area', 'record', 'label', 'text', 'changes'])
@@ -388,17 +423,19 @@ service cloud.firestore {
 
     // ---------- media library & private admin config ----------
     match /media/{id} {
-      allow read, create: if isStaff();
+      allow read, create: if uploads();
       allow update, delete: if can('media');
     }
-    // Integrations (Cloudinary, stored encrypted) and alert thresholds: any admin may read
-    // (uploads need them); only admins with the Settings permission may change them.
+    // Integrations (Cloudinary, stored encrypted) for those who upload, alert thresholds for every admin, and
+    // the rest only for the section that uses it. Only the Settings section may change them.
     match /private/{id} {
       // An admin who still has to set up two-step sign-in may read only whether it is required.
-      allow read: if isStaff() || (id == 'security' && (ownerEmail() || activeAdmin()));
+      allow read: if can('settings') || (id == 'security' && (ownerEmail() || activeAdmin()))
+        || (id == 'alerts' && isStaff()) || (id == 'chat' && can('chat')) || (id in ['integrations', 'vault'] && uploads())
+        || (id == 'testAccounts' && any('clients', 'invoices', 'requests', 'requests', 'requests', 'requests'));
       // Chat quick replies can be edited by anyone who answers chats, test accounts by anyone who manages clients.
       allow write: if (can('settings') && id != 'security') || (id == 'chat' && can('chat')) || (id == 'testAccounts' && can('clients'));
-      // Sign-in security: super admin only. "Require" can only be turned on by someone who just used a
+      // Sign-in security: owner only. "Require" can only be turned on by someone who just used a
       // code, so nobody can lock themselves out by mistake.
       allow create, update: if id == 'security' && isOwner()
         && data().keys().hasOnly(['requireMfa', 'idleMinutes', 'updatedAt', 'updatedBy'])
@@ -407,9 +444,9 @@ service cloud.firestore {
     }
 
     // ---------- Finance (the owner's private money) ----------
-    // One account only, by user ID and as super admin. No other admin can read or write any of it, whatever
+    // One account only, by user ID (ownerUid). No other admin can read or write any of it, whatever
     // their role. The Hub's server adds invoice income with its own key and isn't subject to these rules.
-    function financeOwner() { return signedIn() && request.auth.uid == 'jfN9Vmp4dcTP4zIiYhGIydqtj252' && isOwner(); }
+    function financeOwner() { return isOwner(); }
     match /finance/{uid} {
       function mine() { return uid == 'jfN9Vmp4dcTP4zIiYhGIydqtj252' && financeOwner(); }
       function whole(n) { return n is int && n >= 0 && n <= 10000000000; }

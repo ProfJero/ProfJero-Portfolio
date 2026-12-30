@@ -229,7 +229,7 @@ test("a different custom amount can't be started while a Mobile Money prompt is 
 });
 
 // ---------- emails to clients ----------
-const notify = (s, id, collection = "invoices") => { s.env.VERIFY = async () => ({ sub: "x", email: "profjero947@gmail.com", email_verified: true }); return s.call("events", { collection, id }, { authorization: "Bearer t" }).then(async r => { await s.settled(); return r; }); };
+const notify = (s, id, collection = "invoices") => { s.env.VERIFY = async () => ({ sub: "jfN9Vmp4dcTP4zIiYhGIydqtj252", email: "profjero947@gmail.com", email_verified: true }); return s.call("events", { collection, id }, { authorization: "Bearer t" }).then(async r => { await s.settled(); return r; }); };
 test("receipt email after an online payment: once, right totals, receipt link", async () => {
   const s = setup(), id = await invoice(), a = await s.call("pay/start", { invoice: id, option: "deposit", expect: 226125 }); s.succeed(a.reference); await s.hook(a.reference); await s.settled(); await notify(s, id);
   assert.equal(s.clientMails.length, 1); const m = s.clientMails[0], v = Object.fromEntries(m.rows);
@@ -267,7 +267,7 @@ test("email HTML can't be broken by a client's text", () => {
 });
 
 test("the message log lists what was sent", async () => {
-  const s = setup({ VERIFY: async () => ({ sub: "o", email: "profjero947@gmail.com", email_verified: true }) }), id = await invoice();
+  const s = setup({ VERIFY: async () => ({ sub: "jfN9Vmp4dcTP4zIiYhGIydqtj252", email: "profjero947@gmail.com", email_verified: true }) }), id = await invoice();
   await DB.create("smsLog", { record: `invoices/${id}`, to: "233240000000", text: "log test", status: "failed", error: "402 x", tries: 1, createdAt: new Date() });
   assert.ok((await s.call("messages", {}, { authorization: "Bearer x" })).messages.some(m => m.record === `invoices/${id}` && m.text === "log test"));
 });

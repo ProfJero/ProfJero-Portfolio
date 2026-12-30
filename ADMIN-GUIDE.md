@@ -11,7 +11,7 @@ This guide covers the one-time setup (about 15 minutes) and everyday use of the 
 | 1 | Firebase → Firestore → **Rules** | Paste [`firestore.rules`](firestore.rules) and click **Publish**. **Do this again every time `firestore.rules` changes**, including this update (invoices, roles, chat, alerts) | Until this is done the database refuses everything, so the sites show only built-in content and the admin, bookings, portal, likes and comments can't save. With old rules, new screens show “Missing or insufficient permissions” |
 | 2 | Firebase → Authentication → **Sign-in method** | Enable **Google**, **Email/Password** and **Anonymous** | Admin login, client-portal accounts, and likes/comments |
 | 3 | Firebase → Authentication → Settings → **Authorized domains** | Add `profjero.pages.dev` and `profjerohub.pages.dev` | Sign-in only works on listed domains |
-| 4 | https://profjero.pages.dev/admin/ | Click **Continue with Google** with **profjero947@gmail.com** | Your Google account is the super admin. The *email + password* form only works if you set a password (step 4b) |
+| 4 | https://profjero.pages.dev/admin/ | Click **Continue with Google** with **profjero947@gmail.com** | Your Google account is the owner. The *email + password* form only works if you set a password (step 4b) |
 | 4b | *(optional)* Admin login page | Type your email, click **Forgot?**, and set a password from the email you receive | Gives you password sign-in too. Firebase's “400 Bad Request” on the password form just means no password exists yet |
 | 5 | Admin → **Settings** → **Import default content** | Run it once | Copies your profile, studios, products, pricing, testimonials and the 9 blog posts into the database so you can edit them. It only adds what's missing and never overwrites your edits |
 | 6 | Admin → **Settings** → **Cloudinary storage** | Enter your cloud name and unsigned upload preset (see 1.4) | Lets you upload images and videos |
@@ -20,7 +20,7 @@ This guide covers the one-time setup (about 15 minutes) and everyday use of the 
 | 9 | Your phone | Open `/admin/` and the Hub's `/portal/`, then tap **Install app** (Android/Chrome) or Share → **Add to Home Screen** (iPhone) | Installs the admin and client-portal apps |
 
 **Who can sign in where.**
-- **Admin dashboard (`/admin/`):** only you (super admin) and the people you add under **Admins** (sidebar → Media & settings). Each admin gets a role or a custom set of permissions and only sees the screens they are allowed to use. Anyone else is signed straight back out, and the database rules enforce the same thing on the server. Only you can add, change or remove admins.
+- **Admin dashboard (`/admin/`):** only you (owner) and the people you add under **Team & access** (sidebar → Media & settings). Each person opens only the sections you tick. Anyone else is signed straight back out, and the database rules enforce the same thing on the server. Only you can add, change or remove admins.
 - **Client portal (`profjerohub.pages.dev/portal/`):** open to anyone. Clients only ever see their own bookings, quotes, projects and messages.
 
 ---
@@ -38,9 +38,9 @@ Your Firestore database is currently locked, so the website shows its built-in d
 The rules allow:
 - **Anyone:** read published content, send contact forms, subscribe to the newsletter, and add +1 to views/shares.
 - **Visitors who are signed in** (silently and anonymously, or with Google): like posts and comments, comment, reply, and delete their own comments. Each person can like something only once.
-- **Admins only:** read messages and subscribers, and change content, each limited to the areas their role allows (see *Admins, roles & permissions*).
+- **Admins only:** read messages and subscribers, and change content, each limited to the areas their role allows (see *Team & access*).
 
-> The rules come with 227 automated checks ([`tests/rules.test.mjs`](tests/rules.test.mjs)). Run them with `npm run test:rules`.
+> The rules come with 280 automated checks ([`tests/rules.test.mjs`](tests/rules.test.mjs)). Run them with `npm run test:rules`.
 
 ### 1.2 Turn on sign-in methods
 
@@ -115,6 +115,8 @@ Do steps 1 and 2 once. They cost nothing on Firebase's free plan.
 3. In the admin: **My account → Set up two-step sign-in**. Scan the code, then save the ten recovery codes away from your phone.
 4. Sign out and in again with a code. Then **Settings → Sign-in security → Require two-step sign-in for every admin**. The database refuses anyone who didn't use a code.
 
+> **Save the ten recovery codes on paper or in a password manager, not only on your phone.** If the owner loses both the phone and the codes, nobody can open the owner's admin, Finance included, until the second step is removed in the Firebase console with the owner's Google account. Protect that Google account, and the Cloudflare and GitHub accounts, with two-step sign-in too: anyone who can open them can get around the admin.
+
 **Lost phone:** on the code screen choose **Lost your phone?** and enter a recovery code. It removes the old phone and all old codes, and you set up a new phone. **No phone and no codes:** someone with access to the Firebase project has to remove the second step from the account (Authentication → Users, or the Admin SDK).
 
 ---
@@ -138,17 +140,19 @@ Do steps 1 and 2 once. They cost nothing on Firebase's free plan.
 | Manage newsletter subscribers | **Subscribers** |
 | Create, send and track **invoices and quotations**, record payments | **Invoices** |
 | See what needs attention (deadlines, unanswered chats, overdue invoices) and set how early to be warned | **Alerts** (and the 🔔 bell at the top) |
-| Add an admin and choose exactly what they can do (owner only) | **Admins** |
+| Add a person and tick what they can open, or give HQ access (owner only) | **Team & access** |
+| Follow up people who signed up but haven't been in touch | **Leads** |
+| See visitor numbers and top pages | **Website visits** |
 | Change your display name or your password | **My account** (click your name at the top right) |
 | Import content, download a backup, Cloudinary settings | **Settings** |
 | See money received by month, studio and payment method, and save it as CSV or PDF | **Yearly reports** |
 | Leave a test invoice, payment or client out of every figure | The **Test** switch on the invoice, the flask button on a payment, or **Clients → (client) → Mark as test** |
-| See who changed what, with the values before and after (super admin only) | **Audit log** |
+| See who changed what, with the values before and after (owner only) | **Audit log** |
 | Set how long before an inactive admin is signed out | **Settings → Sign-in security** (30 minutes by default) |
 
 **Dashboard figures.** Paid figures are money received by payment date, less refunds, without test records, compared up to the same day last month or last year. A *visit* is one browsing session: not a page view and not a unique person. *This week* is the last 7 days including today. Its percentage compares full weeks only, and is replaced by "New" or hidden when the earlier week is too small or incomplete.
 
-**Exports** (clients, invoices, subscribers, messages, bookings, quotes, reports, backup) are for the super admin only. Each one asks first and is recorded in the audit log.
+**Exports** (clients, invoices, subscribers, messages, bookings, quotes, reports, backup) are for the owner only. Each one asks first and is recorded in the audit log.
 
 ### ProfJero Hub: bookings, quotes, clients and chat
 
@@ -222,7 +226,7 @@ The 🔔 bell at the top and the **Alerts** page list what needs your attention:
 - **48 hours after sign-up** the bell and a push say "New sign-up, no activity yet". The bell alert goes once you tick a follow-up, the client gets in touch, or 14 days have passed.
 - **Follow up** opens an editable WhatsApp message with their name and interest, and can tick the follow-up with today's date (up to 2).
 - **Mark as student** on a client's page adds "Student (EduPro)": left out of leads and client counts. Clients can't see it. Their invoices still count as income.
-- **Remove account** (super admin only, at the bottom of a client's page) deletes their Hub sign-in with their profile, bookings, quote requests, chat, contact messages, message log entries, testimonial and push devices. It is refused for admins and for anyone with an invoice or quotation (drafts and voided ones too), an online payment or a project. It can't be undone, and the audit log keeps the name, email and date. Public blog comments and newsletter sign-ups stay. It works only on the live site (`workers/portal-api/src/remove.js`).
+- **Remove account** (owner only, at the bottom of a client's page) deletes their Hub sign-in with their profile, bookings, quote requests, chat, contact messages, message log entries, testimonial and push devices. It is refused for admins and for anyone with an invoice or quotation (drafts and voided ones too), an online payment or a project. It can't be undone, and the audit log keeps the name, email and date. Public blog comments and newsletter sign-ups stay. It works only on the live site (`workers/portal-api/src/remove.js`).
 - Leads and the bell alert need the Requests, Clients, Invoices, Chat and Messages permissions together, because all of those are checked.
 - The tag and dates are in `clientFlags/{uid}`. The server part is `workers/portal-api/src/signups.js` (tests: `npm run test:signups`).
 
@@ -242,20 +246,26 @@ Works like WhatsApp, for you and the client:
 
 Files sent in chat are stored in the database itself (about 680 KB each after compression), so keep large files to email or Cloudinary links.
 
-### Admins, roles & permissions (owner only)
+### Team & access (owner only)
 
-**Admins** page: click **Add admin**, enter their Google email, then pick a role:
+Click **Add person**, enter the exact email they sign in with, start from a preset if one fits, then tick the sections they may open. You're asked for your password first.
 
-| Role | Can use |
+| Preset | Sections |
 |---|---|
-| Full admin | Everything except managing admins |
-| Content editor | Blog, both websites' content and media |
-| Hub manager | Bookings, quotes, clients, invoices, chat, inbox, Hub content, media |
-| Support agent | Client chat, inbox and bookings |
-| Accounts | Invoices and the client list |
-| Custom | Tick exactly the areas they need |
+| Full admin | Every section, but never HQ, Finance or this page |
+| Content editor | Blog, both websites, media |
+| Hub manager | Leads, clients, projects, bookings and quotes, invoices, chat, inbox, Hub website, media |
+| Support | Client chat, inbox, bookings and quotes |
+| Accounts | Invoices and clients |
+| Portal | Bookings and quotes, client projects, chat |
+| Custom | Exactly what you tick. For an advertising helper: Leads, Website visits, Blog, Co-teachers |
 
-Ticking or unticking a box switches the role to *Custom*. **Pause access** stops someone signing in without deleting them. The database enforces the same permissions, so a hidden screen really is off-limits. They sign in with **Continue with Google** using that email (or set a password with **Forgot?** on the login page).
+- **Leads** alone shows only a person's name, contact, interest, sign-up date and follow-ups. The list is refreshed by the timer, so it can take a few hours to fill after you first give someone this section.
+- **Co-teachers** is only a link to EduPro. What they can do there is set in EduPro.
+- **Client projects** and **Invoices** can also look up client accounts, to pick the right client.
+- **Pause access** (inside Sections) stops someone at once without removing them.
+- **HQ access** is separate: which businesses, view or manage, optional Finance summaries, and an end date. It works only for someone signed in with a two-step code, and **Revoke** works on their next request. You get a push when it is given, first used or removed.
+- Only the owner's devices keep an offline copy of the admin. **Sign out** deletes it, unless an entry hasn't been saved online yet.
 
 ### Your account
 

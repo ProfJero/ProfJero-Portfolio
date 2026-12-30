@@ -53,7 +53,7 @@ function business(d) {
       ${kpi(can("invoices"), "#D92D20", "fa-solid fa-triangle-exclamation", "Overdue", cedi(s.overdue.value), `<a href="#/invoices/show/overdue">${plural(s.overdue.count, "overdue invoice")}</a>`)}
       ${kpi(can("requests") || can("invoices"), "#7C3AED", "fa-solid fa-file-signature", "Quotes waiting", num(s.quotes.prepare + s.quotes.waiting), `<a href="#/orders">${num(s.quotes.prepare)} to prepare</a> · ${num(s.quotes.waiting)} with the client`)}
       ${kpi(can("requests") || can("invoices"), "#7C3AED", "fa-solid fa-percent", "Quotes accepted", s.quotes.share === null ? "—" : `${s.quotes.share}%`, s.quotes.share === null ? "No quotes sent in the last 90 days" : `${num(s.quotes.accepted)} of ${num(s.quotes.sent)} sent in the last 90 days`)}
-      ${kpi(can("clients"), "#0891B2", "fa-solid fa-bars-progress", "Active projects", num(s.projects.active), `<a href="#/clientProjects">${plural(s.projects.approvals.length, "milestone")} awaiting approval</a>`)}
+      ${kpi(can("projects"), "#0891B2", "fa-solid fa-bars-progress", "Active projects", num(s.projects.active), `<a href="#/clientProjects">${plural(s.projects.approvals.length, "milestone")} awaiting approval</a>`)}
       ${kpi(can("requests"), "#0A60EE", "fa-regular fa-calendar-check", "Bookings, next 7 days", num(s.bookings.length), '<a href="#/bookings">Manage bookings</a>')}
       ${kpi(can("messages"), "#B45309", "fa-regular fa-bell", "Waitlist sign-ups", num(s.waitlist.all), `<a href="#/messages/waitlist">Nourish ${num(s.waitlist.nourish)} · Agro ${num(s.waitlist.agro)}</a>`)}
     </div>
@@ -61,7 +61,7 @@ function business(d) {
       ${can("invoices") ? `<div class="card"><div class="card-head"><h3>How clients paid this month</h3><span class="muted small">${cedi(all)}</span></div>
         ${Object.entries(METHODS).map(([k, l]) => `<div class="split-row"><span>${l}</span><b>${cedi(s.methods[k])}</b><span class="split-bar" aria-hidden="true"><i style="width:${share(s.methods[k])}%"></i></span></div>`).join("")}</div>` : ""}
       ${can("requests") ? `<div class="card"><div class="card-head"><h3>Bookings coming up</h3><a class="small" href="#/bookings">All bookings</a></div><div class="list">${s.bookings.slice(0, 5).map(b => `<a class="list-item" href="#/bookings/${esc(b.id)}" style="color:inherit"><div class="grow"><div class="title">${esc(b.service)}</div><div class="sub">${esc(b.name)} · ${day(b.date)} at ${esc(b.time || "")}</div></div><span class="status ${esc(b.status)}">${esc(b.status)}</span></a>`).join("") || '<p class="muted small" style="margin:0">Nothing booked for the next 7 days.</p>'}</div></div>` : ""}
-      ${can("clients") ? `<div class="card"><div class="card-head"><h3>Waiting for the client's approval</h3><a class="small" href="#/clientProjects">All projects</a></div><div class="list">${s.projects.approvals.slice(0, 5).map(({ project: p, stage }) => `<a class="list-item" href="#/clientProjects/${esc(p.id)}" style="color:inherit"><div class="grow"><div class="title">${esc(stage.name)}</div><div class="sub">${esc(p.title)} · ${esc(p.clientName || p.email || "")}</div></div></a>`).join("") || '<p class="muted small" style="margin:0">No milestones are waiting.</p>'}</div></div>` : ""}
+      ${can("projects") ? `<div class="card"><div class="card-head"><h3>Waiting for the client's approval</h3><a class="small" href="#/clientProjects">All projects</a></div><div class="list">${s.projects.approvals.slice(0, 5).map(({ project: p, stage }) => `<a class="list-item" href="#/clientProjects/${esc(p.id)}" style="color:inherit"><div class="grow"><div class="title">${esc(stage.name)}</div><div class="sub">${esc(p.title)} · ${esc(p.clientName || p.email || "")}</div></div></a>`).join("") || '<p class="muted small" style="margin:0">No milestones are waiting.</p>'}</div></div>` : ""}
     </div>
     <p class="muted small" style="margin:14px 0 0">Paid figures count money received, less refunds, and leave out anything marked as test. Months and years are compared up to the same day.</p>`;
 }
@@ -112,15 +112,16 @@ function website(d) {
 
 // ============================ PAGE ============================
 const KEY = "pj_dashboard_view";
-export async function render(view) {
-  const work = ["invoices", "requests", "clients", "messages"].some(can);
+export async function render(view, { name } = {}) {
+  if (name === "visits") { view.innerHTML = website(await loadWebsite()); return; }   // the Website view as a page of its own
+  const work = ["invoices", "requests", "projects", "clients", "messages", "chat"].some(can) || !can("visits"), both = work && can("visits");
   let tab = "business", shown = "", loaded = {};
   try { tab = localStorage.getItem(KEY) || tab; } catch { }
-  if (!work || !["business", "website"].includes(tab)) tab = work ? "business" : "website";
+  if (!both || !["business", "website"].includes(tab)) tab = work ? "business" : "website";
   const now = new Date(), hour = now.getHours(), hello = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   const actions = [
     can("invoices") && ["#/invoices/new", "fa-solid fa-file-invoice-dollar", "New invoice"],
-    can("clients") && ["#/clientProjects", "fa-solid fa-bars-progress", "Client project"],
+    can("projects") && ["#/clientProjects", "fa-solid fa-bars-progress", "Client project"],
     can("chat") && ["#/chat", "fa-regular fa-comments", `Client chat${state.unreadChats ? ` (${state.unreadChats})` : ""}`],
     can("blog") && ["#/posts/new", "fa-solid fa-pen-nib", "New blog post"],
     can("portfolio") && ["#/projects", "fa-solid fa-briefcase", "Add portfolio project"]
@@ -132,7 +133,7 @@ export async function render(view) {
         <p class="muted">Signed in as <b>${esc(state.access.roleLabel)}</b>.</p></div>
       <div class="hello-actions">${actions.map(([h, i, l]) => `<a class="quick" href="${h}"><i class="${i}" aria-hidden="true"></i><span>${l}</span></a>`).join("")}</div>
     </section>
-    ${work ? `<div class="view-switch" role="group" aria-label="Dashboard view"><button type="button" data-view="business"><i class="fa-solid fa-briefcase" aria-hidden="true"></i> Business</button><button type="button" data-view="website"><i class="fa-solid fa-globe" aria-hidden="true"></i> Website</button></div>` : ""}
+    ${both ? `<div class="view-switch" role="group" aria-label="Dashboard view"><button type="button" data-view="business"><i class="fa-solid fa-briefcase" aria-hidden="true"></i> Business</button><button type="button" data-view="website"><i class="fa-solid fa-globe" aria-hidden="true"></i> Website</button></div>` : ""}
     <div class="card attention" id="attention"><div class="card-head"><h3><i class="fa-regular fa-bell" style="color:var(--brand)" aria-hidden="true"></i> Needs your attention</h3><a class="small" href="#/alerts">All alerts &amp; thresholds</a></div><div id="att-list"></div></div>
     <div id="dash" aria-live="off"></div>`;
   const box = view.querySelector("#dash");

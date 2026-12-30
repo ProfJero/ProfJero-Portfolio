@@ -45,7 +45,7 @@ export async function render(view) {
       </section>
 
       <section class="card">
-        <div class="card-head"><h3><i class="fa-solid fa-user-shield" style="color:var(--brand)"></i> Admins &amp; roles</h3><p>${state.access.owner ? "Add people to the dashboard and choose exactly what each one can do." : "Only the super admin can add or change admins."}</p></div>
+        <div class="card-head"><h3><i class="fa-solid fa-user-shield" style="color:var(--brand)"></i> Team &amp; access</h3><p>${state.access.owner ? "Add people to the dashboard and choose exactly what each one can do." : "Only the owner can add or change admins."}</p></div>
         ${state.access.owner ? '<a class="btn btn-primary btn-sm" href="#/admins"><i class="fa-solid fa-user-plus"></i> Manage admins &amp; roles</a>' : ""}
         <hr style="margin:20px 0;border:0;border-top:1px solid var(--line)">
         <div class="card-head"><h3><i class="fa-regular fa-bell" style="color:var(--brand)"></i> Alerts</h3><p>Choose when you're alerted about deadlines, overdue invoices, waiting clients and more.</p></div>

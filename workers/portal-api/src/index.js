@@ -9,9 +9,9 @@ import { financeMorning } from "./finance-morning.js";
 import { Firestore, now } from "./firestore.js";
 import { verifyIdToken } from "./google.js";
 import { dueEmails } from "./emails.js";
-import { admin, flood, secondStepOk, Stop } from "./admin.js";
+import { admin, flood, Stop } from "./admin.js";
 import { removeAccount } from "./remove.js";
-import { signUps, sendWelcome, isNew } from "./signups.js";
+import { signUps, sendWelcome, isNew, dropLead } from "./signups.js";
 import { sendEmail, mailOn } from "./mail.js";
 import { dueNotices, reminder, owes, ghanaNumber, isoDay } from "./messages.js";
 import { validSignature } from "./paystack.js";
@@ -21,9 +21,11 @@ import { push, tick, tellClient, pushPayment, pushProblem } from "./push.js";
 import { syncQuietly, checkFinance } from "./finance.js";
 import { FINANCE_UID } from "../../../sites/portfolio/public/admin/js/finance-core.js";
 import { demoDocs } from "../../../sites/hub/public/assets/js/demo-data.js";
+import { OWNER, isOwner, staff, staffCan } from "./access.js";
+import { hq } from "./hq.js";
 import { CONTACT, SMS_SENDER } from "../../../shared/assets/js/config.js";
 
-const PROJECT = "jerohub-1", OWNER = "profjero947@gmail.com";
+const PROJECT = "jerohub-1";
 const COLLECTIONS = ["bookings", "orders", "invoices", "clientProjects"];
 
 /** The same Firestore client with every collection renamed, for previews. */
@@ -36,7 +38,7 @@ export class PreviewStore {
   query(col, ...a) { return this.s.query(this.p(col), ...a); }
   queryIn(parent, ...a) { return this.s.queryIn(this.p(parent), ...a); }
   async getAll(paths) { const m = await this.s.getAll(paths.map(p => this.p(p))); return new Map([...m].map(([k, v]) => [k.replace(/^preview_/, ""), v])); }
-  commit(writes) { return this.s.commit(writes.map(w => ({ ...w, path: this.p(w.path) }))); }
+  commit(writes) { return this.s.commit(writes.map(w => w.delete ? { delete: this.p(w.delete) } : { ...w, path: this.p(w.path) })); }
 }
 const db = env => {
   const s = env.DB || new Firestore({ projectId: PROJECT, serviceAccount: JSON.parse(env.FIREBASE_SERVICE_ACCOUNT) });
@@ -56,6 +58,7 @@ export async function handle(request, rawEnv, path, after = () => { }) {
   if (path === "messages") return messageLog(request, env, origin);
   if (path === "admin/remove-account") return remove(request, env, origin);
   if (path.startsWith("admin/")) return adminSecurity(request, env, path.slice(6), origin);
+  if (path.startsWith("hq/")) return hqApi(request, env, path.slice(3), origin);
   if (path === "sms-test" && request.method === "POST" && !env.LIVE) return smsTest(env);
   if (path.startsWith("push/")) return pushApi(request, env, path.slice(5), origin);
   if (path === "tick" && request.method === "POST") return json(200, await quarterly(env));
@@ -123,7 +126,7 @@ async function pushApi(request, env, path, origin) {
   if (who && !who.demo && !who.email) who = null;   // a visitor's anonymous account
   if (!who && path !== "ping") return json(401, { error: "Please sign in." }, cors);
   try {
-    const [status, body] = await push(env, store, path, b, { who, ip: request.headers.get("cf-connecting-ip") || "local", mayUse: () => who.demo ? true : isStaff(store, who) });
+    const [status, body] = await push(env, store, path, b, { who, ip: request.headers.get("cf-connecting-ip") || "local", inTouch: uid => dropLead(store, uid), mayUse: async area => who.demo ? true : area ? staffCan(store, who, area) : !!await staff(store, who) });
     return json(status, body, cors);
   } catch (e) { console.error("[push]", path, e.message); return json(502, { error: "That didn't work. Please try again." }, cors); }
 }
@@ -159,6 +162,15 @@ async function adminSecurity(request, env, path, origin) {
   return json(status, body, cors);
 }
 
+/** HQ access and the team (hq.js). A preview shares the real sign-ins, so there it answers nobody. */
+async function hqApi(request, env, path, origin) {
+  const { stop, cors, who } = await signedIn(request, env, origin);
+  if (stop) return stop;
+  if (!env.LIVE) return json(403, { error: "This only works on the live site." }, cors);
+  const [status, body] = await hq(env, db(env), path, await request.json().catch(() => ({})), who);
+  return json(status, body, cors);
+}
+
 /** Removing a client's account (remove.js): the super admin only, and never from a preview. */
 async function remove(request, env, origin) {
   const { stop, cors, who } = await signedIn(request, env, origin);
@@ -166,7 +178,7 @@ async function remove(request, env, origin) {
   if (!env.LIVE) return json(403, { error: "Accounts can only be removed on the live site." }, cors);
   const store = db(env);
   try {
-    if (!who.email_verified || String(who.email || "").toLowerCase() !== OWNER || !await secondStepOk(store, who)) return json(403, { error: "Only the super admin can remove an account." }, cors);
+    if (!await isOwner(store, who)) return json(403, { error: "Only the owner can remove an account." }, cors);
     return json(200, await removeAccount(env, store, await request.json().catch(() => ({})), { who, owner: OWNER }), cors);
   } catch (e) {
     if (e instanceof Stop) return json(e.status, { error: e.message, ...e.extra }, cors);
@@ -193,7 +205,8 @@ async function events(request, env, origin, after) {
   const { collection, id } = await request.json().catch(() => ({}));
   if (!COLLECTIONS.includes(collection) || !/^[\w-]{1,80}$/.test(id || "")) return json(400, { error: "Unknown record" }, cors);
   const store = db(env), record = await store.get(`${collection}/${id}`);
-  if (!record || !await mayNotify(store, who, record)) return json(404, { error: "Unknown record" }, cors);
+  if (!record || !await mayNotify(store, who, collection, record)) return json(404, { error: "Unknown record" }, cors);
+  if (record.uid) after(dropLead(store, record.uid));
   if (collection === "invoices") after(syncQuietly(env, store, id));
   const before = await store.query("smsLog", [["record", "==", `${collection}/${id}`]]);
   const results = [];
@@ -216,7 +229,7 @@ async function finance(request, env, origin, after) {
     after(syncQuietly(env, store, invoice));
     return json(200, { ok: true }, cors);
   }
-  if (who.sub !== FINANCE_UID || !who.email_verified || who.email !== OWNER || !await secondStepOk(store, who)) return json(403, { error: "You don't have access to this." }, cors);
+  if (who.sub !== FINANCE_UID || !await isOwner(store, who)) return json(403, { error: "You don't have access to this." }, cors);
   after(checkFinance(env, store).catch(e => console.error("[finance]", e.message)));
   return json(200, { ok: true }, cors);
 }
@@ -285,18 +298,9 @@ export async function daily(env) {
   return { ok: true };
 }
 
-/** Staff may trigger an update for any record; a client only for their own. */
-async function mayNotify(store, who, record) {
-  if (record.uid && record.uid === who.sub) return true;
-  return isStaff(store, who);
-}
-async function isStaff(store, who) {
-  const email = who.email_verified ? String(who.email || "") : "";
-  if (!email) return false;
-  if (email === OWNER) return secondStepOk(store, who);
-  const a = await store.get(`admins/${email}`);
-  return !!a && a.disabled !== true && await secondStepOk(store, who);
-}
+/** Staff may trigger an update for the records in their own sections; a client only for their own. */
+const SECTION = { bookings: "requests", orders: "requests", invoices: "invoices", clientProjects: "projects" };
+const mayNotify = async (store, who, collection, record) => record.uid && record.uid === who.sub || staffCan(store, who, SECTION[collection]);
 
 const logId = (collection, record, notice) => `${collection}_${record.id}_${notice.key}`.slice(0, 200);
 /** The notification first, where the client has push on. The SMS follows, unless they asked to skip it and the push was accepted. */
@@ -373,12 +377,7 @@ async function deliverEmail(env, store, id, m) {
 
 // ---------- message log (admin: Invoices → Message log) ----------
 const FINAL = ["delivered", "failed", "undelivered", "rejected", "expired"];
-const canSee = async (store, who) => {
-  const email = who.email_verified ? String(who.email || "") : ""; if (!email) return false;
-  if (email === OWNER) return secondStepOk(store, who);
-  const a = await store.get(`admins/${email}`);
-  return !!a && a.disabled !== true && (["full", "admin"].includes(a.role || "full") || a.perms?.invoices === true) && await secondStepOk(store, who);
-};
+const canSee = (store, who) => staffCan(store, who, "invoices");
 /** The latest SMS and emails with what became of them, and whether Connect accepts our key. { retry: id } sends a failed SMS again. */
 async function messageLog(request, env, origin) {
   const { stop, cors, who } = await signedIn(request, env, origin);
