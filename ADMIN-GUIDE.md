@@ -384,6 +384,8 @@ The service runs inside the Hub at `/api/portal`. Its keys are secrets in Cloudf
 | `PAYSTACK_SECRET_KEY` | Preview: `sk_test_…` only. Production: `sk_live_…` only. The wrong kind is refused. |
 | `FIREBASE_SERVICE_ACCOUNT` | The whole contents of the key file for `jerohub-1`. |
 | `CONNECT_API_KEY` | ProfJero Connect API key "Hub portal SMS". |
+| `HQ_SUMMARY_KEY` | The same value as on ProfJero Connect's Worker. Production only. HQ reads Connect's totals with it. |
+| `EDUPRO_HQ_KEY` | Made in EduPro's database when its activity counts are switched on. Production only. |
 | `GMAIL_USER`, `GMAIL_APP_PASSWORD` | The Gmail address that sends emails to you and to clients, and a Google app password for it. Until both are set, emails are skipped and nothing else changes. |
 | `SMS_TEST_TO` | Preview only, optional: the one phone number that preview SMS may go to. |
 
