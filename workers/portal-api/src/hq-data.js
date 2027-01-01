@@ -73,7 +73,7 @@ function statusOf(b) {
   return {
     statusAt: when(b.at),
     wallets: (b.wallets || []).slice(0, 12).map(w => ({ name: words(w.name, 40), balance: num(w.balance), unit: w.unit === "credits" ? "credits" : "GHS", low: w.low === true, at: when(w.checkedAt) })),
-    sms: { left: num(b.smsUnits?.withArkesel), held: count(b.smsUnits?.heldByCustomers) },
+    sms: { left: num(b.smsUnits?.withArkesel), held: num(b.smsUnits?.heldByCustomers) },
     refunds: { data: count(b.openRefunds?.data), checkers: count(b.openRefunds?.checkers), owed: count(b.openRefunds?.owedByProviders) }, held: { data: count(b.heldOrders?.data), checkers: count(b.heldOrders?.checkers) },
     alerts: (b.alerts || []).slice(0, 30).map(x => ({ level: ["error", "warning"].includes(x.level) ? x.level : "info", title: words(x.title, 90) }))
   };

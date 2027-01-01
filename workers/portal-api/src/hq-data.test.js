@@ -68,6 +68,9 @@ test("one half of Connect can fail: the other still shows, with the reason", asy
   s.env.FETCH = async u => /supabase/.test(u) ? Response.json(EDU) : fail(503, "Ama Secret 0241234567"); s.env.NOW += 12 * 36e5; await s.call("collect"); assert.ok(!/Secret|0241/.test(JSON.stringify(await DB.get("hqData/latest"))), "only known words are kept");
   const n = await setup(); n.sales = n.status = 401; await n.call("collect"); d = await n.call("hq/summary"); assert.deepEqual([d.connect.failed, d.connect.why.sales], [true, "key"]); assert.ok(d.attention.some(a => /isn't the same on both sides/.test(a.note)));
 });
+test("SMS units Connect can't count stay unknown, never 0", async () => {
+  for (const [given, want] of [[null, null], [undefined, null], [0, 0], [960, 960]]) { const s = await setup(); s.status = { ...STATUS, smsUnits: { withArkesel: 1840, heldByCustomers: given } }; await s.call("collect"); const d = await s.call("hq/summary"); assert.deepEqual([d.connect.sms, d.connect.why, d.connect.wallets.length], [{ left: 1840, held: want }, undefined, 1]); }
+});
 test("not connected yet: no key means no call", async () => { const s = await setup({ HQ_SUMMARY_KEY: "", EDUPRO_HQ_KEY: "" }); await s.call("collect"); assert.equal(s.asked.length, 0); const d = await s.call("hq/summary"); assert.deepEqual([d.connect, d.edupro], [{ off: true }, { off: true }]); });
 test("other admins, helpers, co-teachers, viewers and strangers are refused the figures", async () => {
   const s = await setup(); await s.call("collect"); await give(s);
