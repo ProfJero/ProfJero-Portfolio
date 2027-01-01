@@ -15,7 +15,7 @@
     "test:portal-api": "node --test workers/portal-api/src/index.test.js workers/portal-api/src/admin.test.js",
     "test:finance": "node --test tests/finance.test.mjs tests/finance-loans.test.mjs tests/finance-insights.test.mjs tests/finance-share.test.mjs",
     "test:finance-server": "firebase emulators:exec --only firestore --project jerohub-1 \"node --test workers/portal-api/src/finance.test.js\"",
-    "test:admin": "node --test tests/admin-numbers.test.mjs",
+    "test:admin": "node --test tests/admin-numbers.test.mjs tests/hq-lock.test.mjs",
     "test:push": "firebase emulators:exec --only firestore --project jerohub-1 \"node --test --test-concurrency=1 workers/portal-api/src/push.test.js\"",
     "test:signups": "firebase emulators:exec --only firestore --project jerohub-1 \"node --test --test-concurrency=1 workers/portal-api/src/signups.test.js workers/portal-api/src/remove.test.js\"",
     "test:hq": "firebase emulators:exec --only firestore --project jerohub-1 \"node --test --test-concurrency=1 workers/portal-api/src/hq.test.js\"",

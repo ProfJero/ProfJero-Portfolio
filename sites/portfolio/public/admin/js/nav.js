@@ -22,19 +22,21 @@ export const NAV = [
     { key: "visits", label: "Website visits", icon: "fa-solid fa-chart-line", scope: "both", perm: "visits" },
     { key: "coteachers", label: "Co-teachers (EduPro)", icon: "fa-solid fa-graduation-cap", scope: "both", perm: "coteachers", href: "https://profjero-edupro.pages.dev" }
   ] },
-  // The owner's private money. Only one account ever sees it (accessFor below, firestore.rules).
-  { id: "finance", label: "Finance", private: true, icon: "fa-solid fa-wallet", items: [
-    { key: "money", label: "Money overview", icon: "fa-solid fa-chart-pie", scope: "both", perm: "finance" },
-    { key: "pay", label: "Salary", icon: "fa-solid fa-right-left", scope: "both", perm: "finance" },
-    { key: "owner", label: "Me & the business", icon: "fa-solid fa-handshake-angle", scope: "both", perm: "finance" },
-    { key: "loans", label: "Loans & debts", icon: "fa-solid fa-hand-holding-dollar", scope: "both", perm: "finance" },
-    { key: "bills", label: "Bills & renewals", icon: "fa-solid fa-calendar-days", scope: "both", perm: "finance" },
-    { key: "prepaid", label: "Prepaid wallets", icon: "fa-solid fa-sim-card", scope: "both", perm: "finance" },
-    { key: "assets", label: "Assets & investments", icon: "fa-solid fa-laptop", scope: "both", perm: "finance" },
-    { key: "goals", label: "Goals & giving", icon: "fa-solid fa-bullseye", scope: "both", perm: "finance" },
-    { key: "insights", label: "Insights", icon: "fa-solid fa-lightbulb", scope: "both", perm: "finance" },
-    { key: "entries", label: "All entries", icon: "fa-solid fa-list", scope: "both", perm: "finance" },
-    { key: "pots", label: "Pots & settings", icon: "fa-solid fa-jar", scope: "both", perm: "finance" }
+  // ProfJero HQ. For now it holds Finance, the owner's private money: only one account ever sees it (accessFor
+  // below, firestore.rules). Its pages live under #/hq/…, and hq/gate.js asks who is there on the way in.
+  { id: "hq", label: "HQ", private: true, icon: "fa-solid fa-building-shield", items: [
+    { key: "business", label: "Business money", icon: "fa-solid fa-chart-pie", scope: "both", perm: "finance", sub: "Business Finance" },
+    { key: "prepaid", label: "Prepaid wallets", icon: "fa-solid fa-sim-card", scope: "both", perm: "finance", sub: "Business Finance" },
+    { key: "money", label: "My money", icon: "fa-solid fa-wallet", scope: "both", perm: "finance", sub: "Personal, only you" },
+    { key: "pay", label: "Salary", icon: "fa-solid fa-right-left", scope: "both", perm: "finance", sub: "Personal, only you" },
+    { key: "loans", label: "Loans & debts", icon: "fa-solid fa-hand-holding-dollar", scope: "both", perm: "finance", sub: "Personal, only you" },
+    { key: "goals", label: "Goals & giving", icon: "fa-solid fa-bullseye", scope: "both", perm: "finance", sub: "Personal, only you" },
+    { key: "owner", label: "Me & the business", icon: "fa-solid fa-handshake-angle", scope: "both", perm: "finance", sub: "Both books" },
+    { key: "bills", label: "Bills & renewals", icon: "fa-solid fa-calendar-days", scope: "both", perm: "finance", sub: "Both books" },
+    { key: "assets", label: "Assets & investments", icon: "fa-solid fa-laptop", scope: "both", perm: "finance", sub: "Both books" },
+    { key: "insights", label: "Insights", icon: "fa-solid fa-lightbulb", scope: "both", perm: "finance", sub: "Both books" },
+    { key: "entries", label: "All entries", icon: "fa-solid fa-list", scope: "both", perm: "finance", sub: "Both books" },
+    { key: "pots", label: "Pots & settings", icon: "fa-solid fa-jar", scope: "both", perm: "finance", sub: "Both books" }
   ] },
   { id: "sales", label: "Clients & sales", icon: "fa-solid fa-handshake", items: [
     { key: "bookings", label: "Bookings", icon: "fa-regular fa-calendar-check", scope: "hub", perm: "requests", badge: "bookings" },
@@ -74,6 +76,8 @@ export const NAV = [
   ] }
 ];
 
+/** The Finance pages' names. */
+export const FINANCE = NAV.find(g => g.id === "hq").items.filter(i => i.perm === "finance").map(i => i.key);
 export const ITEMS = Object.fromEntries(NAV.flatMap(g => g.items.map(i => [i.key, { ...i, group: g.id }])));
 
 /** What the signed-in admin may do. `rec` is their /admins/{email} document. The owner is one account, by user ID too. */

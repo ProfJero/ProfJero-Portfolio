@@ -7,7 +7,7 @@ import { avatar } from "/assets/js/render.js";
 import { initPWA } from "/assets/js/pwa.js";
 import { markTestInvoiceOnce } from "./views/invoices.js";
 import { settleDevice, forgetRecords } from "./device.js";
-import { NAV, ITEMS, SCOPES, accessFor, allowed, homeOf } from "./nav.js";
+import { NAV, ITEMS, FINANCE, SCOPES, accessFor, allowed, homeOf } from "./nav.js";
 import { startAlerts, stopAlerts, popUp } from "./alerts.js";
 import { refreshPush, stopPush } from "./push.js";
 import { loadSecurity } from "./views/security.js";
@@ -34,7 +34,7 @@ const VIEWS = {
   leads: () => import("./views/leads.js"), visits: () => import("./views/dashboard.js"), clients: () => import("./views/clients.js"), clientProjects: () => import("./views/collections.js"), chat: () => import("./views/chat.js"),
   reviews: () => import("./views/reviews.js"), products: () => import("./views/collections.js"), hub: () => import("./views/hubsettings.js"),
   profile: () => import("./views/profile.js"), media: () => import("./views/media.js"), subscribers: () => import("./views/subscribers.js"),
-  ...Object.fromEntries(["money", "pay", "owner", "loans", "bills", "prepaid", "assets", "goals", "insights", "entries", "pots"].map(k => [k, () => import("./views/finance.js")])),
+  ...Object.fromEntries(FINANCE.map(k => [k, () => import("./views/finance.js")])),
   admins: () => import("./views/admins.js"), settings: () => import("./views/settings.js"), account: () => import("./views/account.js")
 };
 
@@ -44,8 +44,10 @@ export function guardLeave() {
 }
 
 async function route() {
-  const [name, ...rest] = (location.hash.replace(/^#\/?/, "") || homeOf(state.access)).split("/");
-  if (name === "costs") return location.replace("#/bills");   // its old name
+  let [name, ...rest] = (location.hash.replace(/^#\/?/, "") || homeOf(state.access)).split("/");
+  if (name === "costs") name = "bills";                        // its old name
+  if (name === "hq") { [name, ...rest] = rest; if (!FINANCE.includes(name)) [name, rest] = ["business", []]; }
+  else if (FINANCE.includes(name) && state.access.finance) return location.replace(`#/hq/${[name, ...rest].join("/")}`);   // links from before Finance moved into HQ
   const key = VIEWS[name] ? name : homeOf(state.access);
   const item = ITEMS[key];
   markActive(key);
@@ -64,6 +66,7 @@ async function route() {
     view.innerHTML = `<div class="empty-page"><i class="fa-solid fa-lock"></i><h2>You don't have access to ${esc(item.label)}</h2><p class="muted">Ask the owner to add this section for you.</p><a class="btn btn-primary" href="#/${homeOf(state.access)}">Back</a></div>`;
     return;
   }
+  if (item.group === "hq") { const gate = await import("./hq/gate.js"); if (!view.isConnected || !await gate.enter(view, route) || !view.isConnected) return; }
   view.innerHTML = `<div class="kpis">${'<div class="kpi skeleton" style="height:110px"></div>'.repeat(4)}</div><div class="card skeleton" style="height:320px"></div>`;
   try {
     const mod = await VIEWS[key]();
@@ -125,7 +128,7 @@ function renderNav() {
         <span class="group-badge" data-gbadge="${g.id}" hidden></span><i class="fa-solid fa-chevron-down chev" aria-hidden="true"></i>
       </button>
       <div class="nav-group-body" id="ng-${g.id}"><div class="fly-title" aria-hidden="true">${esc(g.label)}</div><div class="nav-group-inner">
-        ${items.map(i => `<a class="side-link" ${i.href ? `href="${i.href}" target="_blank" rel="noopener noreferrer"` : `href="#/${i.key}"`} data-key="${i.key}" data-label="${esc(`${i.label} ${g.label}`.toLowerCase())}">
+        ${items.map((i, n) => `${i.sub && i.sub !== items[n - 1]?.sub ? `<p class="nav-sub">${esc(i.sub)}</p>` : ""}<a class="side-link" ${i.href ? `href="${i.href}" target="_blank" rel="noopener noreferrer"` : `href="#/${g.private ? "hq/" : ""}${i.key}"`} data-key="${i.key}" data-label="${esc(`${i.label} ${g.label} ${i.sub || ""}${i.perm === "finance" ? " finance" : ""}`.toLowerCase())}">
           <i class="${i.icon}" aria-hidden="true"></i><span class="l-text">${esc(i.label)}${i.href ? '<span class="sr-only"> (opens another website)</span>' : ""}</span>${i.href ? '<i class="fa-solid fa-arrow-up-right-from-square l-out" aria-hidden="true"></i>' : ""}
           ${["hubsite", "portfolio"].includes(g.id) ? `<span class="scope-tag ${i.scope}" title="${esc(SCOPES[i.scope].title)}">${SCOPES[i.scope].label}</span>` : ""}
           ${i.badge ? `<span class="side-badge" id="badge-${i.badge}" data-n="0"></span>` : ""}
@@ -176,7 +179,7 @@ for (const m of [narrow, snug]) m.addEventListener("change", () => { drawer(fals
 // Find a page: filters the menu; Enter opens the first match. Ctrl/⌘+K focuses it.
 $("#nav-q").addEventListener("input", e => {
   const q = e.target.value.trim().toLowerCase();
-  let any = false;
+  let any = false; $$("#side-nav .nav-sub").forEach(p => p.hidden = !!q);
   groups().forEach(g => {
     let hit = false;
     $$(".side-link", g).forEach(a => { const m = !q || a.dataset.label.includes(q); a.hidden = !m; hit ||= m; });
@@ -357,7 +360,7 @@ async function startApp(u, rec) {
   startAlerts({ onCount: n => { setBadge("alerts", n); const c = $("#bell-count"); c.textContent = n > 99 ? "99+" : n; c.hidden = !n; } });
   route(); refreshPush();
   // Loaded early, together with its pages, so adding an expense also works when the connection is gone.
-  if (state.access.finance) import("./finance-app.js").then(m => { finance = m; m.startFinance(); return import("./views/finance.js"); }).catch(e => console.error("Finance:", e));
+  if (state.access.finance) import("./finance-app.js").then(m => { finance = m; m.startFinance(); return Promise.all([import("./views/finance.js"), import("./hq/gate.js")]); }).catch(e => console.error("Finance:", e));
 }
 
 fb.onAuthStateChanged(fb.auth, async u => {

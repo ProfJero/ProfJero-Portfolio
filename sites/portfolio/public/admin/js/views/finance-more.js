@@ -31,7 +31,7 @@ export function netCard() {
 const change = w => w.change === null ? "" : w.change === 0 ? "the same as your usual week" : `${money(Math.abs(w.change))} ${w.change > 0 ? "more" : "less"} than your usual week`;
 export function weekCard() {
   const w = I.week(live.years, addDays(I.monday(today()), -7), live.start); if (!w.total) return "";
-  return card("Last week", `<p class="muted small" style="margin-top:0">${shortDay(w.from)} to ${shortDay(w.to)}${w.change === null ? "" : `: ${change(w)}`}</p>${Object.keys(KINDS).map(k => row(KINDS[k], money(w.kinds[k]))).join("")}<a class="small" href="#/insights">More insights</a>`, `<b>${money(w.total)}</b>`);
+  return card("Last week", `<p class="muted small" style="margin-top:0">${shortDay(w.from)} to ${shortDay(w.to)}${w.change === null ? "" : `: ${change(w)}`}</p>${Object.keys(KINDS).map(k => row(KINDS[k], money(w.kinds[k]))).join("")}<a class="small" href="#/hq/insights">More insights</a>`, `<b>${money(w.total)}</b>`);
 }
 
 // ---------- loans ----------

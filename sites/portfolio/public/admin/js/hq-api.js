@@ -14,5 +14,6 @@ async function sample(path, b) {
   if (path === "team") return { people: Object.fromEntries([[state.user.email, { twoStep: true, last: Date.now() }], ...(await fb.getDocs(fb.collection(fb.db, "admins"))).docs.map(d => [d.id, d.data().sample || { twoStep: false, last: 0 }])]) };
   if (path === "grant") { const { email, ...g } = b; await fb.setDoc(ref, { ...g, name: await who(), grantedAt: new Date().toISOString(), firstVisit: "", lastVisit: "" }); await fb.logAction("access", "hqAccess", `HQ access given: ${await who()} (${email})`); }
   if (path === "revoke") { await fb.deleteDoc(ref); await fb.logAction("access", "hqAccess", `HQ access removed: ${await who()} (${b.email})`); }
+  if (path === "me" && b.visit) await fb.setDoc(fb.doc(fb.db, "hqLog", crypto.randomUUID()), { at: new Date().toISOString(), by: state.user.email, what: "visit" });
   return { ok: true };
 }

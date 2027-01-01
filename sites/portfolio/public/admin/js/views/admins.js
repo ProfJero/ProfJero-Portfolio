@@ -53,7 +53,7 @@ export async function render(view) {
 
   view.innerHTML = `
     <div class="callout" style="margin-bottom:18px"><i class="fa-solid fa-user-shield" aria-hidden="true"></i><div>Each person opens only the sections you tick. The database and the server refuse everything else. <b>Only you</b> can change this page, and it asks for your password first.</div></div>
-    ${required ? "" : `<div class="callout warn" style="margin-bottom:18px"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i><div><b>Two-step sign-in isn't required yet.</b> Set it up in <a href="#/account">My account</a>, then turn on “Require” in <a href="#/settings">Settings</a> before you add anyone.</div></div>`}
+    ${required ? "" : `<p class="muted small" style="margin:0 0 18px">The admin's own two-step sign-in is off. Ask people you add to use <b>Continue with Google</b>, with 2-Step Verification on in their Google account. HQ access for other people needs the admin's two-step sign-in, so it won't open for them until that's on.</p>`}
     <div class="toolbar"><h3 style="margin:0;flex:1">People <span class="muted small">(${admins.length + 1})</span></h3><button type="button" class="btn btn-primary btn-sm" id="ad-add"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Add person</button></div>
     <div class="admin-grid">
       <article class="card admin-card owner"><header><span class="avatar avatar-fallback" style="--h:45" aria-hidden="true"><i class="fa-solid fa-crown"></i></span>
@@ -114,7 +114,7 @@ export async function render(view) {
         <p class="muted small">Both are off unless you tick them. Nobody else can ever open the entries.</p>
         <label class="switch"><input type="checkbox" id="hq-push" ${g?.alerts ? "checked" : ""}><span class="track"></span>Send them HQ alerts by push</label>
         <div class="f" style="margin-top:14px;max-width:240px"><label for="hq-until">Access ends (optional)</label><input id="hq-until" class="input" type="date" min="${today()}" value="${esc(g?.until || "")}"></div>
-        <div class="callout${ready ? "" : " warn"}" style="margin-top:16px"><i class="fa-regular fa-bell" aria-hidden="true"></i><div>You get a push when access is given, first used and removed. ${ready ? "They have two-step sign-in on, so this can start at once." : "This starts working only after they set up two-step sign-in."} The HQ pages themselves come in a later update.</div></div>`,
+        <div class="callout${ready ? "" : " warn"}" style="margin-top:16px"><i class="fa-regular fa-bell" aria-hidden="true"></i><div>You get a push when access is given, first used and removed. ${ready ? "They have two-step sign-in on, so this can start at once." : "This starts working only once two-step sign-in is switched on and they have set it up."} The HQ pages themselves come in a later update.</div></div>`,
       actions: [{ label: "Cancel", value: null, cls: "btn-ghost" }, { label: g ? "Save HQ access" : "Give HQ access", value: "ok", cls: "btn-primary", handler: async b => {
         const on = id => $(`#${id}`, b).checked, businesses = Object.keys(BUSINESSES).filter(k => on(`hq-${k}`)), until = $("#hq-until", b).value;
         if (!businesses.length) { toast("Choose at least one business.", "error"); return false; }

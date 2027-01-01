@@ -2,8 +2,8 @@
 // Admin changes come from /adminLog; online payments, refunds and disputes from /auditLog (written by the server).
 import { $, fb, esc, emptyState } from "../core.js";
 
-const AREAS = { invoices: "Invoices & quotations", orders: "Quotes & orders", bookings: "Bookings", clientProjects: "Client projects", products: "Products", studios: "Studios & services", settings: "Prices, site & business details", admins: "Admins & security", private: "Settings", reviews: "Client testimonials", clientFlags: "Client accounts", export: "Exports", paystack: "Online payments" };
-const ICON = { created: "fa-plus", deleted: "fa-trash-can", voided: "fa-ban", payment: "fa-hand-holding-dollar", exported: "fa-file-export", role: "fa-user-shield", security: "fa-shield-halved", test: "fa-flask", sent: "fa-paper-plane", paystack: "fa-credit-card" };
+const AREAS = { invoices: "Invoices & quotations", orders: "Quotes & orders", bookings: "Bookings", clientProjects: "Client projects", products: "Products", studios: "Studios & services", settings: "Prices, site & business details", admins: "Admins & security", private: "Settings", reviews: "Client testimonials", clientFlags: "Client accounts", export: "Exports", hqAccess: "HQ access", hq: "HQ visits", paystack: "Online payments" };
+const ICON = { created: "fa-plus", deleted: "fa-trash-can", voided: "fa-ban", payment: "fa-hand-holding-dollar", exported: "fa-file-export", role: "fa-user-shield", security: "fa-shield-halved", test: "fa-flask", sent: "fa-paper-plane", paystack: "fa-credit-card", visit: "fa-building-shield", access: "fa-user-shield" };
 const when = ms => new Date(ms).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const FIELD = f => f.replace(/\.(\d+)(?=\.|$)/g, (_, n) => ` ${+n + 1}`).replace(/\./g, " › ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
 const link = l => l.area === "paystack" || l.area === "invoices" ? `#/invoices/${encodeURIComponent(l.record)}` : l.area === "clientFlags" ? `#/clients/${encodeURIComponent(l.record)}` : ["orders", "bookings", "clientProjects"].includes(l.area) ? `#/${l.area}/${encodeURIComponent(l.record)}` : "";
@@ -16,12 +16,14 @@ export async function render(view) {
       <select id="ad-area" class="input" aria-label="Show" style="width:auto"><option value="">Everything</option>${Object.entries(AREAS).map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></div>
     <div id="ad-signins"></div><div class="card" id="ad-list"></div>`;
   const load = async () => {
-    const [mine, server] = await Promise.all([
+    const [mine, server, hq] = await Promise.all([
       fb.getDocs(fb.query(fb.collection(fb.db, "adminLog"), fb.orderBy("ts", "desc"), fb.limit(size))),
-      fb.getDocs(fb.query(fb.collection(fb.db, "auditLog"), fb.orderBy("at", "desc"), fb.limit(size)))
+      fb.getDocs(fb.query(fb.collection(fb.db, "auditLog"), fb.orderBy("at", "desc"), fb.limit(size))),
+      fb.getDocs(fb.query(fb.collection(fb.db, "hqLog"), fb.orderBy("at", "desc"), fb.limit(size))).catch(() => ({ docs: [], size: 0 }))
     ]);
-    more = mine.size === size || server.size === size;
+    more = mine.size === size || server.size === size || hq.size === size;
     list = [...mine.docs.map(d => ({ ...d.data(), at: d.data().ts?.toMillis?.() || Date.now() })),
+      ...hq.docs.map(d => { const l = d.data(); return { by: l.by, at: Date.parse(l.at?.toDate ? l.at.toDate() : l.at), action: "visit", area: "hq", record: "", text: "Opened HQ", changes: [] }; }),
       ...server.docs.map(d => { const l = d.data(); return { by: l.by, at: Date.parse(l.at?.toDate ? l.at.toDate() : l.at), action: "paystack", area: "paystack", record: l.invoice, text: `${l.number || "Invoice"}: ${l.text}`, changes: [] }; })].sort((a, b) => b.at - a.at);
   };
   const paint = () => {

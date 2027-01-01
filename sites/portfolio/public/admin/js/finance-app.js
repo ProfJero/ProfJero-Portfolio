@@ -25,6 +25,8 @@ export function onState(f) {
   if (theYear !== y) { theYear = y; offs.splice(0).forEach(x => x()); offs.push(fin.onItems(l => { live.items = l; live.itemsReady = true; tell(); if (!numbered && live.ready) { numbered = true; fin.giveRefs(l, { start: live.start }); } })); for (const x of [y, String(y - 1)]) if (x >= live.start.slice(0, 4)) offs.push(fin.onYear(x, d => { live.years[x] = d; tell(); })); }
   return () => readers.delete(f);
 }
+/** HQ is locked (hq/gate.js): an expense can still be added, but nothing already saved is shown. */
+const shut = () => document.body.classList.contains("hq-locked");
 export const today = () => isoDay();
 export const open = () => today() >= live.start;
 
@@ -80,7 +82,7 @@ function expenseForm({ book, edit, cost } = {}) {
     return `<div class="fx-cats" role="radiogroup" aria-label="Category">${list.map((k, i) => `<label ${i >= show ? "hidden" : ""}><input type="radio" name="cat" value="${k}" ${k === c ? "checked" : ""}><span><i class="fa-solid fa-${CATS[at][k][1]}" aria-hidden="true"></i>${CATS[at][k][0]}</span></label>`).join("")}${show < list.length ? '<button type="button" data-all><i class="fa-solid fa-ellipsis" aria-hidden="true"></i>More</button>' : ""}</div>
       ${at === "personal" ? choices("kind", KINDS, h.kind, "small") : ""}<p class="muted small" data-tip></p>
       <details class="fx-more" ${fixed ? "open" : ""}><summary><span data-sum></span><b>Change</b></summary><div class="fields">
-        ${at === "personal" ? `<div class="f"><label for="fx-pot">Pot</label><select id="fx-pot" name="pot">${POT_KEYS.map(k => `<option value="${k}" ${k === h.pot ? "selected" : ""}>${POTS[k].label}${live.ready ? `: ${money(live.bal?.[k] || 0)} left` : ""}</option>`).join("")}</select></div>`
+        ${at === "personal" ? `<div class="f"><label for="fx-pot">Pot</label><select id="fx-pot" name="pot">${POT_KEYS.map(k => `<option value="${k}" ${k === h.pot ? "selected" : ""}>${POTS[k].label}${live.ready && !shut() ? `: ${money(live.bal?.[k] || 0)} left` : ""}</option>`).join("")}</select></div>`
         : `<div class="f"><label for="fx-studio">Studio</label><select id="fx-studio" name="studio">${options(STUDIO, start.studio || last().business?.studio || "other")}</select></div>`}
         ${dateNote(start)}
         ${at === "business" ? `<div class="f"><label for="fx-photo">Receipt photo (optional)</label><input id="fx-photo" name="photo" type="file" accept="image/*"><span class="help" data-photo>${start.receipt ? 'A photo is saved. Choosing another replaces it. <button type="button" class="link-btn" data-drop>Remove photo</button>' : "Made smaller on your device before it is saved."}</span></div>` : ""}</div></details>`;
@@ -90,8 +92,8 @@ function expenseForm({ book, edit, cost } = {}) {
       const rest = $("[data-rest]", d);
       // Warnings and hints that depend on the choices, before saving.
       const tip = () => {
-        const c = pick(d, "cat"), n = toPesewas($("[name=amt]", d).value) || 0, when = val(d, "date") || today(), over = at === "personal" && c === "family" ? overLimit(live.limits?.give, giving(live.years, when) - (edit?.cat === "family" && edit.date.slice(0, 7) === when.slice(0, 7) ? edit.amt : 0), n) : null;
-        $("[data-tip]", d).innerHTML = over ? `<b class="bad">This goes ${money(over)} over your monthly giving limit of ${money(live.limits.give)}.</b>` : at === "business" && ["sms", "data"].includes(c) && !edit ? 'Topping up a provider wallet? Record it under <a href="#/prepaid" data-leave>Prepaid wallets</a>, so it counts as a cost only when it is used.' : "";
+        const c = pick(d, "cat"), n = toPesewas($("[name=amt]", d).value) || 0, when = val(d, "date") || today(), over = at === "personal" && c === "family" && !shut() ? overLimit(live.limits?.give, giving(live.years, when) - (edit?.cat === "family" && edit.date.slice(0, 7) === when.slice(0, 7) ? edit.amt : 0), n) : null;
+        $("[data-tip]", d).innerHTML = over ? `<b class="bad">This goes ${money(over)} over your monthly giving limit of ${money(live.limits.give)}.</b>` : at === "business" && ["sms", "data"].includes(c) && !edit ? 'Topping up a provider wallet? Record it under <a href="#/hq/prepaid" data-leave>Prepaid wallets</a>, so it counts as a cost only when it is used.' : "";
       };
       const sum = () => { tip(); const dt = val(d, "date"), when = dt === today() ? "Today" : dt ? shortDay(dt) : "No date"; $("[data-sum]", d).textContent = at === "personal" ? `From ${POTS[pick(d, "pot")].label} · ${when}` : `${STUDIO[pick(d, "studio")] === "Not set" ? "No studio" : STUDIO[pick(d, "studio")]} · ${when}`; };
       sum(); $("[name=amt]", d).focus();
@@ -131,7 +133,7 @@ export const income = (book, edit) => ready(() => {
       const amt = readAmount(d), more = { amt, source: pick(d, "source"), date: val(d, "date"), note: val(d, "note") }, o = { start: live.start };
       if (edit) fin.change([edit], b => ({ ...b, ...more, ...(book === "business" ? { studio: pick(d, "studio"), plat: pick(d, "plat") || undefined } : { split: split(amt, b.pct) }) }), o);
       else if (book === "business") fin.add({ book, type: "income", studio: pick(d, "studio"), plat: pick(d, "plat") || undefined, ...more }, o);
-      else { fin.addPersonalIncome({ ...more, pct }, o); location.hash = "#/pay"; }
+      else { fin.addPersonalIncome({ ...more, pct }, o); location.hash = "#/hq/pay"; }
       savedNote(amt);
     }
   });
@@ -175,7 +177,7 @@ export async function setDeleted(e, deleted) {
 export function startFinance() {
   if ($("#fx-dock")) return;
   const plus = '<i class="fa-solid fa-plus" aria-hidden="true"></i> Add expense';
-  $("#view").insertAdjacentHTML("beforebegin", `<div class="fx-addrow" id="fx-top" hidden><button type="button" class="btn btn-primary fx-add">${plus}</button></div>`);
+  $("#view").insertAdjacentHTML("beforebegin", `<div class="fx-addrow" id="fx-top" hidden><button type="button" class="btn btn-ghost btn-sm fx-lock" data-hq-lock><i class="fa-solid fa-lock" aria-hidden="true"></i> Lock HQ</button><button type="button" class="btn btn-primary fx-add">${plus}</button></div>`);
   $("#app").insertAdjacentHTML("beforeend", `<div class="fx-dock" id="fx-dock"><button type="button" class="btn btn-primary">${plus}</button></div>`);
   document.body.insertAdjacentHTML("beforeend", '<div class="fx-wait" id="fx-wait" role="status" hidden></div>');
   for (const b of [$("#fx-top .fx-add"), $("#fx-dock button")]) b.onclick = () => expense();

@@ -116,18 +116,18 @@ const inDays = (d, today) => { const n = Math.round((Date.parse(d) - Date.parse(
 /** Everything the bell should show today. The bill reminders start 7 days before, and become urgent the day before. */
 export function reminders({ state, years, items = [], today = isoDay(), start = START }) {
   const out = [], add = (id, level, title, detail, href, date) => out.push({ id: `fx-${id}`, level, title, detail, href, date }); if (today < start) return out;
-  for (const p of salaryPeriods(state.salary, years, today)) if (["Due", "Overdue", "Partly paid"].includes(p.status) && p.due <= today) add(`pay-${p.month}`, "warning", `${p.status === "Partly paid" ? "Finish paying" : "Pay"} your ${monthName(p.month, { month: "long" })} salary`, `${money(p.left)} · payday ${p.due === today ? "is today" : `was ${shortDay(p.due)}`}`, "#/pay", p.due);
-  for (const c of state.costs || []) { const n = Math.round((Date.parse(c.due) - Date.parse(today)) / 864e5); if (n <= 7) add(`bill-${c.id}-${c.due}-${n <= 1 ? 1 : 7}`, n < 0 ? "danger" : n <= 1 ? "warning" : "info", `${c.name} is ${n < 0 ? "overdue" : `due ${inDays(c.due, today)}`}`, `${money(c.amt)} · ${billBook(c) === "personal" ? "Personal" : "Business"} · ${n < 0 ? inDays(c.due, today) : shortDay(c.due)}`, "#/bills", c.due); }
+  for (const p of salaryPeriods(state.salary, years, today)) if (["Due", "Overdue", "Partly paid"].includes(p.status) && p.due <= today) add(`pay-${p.month}`, "warning", `${p.status === "Partly paid" ? "Finish paying" : "Pay"} your ${monthName(p.month, { month: "long" })} salary`, `${money(p.left)} · payday ${p.due === today ? "is today" : `was ${shortDay(p.due)}`}`, "#/hq/pay", p.due);
+  for (const c of state.costs || []) { const n = Math.round((Date.parse(c.due) - Date.parse(today)) / 864e5); if (n <= 7) add(`bill-${c.id}-${c.due}-${n <= 1 ? 1 : 7}`, n < 0 ? "danger" : n <= 1 ? "warning" : "info", `${c.name} is ${n < 0 ? "overdue" : `due ${inDays(c.due, today)}`}`, `${money(c.amt)} · ${billBook(c) === "personal" ? "Personal" : "Business"} · ${n < 0 ? inDays(c.due, today) : shortDay(c.due)}`, "#/hq/bills", c.due); }
   for (const i of items) {
     if (i.kind === "loan") {
       const v = loanView(i, today); if (!v.open || !v.next || v.next.due > today) continue; const n = v.late.length, who = i.person || "";
       const title = i.dir === "out" ? `${who} should repay you` : i.dir === "in" ? `Repay ${who}` : i.dir === "biz" ? "The business should repay you" : "Repay the business";
       add(`loan-${i.id}-${v.next.due}`, v.next.due < today ? "danger" : "warning", `${title} ${v.next.due < today ? `(${inDays(v.next.due, today)})` : "today"}`, `${money(v.schedule.filter(x => x.left && x.due <= today).reduce((t, x) => t + x.left, 0) + v.owed.penalty)}${n > 1 ? ` · ${n} instalments late` : ""}`, `#/${["out", "in"].includes(i.dir) ? "loans" : "owner"}/${i.id}`, v.next.due);
     }
-    if (i.kind === "invest" && i.due && !i.done && i.due <= addDays(today, 7)) add(`inv-${i.id}-${i.due <= today ? "now" : "soon"}`, i.due <= today ? "warning" : "info", i.due < today ? `${i.name} has matured` : `${i.name} matures ${inDays(i.due, today)}`, `${money(i.amt)}${i.expect ? ` · you expect ${money(i.amt + i.expect)}` : ""} · ${shortDay(i.due)}`, "#/assets", i.due);
+    if (i.kind === "invest" && i.due && !i.done && i.due <= addDays(today, 7)) add(`inv-${i.id}-${i.due <= today ? "now" : "soon"}`, i.due <= today ? "warning" : "info", i.due < today ? `${i.name} has matured` : `${i.name} matures ${inDays(i.due, today)}`, `${money(i.amt)}${i.expect ? ` · you expect ${money(i.amt + i.expect)}` : ""} · ${shortDay(i.due)}`, "#/hq/assets", i.due);
   }
   const mon = monday(today), w = week(years, addDays(mon, -7), start);
-  if (addDays(mon, -7) >= start && today <= addDays(mon, 1) && w.total) add(`week-${mon}`, "info", `Last week you spent ${money(w.total)}`, w.change === null ? `${shortDay(w.from)} to ${shortDay(w.to)}` : w.change ? `${money(Math.abs(w.change))} ${w.change > 0 ? "more" : "less"} than your usual week` : "The same as your usual week", "#/insights", mon);
+  if (addDays(mon, -7) >= start && today <= addDays(mon, 1) && w.total) add(`week-${mon}`, "info", `Last week you spent ${money(w.total)}`, w.change === null ? `${shortDay(w.from)} to ${shortDay(w.to)}` : w.change ? `${money(Math.abs(w.change))} ${w.change > 0 ? "more" : "less"} than your usual week` : "The same as your usual week", "#/hq/insights", mon);
   return out;
 }
 
