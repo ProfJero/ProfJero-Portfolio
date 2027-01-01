@@ -53,6 +53,6 @@ export function forPerson(snap, access, { handled = {}, finance = {} } = {}) {
 export function morning(snap, access, { handled = {}, details = false } = {}) {
   const t = totals(snap, access.businesses).yesterday, n = attention(snap, access.businesses, handled).length, short = { connect: "Connect", hub: "the Hub" };
   const old = ["connect", "hub"].filter(b => access.businesses.includes(b) && (t.missing.includes(b) || snap[b]?.old)), money = ["connect", "hub"].filter(b => access.businesses.includes(b) && !old.includes(b));
-  const sum = r2(money.reduce((x, b) => x + snap[b].money?.yesterday, 0)), need = n ? `${s(n, "item needs", "items need")} attention.` : "Nothing needs attention.";
+  const sum = r2(money.reduce((x, b) => x + snap[b].money?.yesterday, 0)), need = n ? `${s(n, "item needs", "items need")} attention.` : access.businesses.includes("connect") && snap.connect?.alertsOff ? "Connect's alerts aren't available right now." : "Nothing needs attention.";
   return { title: details && money.length ? `Yesterday: ${cedis(sum)} ${money.length > 1 ? "across your businesses" : `in ${short[money[0]]}`}` : "Your HQ summary is ready", body: `${need}${old.length ? ` ${old.map(b => short[b]).join(" and ").replace(/^t/, "T")} couldn't be updated.` : ""}` };
 }

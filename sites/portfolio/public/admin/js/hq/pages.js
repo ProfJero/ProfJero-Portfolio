@@ -67,8 +67,8 @@ function business(d, k) {
 }
 const canOpen = h => h.startsWith("#/hq/") || state.access.owner || state.access.perms.has({ "#/invoices": "invoices", "#/bookings": "requests", "#/orders": "requests", "#/leads": "leads" }[h]) || h === "#/leads" && state.access.perms.has("clients");
 function needs(d) {
-  const l = d.attention;
-  return card("Needs attention", l.length ? `<ul class="hq-list">${l.map(x => `<li><span class="hq-ico" style="--c:${x.level === "danger" ? "#C4262C" : "#B45309"}">${ic(x.icon)}</span><span class="grow"><b>${esc(x.title)}</b><small>${x.biz === "hub" ? "Hub" : "Connect"}${x.note ? ` · ${esc(x.note)}` : ""}</small></span><span class="btn-row">${d.access.level === "manage" ? `<button type="button" class="btn btn-ghost btn-sm hq-tick" data-handled="${esc(x.id)}" title="Mark as handled">${ic("check")}<span class="sr-only">Mark as handled: ${esc(x.title)}</span></button>` : ""}${canOpen(x.href) ? `<a class="btn btn-ghost btn-sm" href="${x.href}">Open<span class="sr-only">: ${esc(x.title)}</span></a>` : ""}</span></li>`).join("")}</ul>` : `<p class="muted" style="margin:0">${ic("circle-check")} Nothing needs attention.</p>`, l.length ? `<span class="status">${l.length}</span>` : "");
+  const l = d.attention, gap = d.connect?.alertsOff ? `<p class="muted small" style="margin:${d.attention.length ? "12px 0 0" : "0"}">Connect's alerts: not available right now, so something there may be missing.</p>` : "";
+  return card("Needs attention", l.length ? `<ul class="hq-list">${l.map(x => `<li><span class="hq-ico" style="--c:${x.level === "danger" ? "#C4262C" : "#B45309"}">${ic(x.icon)}</span><span class="grow"><b>${esc(x.title)}</b><small>${x.biz === "hub" ? "Hub" : "Connect"}${x.note ? ` · ${esc(x.note)}` : ""}</small></span><span class="btn-row">${d.access.level === "manage" ? `<button type="button" class="btn btn-ghost btn-sm hq-tick" data-handled="${esc(x.id)}" title="Mark as handled">${ic("check")}<span class="sr-only">Mark as handled: ${esc(x.title)}</span></button>` : ""}${canOpen(x.href) ? `<a class="btn btn-ghost btn-sm" href="${x.href}">Open<span class="sr-only">: ${esc(x.title)}</span></a>` : ""}</span></li>`).join("")}</ul>${gap}` : gap || `<p class="muted" style="margin:0">${ic("circle-check")} Nothing needs attention.</p>`, l.length ? `<span class="status">${l.length}</span>` : "");
 }
 const bills = b => row("Bills due in 7 days", pesewas(b.amt), b.count ? many(b.count, "bill") : "");
 function finance(d) {
@@ -85,10 +85,11 @@ function sales(d, x) {
       ${x.wallets ? wallets(x) : ""}</div>`;
 }
 const wallets = x => `${card("Provider wallets", x.wallets.map(w => `<div class="fx-row"><span>${esc(w.name)}${w.low ? ' <span class="status pending">Low</span>' : ""}</span><b class="${w.low ? "bad" : ""}">${w.balance === null ? "–" : w.unit === "GHS" ? cedis(w.balance) : `${num(w.balance)} units`}</b></div>`).join("") + (x.wallets[0]?.at ? `<p class="muted small">Balances saved by Connect at ${esc(hour(x.wallets[0].at))}.</p>` : ""))}`;
+const known = n => n === null ? "Unknown" : num(n);
 function status(x) {
   const tone = { error: ["#C4262C", "Serious", "circle-exclamation"], warning: ["#B45309", "Warning", "triangle-exclamation"], info: ["#0A60EE", "For information", "circle-info"] }, out = `<a class="small" href="${CONNECT}" target="_blank" rel="noopener noreferrer">Open Connect<span class="sr-only"> (opens another website)</span></a>`;
-  return `${x.periods ? "" : `<div style="margin-bottom:18px">${wallets(x)}</div>`}<div class="hq-wide">${card("Alerts from Connect", x.alerts.length ? `<ul class="hq-list">${x.alerts.map(a => `<li><span class="hq-ico" style="--c:${tone[a.level][0]}">${ic(tone[a.level][2])}</span><span class="grow"><b>${esc(a.title)}</b><small>${tone[a.level][1]}</small></span></li>`).join("")}</ul>` : '<p class="muted" style="margin:0">No alerts.</p>', out)}
-      ${card("Orders to watch", row("Held data orders", num(x.held.data)) + row("Held checker orders", num(x.held.checkers)) + row("Open refunds", num(x.refunds.data + x.refunds.checkers)) + row("Refunds owed to you by providers", num(x.refunds.owed)))}</div>`;
+  return `${x.periods ? "" : `<div style="margin-bottom:18px">${wallets(x)}</div>`}<div class="hq-wide">${card("Alerts from Connect", x.alerts.length ? `<ul class="hq-list">${x.alerts.map(a => `<li><span class="hq-ico" style="--c:${tone[a.level][0]}">${ic(tone[a.level][2])}</span><span class="grow"><b>${esc(a.title)}</b><small>${tone[a.level][1]}</small></span></li>`).join("")}</ul>` : `<p class="muted" style="margin:0">${x.alertsOff ? "Alerts not available right now." : "No alerts."}</p>`, out)}
+      ${card("Orders to watch", row("Held data orders", num(x.held.data)) + row("Held checker orders", num(x.held.checkers)) + row("Open data refunds", known(x.refunds.data)) + row("Open checker refunds", known(x.refunds.checkers)) + row("Refunds owed to you by providers", num(x.refunds.owed)))}</div>`;
 }
 const PAGES = {
   overview(d) {

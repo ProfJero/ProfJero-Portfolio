@@ -71,6 +71,12 @@ test("one half of Connect can fail: the other still shows, with the reason", asy
 test("SMS units Connect can't count stay unknown, never 0", async () => {
   for (const [given, want] of [[null, null], [undefined, null], [0, 0], [960, 960]]) { const s = await setup(); s.status = { ...STATUS, smsUnits: { withArkesel: 1840, heldByCustomers: given } }; await s.call("collect"); const d = await s.call("hq/summary"); assert.deepEqual([d.connect.sms, d.connect.why, d.connect.wallets.length], [{ left: 1840, held: want }, undefined, 1]); }
 });
+test("when Connect's alerts aren't available, refunds are unknown and HQ says so", async () => {
+  const s = await setup(); s.status = { ...STATUS, openRefunds: { data: null, checkers: null, owedByProviders: 2 }, alerts: [], alertsAvailable: false, alertsAt: null }; await s.call("collect"); let d = await s.call("hq/summary");
+  assert.deepEqual([d.connect.refunds, d.connect.alertsOff, d.connect.alerts, d.connect.why], [{ data: null, checkers: null, owed: 2 }, true, [], undefined]);
+  const { morning } = await import("../../../sites/portfolio/public/admin/js/hq/figures.js"); assert.ok(!/Nothing needs attention/.test(JSON.stringify(morning({ ...await DB.get("hqData/latest"), hub: { off: true } }, { businesses: ["connect"] }, { handled: {}, details: false }))));
+  s.env.NOW += 12 * 36e5; s.status = { ...STATUS, openRefunds: { data: 0, checkers: 1, owedByProviders: 0 }, alertsAvailable: true }; await s.call("collect"); d = await s.call("hq/summary"); assert.deepEqual([d.connect.refunds, d.connect.alertsOff], [{ data: 0, checkers: 1, owed: 0 }, false]);
+});
 test("not connected yet: no key means no call", async () => { const s = await setup({ HQ_SUMMARY_KEY: "", EDUPRO_HQ_KEY: "" }); await s.call("collect"); assert.equal(s.asked.length, 0); const d = await s.call("hq/summary"); assert.deepEqual([d.connect, d.edupro], [{ off: true }, { off: true }]); });
 test("other admins, helpers, co-teachers, viewers and strangers are refused the figures", async () => {
   const s = await setup(); await s.call("collect"); await give(s);

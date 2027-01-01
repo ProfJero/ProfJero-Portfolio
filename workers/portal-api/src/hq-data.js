@@ -62,7 +62,7 @@ export async function connectFigures(env, last) {
   for (const [part, read] of [["sales", salesOf], ["status", statusOf]]) try { both.push(read(await get(part))); } catch (e) { console.error("[hq] connect", part, e.message); why[part] = e.why || "unknown"; both.push(null); }
   const [sales, status] = both; if (!sales && !status) throw Object.assign(new Error("both parts failed"), { why: why.sales, logged: true });
   const keep = (...keys) => Object.fromEntries(keys.filter(k => last?.[k] !== undefined).map(k => [k, last[k]]));
-  return { ...(sales || { at: "", ...keep("at", "periods", "money", "incomplete"), ...(last?.periods ? { old: true } : {}) }), ...(status || keep("statusAt", "wallets", "sms", "refunds", "held", "alerts")), ...(Object.keys(why).length ? { why } : {}) };
+  return { ...(sales || { at: "", ...keep("at", "periods", "money", "incomplete"), ...(last?.periods ? { old: true } : {}) }), ...(status || keep("statusAt", "wallets", "sms", "refunds", "held", "alerts", "alertsOff")), ...(Object.keys(why).length ? { why } : {}) };
 }
 function salesOf(a) {
   const p = { today: period(a.today), yesterday: period(a.yesterday), month: period(a.thisMonth), last: period(a.lastMonth) };
@@ -74,8 +74,9 @@ function statusOf(b) {
     statusAt: when(b.at),
     wallets: (b.wallets || []).slice(0, 12).map(w => ({ name: words(w.name, 40), balance: num(w.balance), unit: w.unit === "credits" ? "credits" : "GHS", low: w.low === true, at: when(w.checkedAt) })),
     sms: { left: num(b.smsUnits?.withArkesel), held: num(b.smsUnits?.heldByCustomers) },
-    refunds: { data: count(b.openRefunds?.data), checkers: count(b.openRefunds?.checkers), owed: count(b.openRefunds?.owedByProviders) }, held: { data: count(b.heldOrders?.data), checkers: count(b.heldOrders?.checkers) },
-    alerts: (b.alerts || []).slice(0, 30).map(x => ({ level: ["error", "warning"].includes(x.level) ? x.level : "info", title: words(x.title, 90) }))
+    refunds: { data: num(b.openRefunds?.data), checkers: num(b.openRefunds?.checkers), owed: count(b.openRefunds?.owedByProviders) }, held: { data: count(b.heldOrders?.data), checkers: count(b.heldOrders?.checkers) },
+    alerts: (b.alerts || []).slice(0, 30).map(x => ({ level: ["error", "warning"].includes(x.level) ? x.level : "info", title: words(x.title, 90) })),
+    alertsOff: b.alertsAvailable === false
   };
 }
 
