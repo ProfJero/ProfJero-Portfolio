@@ -212,6 +212,15 @@ Finance holds your business and personal money. The database rules open it for *
 
 For developers: the sums are in `admin/js/finance-core.js`, loans and assets in `finance-items.js`, references and messages in `finance-share.js`, forecasts and net worth in `finance-insights.js`, saving in `finance-data.js`, and the server part is `workers/portal-api/src/finance.js` and `finance-morning.js`. The user ID and the start date are in `finance-core.js` **and** `firestore.rules`. Run `npm run test:finance`, `npm run test:finance-server` and `npm run test:rules`.
 
+### HQ overview (all businesses on one page)
+- **Pages:** *HQ overview*, *Connect*, *Hub* and *EduPro*, at the top of the **HQ** section. Same lock as Finance. Someone you gave HQ access sees only the businesses and summaries you ticked.
+- **When figures change:** they are collected at 06:15 and 18:15, and when you press **Refresh now** (at most once every 10 minutes). The page says which time they are from. If a platform can't be reached, its last figures stay, marked as old.
+- **Money in isn't profit.** Connect counts delivered orders and paid SMS top-ups. The Hub counts payments received, less refunds.
+- **Needs attention:** the tick hides an item until it changes. It doesn't change anything on the platform itself.
+- **EduPro:** whole numbers only. No money, names or scores.
+- **Morning notification:** switch on *HQ summary every morning* under **Alerts → Push settings**. It starts off, and hides the amount unless you switch details on.
+- **Keys:** `HQ_SUMMARY_KEY` (Connect) and `EDUPRO_HQ_KEY` (EduPro) are secrets of the `profjerohub` Pages project, Production only. A card says "isn't connected yet" while its key is missing. Previews never call either platform.
+
 ### Alerts (deadlines and things waiting on you)
 
 The 🔔 bell at the top and the **Alerts** page list what needs your attention: bookings starting soon or not yet confirmed, quote requests not answered, quotes to follow up, invoices due soon or overdue, drafts not sent, project deadlines and milestones, client chats waiting for a reply, unread inbox messages and testimonials waiting for approval. Each alert has a **Snooze** button.

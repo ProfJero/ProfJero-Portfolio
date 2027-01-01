@@ -11,7 +11,7 @@ export const SCOPES = {
 import { AREAS, ROLES, areasOf, roleOf } from "./areas.js";
 export { AREAS, ROLES };
 
-// perm: null = any admin; a list = any one of these sections; "owner" and "finance" = the owner's own account only.
+// perm: null = any admin; a list = any one of these sections; "owner" and "finance" = the owner's own account only; "hq" = people with HQ access.
 // href: a link to another website instead of a page here.
 const WORK = ["requests", "clients", "projects", "invoices", "messages", "chat"];
 export const NAV = [
@@ -22,9 +22,13 @@ export const NAV = [
     { key: "visits", label: "Website visits", icon: "fa-solid fa-chart-line", scope: "both", perm: "visits" },
     { key: "coteachers", label: "Co-teachers (EduPro)", icon: "fa-solid fa-graduation-cap", scope: "both", perm: "coteachers", href: "https://profjero-edupro.pages.dev" }
   ] },
-  // ProfJero HQ. For now it holds Finance, the owner's private money: only one account ever sees it (accessFor
-  // below, firestore.rules). Its pages live under #/hq/…, and hq/gate.js asks who is there on the way in.
+  // ProfJero HQ: the figures of all businesses, for the owner and people the owner gave access (the server decides,
+  // workers/portal-api/src/hq.js), and Finance, which only one account ever sees (firestore.rules). The pages live under #/hq/…, and hq/gate.js asks who is there on the way in.
   { id: "hq", label: "HQ", private: true, icon: "fa-solid fa-building-shield", items: [
+    { key: "hq-overview", label: "HQ overview", icon: "fa-solid fa-gauge-high", scope: "both", perm: "hq", sub: "Businesses" },
+    { key: "hq-connect", label: "Connect", icon: "fa-solid fa-tower-broadcast", scope: "both", perm: "hq", biz: "connect", sub: "Businesses" },
+    { key: "hq-hub", label: "Hub", icon: "fa-solid fa-cubes", scope: "both", perm: "hq", biz: "hub", sub: "Businesses" },
+    { key: "hq-edupro", label: "EduPro", icon: "fa-solid fa-graduation-cap", scope: "both", perm: "hq", biz: "edupro", sub: "Businesses" },
     { key: "business", label: "Business money", icon: "fa-solid fa-chart-pie", scope: "both", perm: "finance", sub: "Business Finance" },
     { key: "prepaid", label: "Prepaid wallets", icon: "fa-solid fa-sim-card", scope: "both", perm: "finance", sub: "Business Finance" },
     { key: "money", label: "My money", icon: "fa-solid fa-wallet", scope: "both", perm: "finance", sub: "Personal, only you" },
@@ -87,6 +91,6 @@ export function accessFor(isOwner, rec) {
   return { owner: false, role, roleLabel: ROLES[role]?.label || "Admin", perms: new Set(areasOf(rec)), name: rec?.name || "" };
 }
 
-export const allowed = (access, item) => !item || item.perm === null || (item.perm === "owner" ? access.owner : item.perm === "finance" ? access.owner && access.finance === true : [item.perm].flat().some(p => access.perms.has(p)));
+export const allowed = (access, item) => !item || item.perm === null || (item.perm === "hq" ? !!access.hq && (!item.biz || access.hq.businesses.includes(item.biz)) : item.perm === "owner" ? access.owner : item.perm === "finance" ? access.owner && access.finance === true : [item.perm].flat().some(p => access.perms.has(p)));
 /** The page to open first: the dashboard, or the first page this person has. */
 export const homeOf = access => { const mine = NAV.filter(g => !g.private).flatMap(g => g.items).filter(i => !i.href && i.key !== "alerts" && allowed(access, i)); return (mine[0] || ITEMS.alerts).key; };

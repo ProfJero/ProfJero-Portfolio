@@ -59,11 +59,11 @@ export async function pushCard(box) {
     : can1 === "blocked" ? '<div class="callout warn"><i class="fa-solid fa-bell-slash" aria-hidden="true"></i><div><b>Notifications are blocked for this site.</b> Open the site settings (the icon beside the web address, or your phone\'s Settings for the installed app), allow notifications, then refresh this page.</div></div>'
     : can1 === "old" ? '<div class="callout warn"><i class="fa-solid fa-circle-info" aria-hidden="true"></i><div>This browser can\'t receive notifications. Use Chrome on Android, or an iPhone with iOS 16.4 or later.</div></div>'
     : '<p class="small">Get a notification on this device as soon as something happens, even when the admin is closed.</p><button type="button" class="btn btn-primary" data-on><i class="fa-regular fa-bell" aria-hidden="true"></i> Turn on notifications</button>';
-  const types = PUSH_TYPES.filter(t => t.area === "finance" ? state.access.finance : t.area === "owner" ? state.access.owner : [t.area].flat().some(can)), any = s.devices.length > 0;
+  const types = PUSH_TYPES.filter(t => t.area === "finance" ? state.access.finance : t.area === "owner" ? state.access.owner : t.area === "hq" ? state.access.owner || !!state.access.hq?.alerts : [t.area].flat().some(can)), any = s.devices.length > 0;
   box.innerHTML = `${status}
     ${any ? `<form class="push-form" novalidate>
       <fieldset><legend>Tell me about</legend>${types.map(t => `<label class="switch"><input type="checkbox" name="t-${t.key}" ${s.types[t.key] ? "checked" : ""}><span class="track"></span><span>${esc(t.label)}${t.urgent ? ' <span class="push-urgent">Urgent</span>' : ""}</span></label>`).join("")}
-        ${state.access.finance ? `<label class="switch push-sub"><input type="checkbox" name="details" ${s.details ? "checked" : ""}><span class="track"></span><span>Show names and amounts in Finance reminders <small class="muted">Off: “A bill is due tomorrow”</small></span></label>` : ""}</fieldset>
+        ${state.access.finance ? `<label class="switch push-sub"><input type="checkbox" name="details" ${s.details ? "checked" : ""}><span class="track"></span><span>Show names and amounts in Finance reminders and the HQ summary <small class="muted">Off: “A bill is due tomorrow”</small></span></label>` : ""}</fieldset>
       <fieldset><legend>Quiet hours</legend>
         <label class="switch"><input type="checkbox" name="quiet" ${s.quiet.on ? "checked" : ""}><span class="track"></span><span>Hold notifications at night</span></label>
         <div class="push-times"><label>From <input class="input" type="time" name="from" value="${esc(s.quiet.from)}" required></label><label>To <input class="input" type="time" name="to" value="${esc(s.quiet.to)}" required></label></div>

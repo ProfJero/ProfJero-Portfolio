@@ -126,3 +126,14 @@ export function demoDocs(ts) {
   out[`${F}/history/h1`] = { at: at(-2), by: DEMO_USER.email, action: "edited", entry: "d1", text: "Food", before: { ...own({ cat: "food", amt: 1450, date: on(-2) }) }, after: { ...own({ cat: "food", amt: 1540, date: on(-2) }) } };
   return out;
 }
+
+/** HQ's made-up figures (admin/js/hq-api.js). `at` = when "Refresh now" was last pressed. */
+export function demoHq(at = 0) {
+  const now = new Date(), day = now.toISOString().slice(0, 10), t = new Date(at || (now.getUTCHours() * 60 + now.getUTCMinutes() >= 375 ? `${day}T06:15:00Z` : now.getTime() - 36e5)).toISOString();
+  const p = (d, c, s, fees) => { const l = ([sales, profit, orders]) => ({ sales, profit, orders }), all = [d, c, s], sum = i => Math.round(all.reduce((n, x) => n + x[i], 0) * 100) / 100; return { data: l(d), checkers: l(c), sms: l(s), total: { sales: sum(0), profit: sum(1), orders: sum(2) }, fees }; };
+  const periods = { today: p([42, 3.4, 3], [20, 3.6, 1], [0, -1.2, 0], 1.21), yesterday: p([186, 14.2, 21], [60, 11, 3], [50, 18, 1], 5.77), month: p([2260, 186.4, 268], [540, 98, 27], [620, 214, 14], 66.69), last: p([4120, 352.2, 489], [1060, 190, 53], [1000, 329, 22], 120.51) };
+  return { at: t, day,
+    connect: { at: t, periods, money: Object.fromEntries(Object.entries(periods).map(([k, x]) => [k, x.total.sales])), wallets: [["OrderMart", 420], ["DataPlug", 310.5], ["EliteDataGH", 38.2, true], ["Arkesel SMS", 1840]].map(([name, balance, low]) => ({ name, balance, low: !!low, unit: name === "Arkesel SMS" ? "credits" : "GHS", at: t })), sms: { left: 1840, held: 960 }, refunds: { data: 0, checkers: 0, owed: 1 }, held: { data: 2, checkers: 0 }, alerts: [{ level: "error", title: "2 paid data orders on hold" }, { level: "warning", title: "EliteDataGH wallet is low" }, { level: "info", title: "4 new customers this week" }] },
+    hub: { at: t, money: { today: 0, yesterday: 216, month: 4250, last: 3900 }, unpaid: { value: 2900, count: 3 }, overdue: { value: 850, count: 1, days: 6 }, week: { bookings: 2, quotes: 1, chats: 4, messages: 3, waitlist: 2 }, projects: { active: 3, approvals: 1 }, todo: { bookings: 0, quotes: 1 }, leads: { joined: 5, waiting: 3, followed: 2 } },
+    edupro: { at: t, classes: 4, activeStudents: 63, coTeachers: 2, liveClasses: 3, lessonsCompleted: 148, quizzesTaken: 57 } };
+}

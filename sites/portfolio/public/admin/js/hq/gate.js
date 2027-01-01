@@ -7,7 +7,7 @@ import { mayOpen, IDLE } from "./lock.js";
 
 const OPEN = "pj_hq_open", LOCK = "pj_hq_locked";
 const get = (s, k) => { try { return Number(s.getItem(k)) || 0; } catch { return 0; } }, set = (s, k, v) => { try { s.setItem(k, String(v)); } catch { } };
-const inside = () => document.body.classList.contains("in-finance") && !document.body.classList.contains("hq-locked");
+const inside = () => document.body.classList.contains("in-hq") && !document.body.classList.contains("hq-locked");
 let again = null, wrote = 0, until = get(sessionStorage, OPEN);
 const stay = () => { until = Date.now() + IDLE; if (Date.now() - wrote > 5000) { wrote = Date.now(); set(sessionStorage, OPEN, until); } };
 const shutNow = on => document.body.classList.toggle("hq-locked", on);
@@ -25,11 +25,11 @@ export async function enter(view, reopen) {
   if (mayOpen({ now: Date.now(), until, signedIn: await signedIn(), locked: get(localStorage, LOCK) })) { opened(); return true; }
   shutNow(true);
   view.innerHTML = `<section class="card hq-gate"><i class="fa-solid fa-lock" aria-hidden="true"></i><h3>HQ is locked</h3>
-    <p class="muted">Confirm it's you to see your money. You can still add an expense.</p>
+    <p class="muted">${document.body.classList.contains("in-finance") ? "Confirm it's you to see your money. You can still add an expense." : "Confirm it's you to see the figures."}</p>
     <button type="button" class="btn btn-primary btn-block" data-unlock>Unlock HQ</button><p class="form-msg error" role="alert"></p></section>`;
   const b = $("[data-unlock]", view), say = t => { $(".form-msg", view).textContent = t; };
   b.onclick = async () => {
-    say(""); if (navigator.onLine === false && !fb.db.demo) return say("You're offline, so HQ can't check it's you. You can still add an expense.");
+    say(""); if (navigator.onLine === false && !fb.db.demo) return say("You're offline, so HQ can't check it's you.");
     b.disabled = true;
     try {
       if (!fb.db.demo) { if (!await confirmIdentity("Enter your password to open HQ.")) return; await fb.auth.currentUser.getIdToken(true); }
@@ -48,7 +48,8 @@ function opened() {
 export function lock() {
   until = 0; set(sessionStorage, OPEN, 0); set(localStorage, LOCK, Date.now());
   document.querySelectorAll("dialog[open]").forEach(d => { d.close(); d.remove(); });
-  if (document.body.classList.contains("in-finance")) again?.();
+  dispatchEvent(new Event("pj:hq-lock"));
+  if (document.body.classList.contains("in-hq")) again?.();
 }
 
 for (const e of ["pointerdown", "keydown", "scroll", "touchstart", "input"]) addEventListener(e, () => { if (inside() && Date.now() < until) stay(); }, { passive: true, capture: true });

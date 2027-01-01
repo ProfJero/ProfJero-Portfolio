@@ -18,7 +18,7 @@
     "test:admin": "node --test tests/admin-numbers.test.mjs tests/hq-lock.test.mjs",
     "test:push": "firebase emulators:exec --only firestore --project jerohub-1 \"node --test --test-concurrency=1 workers/portal-api/src/push.test.js\"",
     "test:signups": "firebase emulators:exec --only firestore --project jerohub-1 \"node --test --test-concurrency=1 workers/portal-api/src/signups.test.js workers/portal-api/src/remove.test.js\"",
-    "test:hq": "firebase emulators:exec --only firestore --project jerohub-1 \"node --test --test-concurrency=1 workers/portal-api/src/hq.test.js\"",
+    "test:hq": "firebase emulators:exec --only firestore --project jerohub-1 \"node --test --test-concurrency=1 workers/portal-api/src/hq.test.js workers/portal-api/src/hq-data.test.js\"",
     "test:payments": "firebase emulators:exec --only firestore --project jerohub-1 \"node --test workers/portal-api/src/payments.test.js\"",
     "deploy:rules": "firebase deploy --only firestore:rules"
   },

@@ -17,12 +17,14 @@ import { dueNotices, reminder, owes, ghanaNumber, isoDay } from "./messages.js";
 import { validSignature } from "./paystack.js";
 import { start, settle, sweep, PayError } from "./payments.js";
 import { isRefundEvent, isDisputeEvent, eventReference, checkRefunds, recordDispute, sweepRefunds } from "./refunds.js";
-import { push, tick, tellClient, pushPayment, pushProblem } from "./push.js";
+import { push, pushHq, tick, tellClient, pushPayment, pushProblem } from "./push.js";
 import { syncQuietly, checkFinance } from "./finance.js";
 import { FINANCE_UID } from "../../../sites/portfolio/public/admin/js/finance-core.js";
 import { demoDocs } from "../../../sites/hub/public/assets/js/demo-data.js";
 import { OWNER, isOwner, staff, staffCan } from "./access.js";
 import { hq } from "./hq.js";
+import { collect } from "./hq-data.js";
+import { morning } from "../../../sites/portfolio/public/admin/js/hq/figures.js";
 import { CONTACT, SMS_SENDER } from "../../../shared/assets/js/config.js";
 
 const PROJECT = "jerohub-1";
@@ -62,6 +64,7 @@ export async function handle(request, rawEnv, path, after = () => { }) {
   if (path === "sms-test" && request.method === "POST" && !env.LIVE) return smsTest(env);
   if (path.startsWith("push/")) return pushApi(request, env, path.slice(5), origin);
   if (path === "tick" && request.method === "POST") return json(200, await quarterly(env));
+  if (path === "collect" && request.method === "POST") return json(200, await collectHq(env));
   if (path === "daily" && request.method === "POST") return json(200, await daily(env));
   if (!path.startsWith("pay/") || request.method !== "POST") return json(404, { error: "Not found" });
   if (payMode(env) === "off") return json(503, { error: "Online payment isn't available right now. You can still pay by Mobile Money." });
@@ -160,6 +163,21 @@ async function adminSecurity(request, env, path, origin) {
   if (stop) return stop;
   const [status, body] = await admin(request, env, path, { store: db(env), who, owner: OWNER });
   return json(status, body, cors);
+}
+
+/** HQ's figures, in the hours of 06:00 and 18:00 in Ghana (hq-data.js), once each. Anyone may call it; the reply says nothing. */
+let lastSlot = "";
+async function collectHq(env) {
+  const t = new Date(env.NOW || Date.now()).toISOString(), hour = t.slice(11, 13), slot = t.slice(0, 13);
+  if (!env.LIVE || !["06", "18"].includes(hour)) return { ok: false, reason: "Runs at 06:15 and 18:15" };
+  if (!env.DB && !env.FIREBASE_SERVICE_ACCOUNT) return { ok: false, reason: "Not set up" };
+  if (!env.DB && lastSlot === slot) return { ok: false, reason: "Already done" };
+  const store = db(env);
+  try {
+    const { done, snap } = await collect(env, store, { slot }); lastSlot = slot; if (!done) return { ok: false, reason: "Already done" };
+    if (hour === "06") { const handled = (await store.get("hqData/handled"))?.items || {}; await pushHq(env, store, `hq-${slot}`, (access, details) => morning(snap, access, { handled, details })).catch(e => console.error("[hq] push", e.message)); }
+    return { ok: true };
+  } catch (e) { console.error("[hq] collect", e.message); return { ok: false, reason: "Try again" }; }
 }
 
 /** HQ access and the team (hq.js). A preview shares the real sign-ins, so there it answers nobody. */

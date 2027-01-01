@@ -29,8 +29,24 @@ async function mayGet(env, store, a, area) {
   if (a.demo) return !env.LIVE;
   if (a.owner) return a.email === env.OWNER && a.id === OWNER_UID;
   if (area === "finance" || area === "owner") return false;
+  if (area === "hq") return !!await hqAlerts(env, store, a);
   const r = await store.get(`admins/${a.email}`);
   return [area].flat().some(x => areasOf(r).includes(x));
+}
+
+/** Someone else's HQ access, if it includes these alerts, is still running, and they have opened HQ with a code. */
+async function hqAlerts(env, store, a) {
+  const k = await store.getAll([`admins/${a.email}`, `hqAccess/${a.email}`]), r = k.get(`admins/${a.email}`), g = k.get(`hqAccess/${a.email}`);
+  return r && r.disabled !== true && g?.alerts === true && g.firstVisit && !(g.until && g.until < isoDay(at(env))) && !(r.createdAt && Date.parse(r.createdAt) > Date.parse(g.grantedAt)) ? g : null;
+}
+/** The morning summary: each person hears only about the businesses they were given. `make(access, details)` writes it. */
+export async function pushHq(env, store, key, make) {
+  if (!pushKey(env)) return "off";
+  const some = (await store.query("pushAdmins", [], { limit: 20 })).filter(a => !a.demo && prefsOf(a).types.hq && list(a).length); if (!some.length) return "nobody";
+  try { await store.create("pushLog", { key, type: "hq", at: now() }, await hash(key)); } catch (e) { if (e.status === 409 || e.status === 400 && /exist/i.test(e.message)) return "already"; throw e; }
+  const out = [];
+  for (const a of some) { const g = a.owner ? { businesses: ["connect", "hub", "edupro"] } : await hqAlerts(env, store, a); if (g) out.push(await toAdmin(env, store, a, { type: "hq", key, tag: "hq", url: "/admin/#/hq/overview", ...make(g, prefsOf(a).details) })); }
+  return out.join(",");
 }
 
 /** Sends to every device of one admin. Dead devices are removed. True when at least one push service took it. */
@@ -158,6 +174,7 @@ const SAMPLES = {
   quotes: ["New project request: Esi Owusu", "Website project", "orders"], chat: ["Ama Mensah", "Hello, is the new logo ready?", "chat"], human: ["Ama Mensah asked for a person", "Open the chat to reply.", "chat"],
   contact: ["New message from Yaw Darko", "Question about a school website", "messages"], waitlist: ["Waitlist: Abena Asare", "Joined for Agro Studio", "messages/waitlist"],
   leads: ["New sign-up, no activity yet: Abena Asare", "Interested in: Website or app", "clients/leads"],
+  hq: ["Your HQ summary is ready", "2 items need attention.", "hq/overview"],
   disputes: ["Ama Mensah disputed a payment", "GH₵ 1,507.50. Answer it in Paystack soon.", "invoices"], finance: ["A bill is due tomorrow", "Open Finance to see it.", "bills"]
 };
 const bad = m => [400, { error: m }];

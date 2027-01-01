@@ -4,11 +4,15 @@
 //   POST hq/grant   { email, businesses, level, business, personal, alerts, until }   the owner
 //   POST hq/revoke  { email }                                                         the owner
 //   POST hq/team    how each admin signs in (two-step on or off, last sign-in)        the owner
+//   POST hq/summary the figures, only the ticked parts      anyone with access, signed in under 30 minutes ago
+//   POST hq/refresh collect them again now                  the owner, or "manage"
+//   POST hq/handled { id } hide one "Needs attention" item  the owner, or "manage"
 //   POST hq/me      what may the person asking see? { visit: true } also logs the visit
 import { now } from "./firestore.js";
 import { Stop, idp } from "./admin.js";
 import { isOwner, justSignedIn, emailOf, OWNER } from "./access.js";
 import { announce } from "./push.js";
+import { summary, refresh, handle } from "./hq-data.js";
 import { firebaseConfig } from "../../../shared/assets/js/config.js";
 
 export const BUSINESSES = { connect: "Connect", hub: "Hub", edupro: "EduPro" };
@@ -35,6 +39,7 @@ export async function hqFor(env, store, who) {
 export async function hq(env, store, path, b, who) {
   try {
     if (path === "me") return [200, await me(env, store, b, who)];
+    if (["summary", "refresh", "handled"].includes(path)) return [200, await figures(env, store, path, b, who)];
     if (!["grant", "revoke", "team"].includes(path)) return [404, { error: "Not found" }];
     if (!await isOwner(store, who)) throw new Stop(403, "You don't have access to this.");
     if (path === "team") return [200, await team(env, store)];
@@ -44,6 +49,18 @@ export async function hq(env, store, path, b, who) {
     if (e instanceof Stop) return [e.status, { error: e.message, ...e.extra }];
     console.error("[hq]", path, e.message); return [502, { error: "That didn't work. Please try again." }];
   }
+}
+
+async function figures(env, store, path, b, who) {
+  const m = await hqFor(env, store, who); if (!m) throw new Stop(403, "You don't have access to this.");
+  if (!justSignedIn(who, at(env))) throw new Stop(403, "Confirm it's you first.", { again: true });
+  const { grant: g, ...access } = m;
+  if (path !== "summary" && access.level !== "manage") throw new Stop(403, "Your access is view only.");
+  if (path === "refresh") await refresh(env, store);
+  if (path === "handled") await handle(env, store, access, String(b.id || "").slice(0, 120));
+  // Someone else's visit is written down here, whatever their page does.
+  if (g && !(at(env) - Date.parse(g.lastVisit || 0) < 10 * 6e4)) await visited(env, store, who, g);
+  return summary(env, store, access);
 }
 
 async function grant(env, store, b) {
@@ -68,13 +85,14 @@ async function revoke(env, store, b) {
 async function me(env, store, b, who) {
   const m = await hqFor(env, store, who); if (!m) return { access: null };
   const { grant: g, ...access } = m;
-  if (b.visit === true) {
-    const email = emailOf(who), t = new Date(at(env)).toISOString();
-    await store.commit([{ path: `hqLog/${crypto.randomUUID()}`, data: { at: now(), by: email, what: "visit" } },
-      ...(g ? [{ path: `hqAccess/${email}`, data: { lastVisit: t, ...(g.firstVisit ? {} : { firstVisit: t }) }, merge: true, exists: true }] : [])]);
-    if (g && !g.firstVisit) await tell(env, store, `first/${email}`, `${g.name} opened HQ for the first time`, says(g));
-  }
+  if (b.visit === true) await visited(env, store, who, g);
   return { access };
+}
+async function visited(env, store, who, g) {
+  const email = emailOf(who), t = new Date(at(env)).toISOString();
+  await store.commit([{ path: `hqLog/${crypto.randomUUID()}`, data: { at: now(), by: email, what: "visit" } },
+    ...(g ? [{ path: `hqAccess/${email}`, data: { lastVisit: t, ...(g.firstVisit ? {} : { firstVisit: t }) }, merge: true, exists: true }] : [])]);
+  if (g && !g.firstVisit) await tell(env, store, `first/${email}`, `${g.name} opened HQ for the first time`, says(g));
 }
 
 /** Two-step sign-in and the last sign-in of everyone on the team. Firebase knows; the browser can't ask. */

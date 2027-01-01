@@ -59,8 +59,9 @@ const leadRecord = u => ({ name: String(u.name || "").slice(0, 100), email: Stri
  * off who has been in touch, was tagged as a student, or changed. New activity also takes someone off at once (dropLead).
  */
 async function leadsList(env, store, owner) {
-  if (!(await store.query("admins", [["perms.leads", "==", true]], { limit: 1 })).length) return "";   // nobody has that section: nothing to keep
-  const cursor = (await store.get("jobs/leadsList"))?.after || ""; if (!cursor && new Date(at(env)).getUTCHours() % 2) return "";
+  const job = await store.get("jobs/leadsList"), cursor = job?.after || "", hour = new Date(at(env)).getUTCHours();
+  // HQ counts this list, so without anyone in the Leads section it is still gone through once a day, from 2:00.
+  if (!cursor && (hour % 2 || job && hour !== 2 && !(await store.query("admins", [["perms.leads", "==", true]], { limit: 1 })).length)) return "";
   const until = new Date(at(env) - LEAD_HOURS * H), low = u => String(u.email || "").toLowerCase(), STEP = 30;
   const some = await store.query("users", [["createdAt", "<=", until], ...(cursor ? [["createdAt", ">", new Date(cursor)]] : [])], { orderBy: ["createdAt", "asc"], limit: STEP });
   const writes = [];
@@ -74,7 +75,7 @@ async function leadsList(env, store, owner) {
     }
   }
   const after = some.length < STEP ? "" : some.at(-1).createdAt;
-  if (after !== cursor) writes.push({ path: "jobs/leadsList", data: { after, at: now() } });
+  if (after !== cursor || !job) writes.push({ path: "jobs/leadsList", data: { after, at: now() } });
   if (writes.length) await store.commit(writes);
   return writes.some(w => w.path?.startsWith("leads/") || w.delete) ? "leads list" : "";
 }

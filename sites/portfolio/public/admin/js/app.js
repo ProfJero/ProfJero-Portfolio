@@ -11,6 +11,7 @@ import { NAV, ITEMS, FINANCE, SCOPES, accessFor, allowed, homeOf } from "./nav.j
 import { startAlerts, stopAlerts, popUp } from "./alerts.js";
 import { refreshPush, stopPush } from "./push.js";
 import { loadSecurity } from "./views/security.js";
+import { hqCall } from "./hq-api.js";
 import { needsCode, finishWithCode, codeError, askCodeWith, adminApi, enrolled, usedCode, setUp } from "./two-step.js";
 import { FINANCE_UID } from "./finance-core.js";
 import { idleMinutes, expired, startIdle, stopIdle, forget } from "./idle.js";
@@ -34,6 +35,7 @@ const VIEWS = {
   leads: () => import("./views/leads.js"), visits: () => import("./views/dashboard.js"), clients: () => import("./views/clients.js"), clientProjects: () => import("./views/collections.js"), chat: () => import("./views/chat.js"),
   reviews: () => import("./views/reviews.js"), products: () => import("./views/collections.js"), hub: () => import("./views/hubsettings.js"),
   profile: () => import("./views/profile.js"), media: () => import("./views/media.js"), subscribers: () => import("./views/subscribers.js"),
+  ...Object.fromEntries(["overview", "connect", "hub", "edupro"].map(k => [`hq-${k}`, () => import("./hq/pages.js")])),
   ...Object.fromEntries(FINANCE.map(k => [k, () => import("./views/finance.js")])),
   admins: () => import("./views/admins.js"), settings: () => import("./views/settings.js"), account: () => import("./views/account.js")
 };
@@ -46,12 +48,12 @@ export function guardLeave() {
 async function route() {
   let [name, ...rest] = (location.hash.replace(/^#\/?/, "") || homeOf(state.access)).split("/");
   if (name === "costs") name = "bills";                        // its old name
-  if (name === "hq") { [name, ...rest] = rest; if (!FINANCE.includes(name)) [name, rest] = ["business", []]; }
+  if (name === "hq") { [name, ...rest] = rest; if (!FINANCE.includes(name)) [name, rest] = [ITEMS[`hq-${name}`] ? `hq-${name}` : "hq-overview", []]; }
   else if (FINANCE.includes(name) && state.access.finance) return location.replace(`#/hq/${[name, ...rest].join("/")}`);   // links from before Finance moved into HQ
   const key = VIEWS[name] ? name : homeOf(state.access);
   const item = ITEMS[key];
   markActive(key);
-  document.body.classList.toggle("in-finance", item.perm === "finance"); dispatchEvent(new Event("pj:page"));
+  document.body.classList.toggle("in-finance", item.perm === "finance"); document.body.classList.toggle("in-hq", item.group === "hq"); dispatchEvent(new Event("pj:page"));
   drawer(false, false);
   $("#page-group").textContent = NAV.find(g => g.id === item.group).label;
   $("#page-title").textContent = item.label; $("#view-title").textContent = item.label;
@@ -61,7 +63,7 @@ async function route() {
   old.replaceWith(view);
   current?.destroy?.();
   current = null;
-  if (item.perm === "finance" && !allowed(state.access, item)) { location.replace(`#/${homeOf(state.access)}`); return; }   // nobody else learns it exists
+  if (["finance", "hq"].includes(item.perm) && !allowed(state.access, item)) { location.replace(`#/${homeOf(state.access)}`); return; }   // nobody else learns it exists
   if (!allowed(state.access, item)) {
     view.innerHTML = `<div class="empty-page"><i class="fa-solid fa-lock"></i><h2>You don't have access to ${esc(item.label)}</h2><p class="muted">Ask the owner to add this section for you.</p><a class="btn btn-primary" href="#/${homeOf(state.access)}">Back</a></div>`;
     return;
@@ -124,11 +126,11 @@ function renderNav() {
     if (!items.length) return "";
     return `<section class="nav-group" data-group="${g.id}" aria-label="${esc(g.label)}">
       <button class="nav-group-head" type="button" aria-expanded="false" aria-controls="ng-${g.id}" data-tip="${esc(g.label)}">
-        <i class="${g.icon} g-icon" aria-hidden="true"></i><span class="g-label">${esc(g.label)}${g.private ? ' <i class="fa-solid fa-lock g-lock" aria-hidden="true"></i><span class="sr-only"> (only you can see this)</span>' : ""}</span>
+        <i class="${g.icon} g-icon" aria-hidden="true"></i><span class="g-label">${esc(g.label)}${g.private ? ' <i class="fa-solid fa-lock g-lock" aria-hidden="true"></i><span class="sr-only"> (private)</span>' : ""}</span>
         <span class="group-badge" data-gbadge="${g.id}" hidden></span><i class="fa-solid fa-chevron-down chev" aria-hidden="true"></i>
       </button>
       <div class="nav-group-body" id="ng-${g.id}"><div class="fly-title" aria-hidden="true">${esc(g.label)}</div><div class="nav-group-inner">
-        ${items.map((i, n) => `${i.sub && i.sub !== items[n - 1]?.sub ? `<p class="nav-sub">${esc(i.sub)}</p>` : ""}<a class="side-link" ${i.href ? `href="${i.href}" target="_blank" rel="noopener noreferrer"` : `href="#/${g.private ? "hq/" : ""}${i.key}"`} data-key="${i.key}" data-label="${esc(`${i.label} ${g.label} ${i.sub || ""}${i.perm === "finance" ? " finance" : ""}`.toLowerCase())}">
+        ${items.map((i, n) => `${i.sub && i.sub !== items[n - 1]?.sub ? `<p class="nav-sub">${esc(i.sub)}</p>` : ""}<a class="side-link" ${i.href ? `href="${i.href}" target="_blank" rel="noopener noreferrer"` : `href="#/${g.private ? "hq/" : ""}${i.key.replace(/^hq-/, "")}"`} data-key="${i.key}" data-label="${esc(`${i.label} ${g.label} ${i.sub || ""}${i.perm === "finance" ? " finance" : ""}`.toLowerCase())}">
           <i class="${i.icon}" aria-hidden="true"></i><span class="l-text">${esc(i.label)}${i.href ? '<span class="sr-only"> (opens another website)</span>' : ""}</span>${i.href ? '<i class="fa-solid fa-arrow-up-right-from-square l-out" aria-hidden="true"></i>' : ""}
           ${["hubsite", "portfolio"].includes(g.id) ? `<span class="scope-tag ${i.scope}" title="${esc(SCOPES[i.scope].title)}">${SCOPES[i.scope].label}</span>` : ""}
           ${i.badge ? `<span class="side-badge" id="badge-${i.badge}" data-n="0"></span>` : ""}
@@ -139,7 +141,9 @@ function renderNav() {
   Object.entries(badgeCounts).forEach(([k, n]) => setBadge(k, n));
 }
 
+let shown = "dashboard";
 function markActive(key) {
+  shown = key;
   $$("#side-nav .side-link").forEach(a => { const on = a.dataset.key === key; a.classList.toggle("active", on); on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); });
   groups().forEach(g => g.classList.toggle("has-current", g.dataset.group === ITEMS[key].group));
   flyout(null); openOnly(ITEMS[key].group);
@@ -303,6 +307,7 @@ function sampleBar() {
   const b = Object.assign(document.createElement("div"), { className: "sample-as" }); b.innerHTML = `<span>Sample: this is what <b>${esc(state.access.name)}</b> sees.</span><button type="button" class="btn btn-ghost btn-sm">Back to the owner</button>`;
   b.querySelector("button").onclick = () => { sessionStorage.removeItem("pj_demo_as"); location.hash = "#/admins"; location.reload(); }; $("#view").before(b);
 }
+addEventListener("pj:hq-gone", () => { if (!state.access) return; renderNav(); toast("Your HQ access has ended.", "info", 6000); location.replace(`#/${homeOf(state.access)}`); });
 const subs = [];
 async function startApp(u, rec) {
   const sec = await loadSecurity(), minutes = idleMinutes(sec.idleMinutes);
@@ -313,7 +318,9 @@ async function startApp(u, rec) {
   if (settleDevice(fb, isOwner)) return;
   state.user = u;
   state.access = accessFor(isOwner, sampleAs ? (await fb.getDoc(fb.doc(fb.db, "admins", sampleAs))).data() : rec);
-  state.access.finance = isOwner;
+  state.access.finance = isOwner; if (isOwner) state.access.hq = { owner: true, businesses: ["connect", "hub", "edupro"], level: "manage" };
+  // Someone else may have been given HQ. The server knows; it is asked first only when the link opens an HQ page.
+  else { const ask = hqCall("me").then(r => { if (r.access && state.access) { state.access.hq = r.access; renderNav(); } }).catch(() => { }); if (/^#\/hq(\/|$)/.test(location.hash)) await ask; else ask.then(() => { if (state.access?.hq) markActive(shown); }); }
   if (sampleAs) sampleBar();
   if (state.access.owner && !state.access.name) {
     try { const s = await fb.getDoc(fb.doc(fb.db, "settings", "site")); state.ownerName = s.exists() ? s.data().name || "" : ""; } catch { }

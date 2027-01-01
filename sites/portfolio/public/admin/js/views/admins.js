@@ -114,7 +114,7 @@ export async function render(view) {
         <p class="muted small">Both are off unless you tick them. Nobody else can ever open the entries.</p>
         <label class="switch"><input type="checkbox" id="hq-push" ${g?.alerts ? "checked" : ""}><span class="track"></span>Send them HQ alerts by push</label>
         <div class="f" style="margin-top:14px;max-width:240px"><label for="hq-until">Access ends (optional)</label><input id="hq-until" class="input" type="date" min="${today()}" value="${esc(g?.until || "")}"></div>
-        <div class="callout${ready ? "" : " warn"}" style="margin-top:16px"><i class="fa-regular fa-bell" aria-hidden="true"></i><div>You get a push when access is given, first used and removed. ${ready ? "They have two-step sign-in on, so this can start at once." : "This starts working only once two-step sign-in is switched on and they have set it up."} The HQ pages themselves come in a later update.</div></div>`,
+        <div class="callout${ready ? "" : " warn"}" style="margin-top:16px"><i class="fa-regular fa-bell" aria-hidden="true"></i><div>You get a push when access is given, first used and removed. ${ready ? "They have two-step sign-in on, so this can start at once." : "This starts working only once two-step sign-in is switched on and they have set it up."}</div></div>`,
       actions: [{ label: "Cancel", value: null, cls: "btn-ghost" }, { label: g ? "Save HQ access" : "Give HQ access", value: "ok", cls: "btn-primary", handler: async b => {
         const on = id => $(`#${id}`, b).checked, businesses = Object.keys(BUSINESSES).filter(k => on(`hq-${k}`)), until = $("#hq-until", b).value;
         if (!businesses.length) { toast("Choose at least one business.", "error"); return false; }
