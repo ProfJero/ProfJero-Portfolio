@@ -2,6 +2,9 @@
 // (workers/portal-api/src/hq-data.js), the sample admin and the tests all use the same rules.
 const r2 = n => Math.round((Number(n) || 0) * 100) / 100, s = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const cedis = n => `GH₵ ${r2(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+/** Why Connect gave no figures, in plain words. */
+export const WHY = { key: "Connect refused the key: HQ_SUMMARY_KEY isn't the same on both sides.", off: "Connect has no HQ_SUMMARY_KEY, or it is too short.", try_later: "Connect is saving database reads today, so it isn't working out new totals. This clears by itself after 08:00.", unavailable: "Connect had an error while working out the totals.", refused: "Connect held its reply back because something in it looked personal.", unknown: "Connect didn't answer in time, or the reply wasn't as expected." };
+export const whyText = x => WHY[x?.why?.sales || x?.why?.status] || "";
 export const NAMES = { connect: "ProfJero Connect", hub: "ProfJero Hub", edupro: "ProfJero EduPro" };
 
 /** Money in for one period ("month", "last" or "yesterday"), or null when that business gave no figure. */
@@ -15,10 +18,11 @@ export function totals(snap, businesses) {
 export function attention(snap, businesses, handled = {}) {
   const out = [], add = (biz, key, level, icon, title, note, href) => out.push({ id: `${biz}-${key}`, biz, level, icon, title, note, href });
   const c = snap.connect, h = snap.hub;
+  if (businesses.includes("connect") && c?.failed) add("connect", "failed", "warning", "plug-circle-xmark", "Connect couldn't be reached", whyText(c), "#/hq/connect");
   if (businesses.includes("connect") && c && !c.off) {
-    if (c.old) add("connect", "old", "warning", "plug-circle-xmark", "Connect's figures couldn't be updated", "The last ones are shown", "#/hq/connect");
+    if (c.old || c.why) add("connect", "old", "warning", "plug-circle-xmark", "Some of Connect's figures couldn't be updated", whyText(c) || "The last ones are shown", "#/hq/connect");
     for (const a of c.alerts || []) if (a.level !== "info") {
-      const w = (c.wallets || []).find(x => a.title === `${x.name} wallet is low`);
+      const w = (c.wallets || []).find(x => a.title === `${x.name.replace(/ \(.*$/, "")} wallet is low`);
       add("connect", a.title.toLowerCase().replace(/\d+/g, "").replace(/[^a-z]+/g, "-").replace(/^-|-$/g, ""), a.level === "error" ? "danger" : "warning", w || /wallet|balance/.test(a.title) ? "wallet" : /hold|order/.test(a.title) ? "box" : /refund|payment/.test(a.title) ? "money-bill-transfer" : "triangle-exclamation", w && w.balance !== null && w.unit === "GHS" ? `${a.title}: ${cedis(w.balance)}` : a.title, "", "#/hq/connect");
     }
   }
@@ -49,6 +53,6 @@ export function forPerson(snap, access, { handled = {}, finance = {} } = {}) {
 export function morning(snap, access, { handled = {}, details = false } = {}) {
   const t = totals(snap, access.businesses).yesterday, n = attention(snap, access.businesses, handled).length, short = { connect: "Connect", hub: "the Hub" };
   const old = ["connect", "hub"].filter(b => access.businesses.includes(b) && (t.missing.includes(b) || snap[b]?.old)), money = ["connect", "hub"].filter(b => access.businesses.includes(b) && !old.includes(b));
-  const sum = r2(money.reduce((x, b) => x + snap[b].money.yesterday, 0)), need = n ? `${s(n, "item needs", "items need")} attention.` : "Nothing needs attention.";
+  const sum = r2(money.reduce((x, b) => x + snap[b].money?.yesterday, 0)), need = n ? `${s(n, "item needs", "items need")} attention.` : "Nothing needs attention.";
   return { title: details && money.length ? `Yesterday: ${cedis(sum)} ${money.length > 1 ? "across your businesses" : `in ${short[money[0]]}`}` : "Your HQ summary is ready", body: `${need}${old.length ? ` ${old.map(b => short[b]).join(" and ").replace(/^t/, "T")} couldn't be updated.` : ""}` };
 }

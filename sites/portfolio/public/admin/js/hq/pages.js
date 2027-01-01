@@ -3,6 +3,7 @@
 import { $, esc, state, toast } from "../core.js";
 import { hqCall } from "../hq-api.js";
 import { money as pesewas } from "../finance-core.js";
+import { whyText } from "./figures.js";
 import { lock } from "./gate.js";
 
 const ic = n => `<i class="fa-solid fa-${n}" aria-hidden="true"></i>`, num = n => Number(n || 0).toLocaleString("en-US");
@@ -57,7 +58,8 @@ const BIZ = { connect: ["ProfJero Connect", "#0A60EE", "tower-broadcast"], hub: 
 function business(d, k) {
   const x = d[k], [name, c, i] = BIZ[k], head = `<header><span class="hq-ico" style="--c:${c}">${ic(i)}</span><h3>${name}</h3><a href="#/hq/${k}">Open<span class="sr-only"> ${name}</span></a></header>`, old = x.old ? `<p class="hq-old small">${ic("triangle-exclamation")} Last figures: ${esc(time(x.at))}</p>` : "";
   if (k === "edupro") return `<section class="card hq-biz">${head}<span class="hq-tag">Not a business yet</span>${x.off ? `<p class="muted">${x.failed ? "Couldn't be reached." : "Activity counts appear here once EduPro is connected."}</p>` : `<strong>${num(x.activeStudents)} <small>${x.activeStudents === 1 ? "student" : "students"} active this week</small></strong><p><b>${num(x.classes)}</b> ${x.classes === 1 ? "class" : "classes"} · <b>${num(x.coTeachers)}</b> co-teachers · <b>${num(x.liveClasses)}</b> live classes</p>${old}`}</section>`;
-  if (x.off) return `<section class="card hq-biz">${head}<p class="muted">${x.failed ? "Couldn't be reached. The next try is automatic." : "Not connected yet."}</p></section>`;
+  if (x.off) return `<section class="card hq-biz">${head}<p class="muted">${x.failed ? `Couldn't be reached. ${esc(whyText(x))} The next try is automatic.` : "Not connected yet."}</p></section>`;
+  if (!x.money) return `<section class="card hq-biz">${head}<p class="muted">Sales couldn't be read yet. ${esc(whyText(x))}</p></section>`;
   const m = x.money, max = Math.max(m.month || 0, m.last || 0, 1), bar = (v, cls) => `<i class="${cls}" style="width:${Math.max(v > 0 ? 2 : 0, Math.round((v || 0) / max * 100))}%;--c:${c}" aria-hidden="true"></i>`;
   return `<section class="card hq-biz">${head}<small class="muted">Money in, ${soFar(d.day)}</small><strong>${cedis(m.month)}</strong>
     <div class="hq-bars"><div><span>This month so far</span>${bar(m.month, "")}</div><div><span>${monthOf(d.day, -1)}, full month · ${cedis(m.last)}</span>${bar(m.last, "old")}</div></div>
@@ -74,6 +76,20 @@ function finance(d) {
   return (d.business ? card("Business Finance", row("Business cash", pesewas(d.business.cash)) + bills(d.business.bills) + row("Prepaid wallets", pesewas(d.business.prepaid)) + (d.access.owner ? `<p class="muted small" style="margin:12px 0 0">${ic("lock")} Your personal money isn't shown on this page.</p>` : ""), link) : "")
     + (d.personal && !d.access.owner ? card("Personal Finance", d.personal.pots.map(p => row(p.label, pesewas(p.left))).join("") + row("Owed to the owner", pesewas(d.personal.owed)) + row("Owed by the owner", pesewas(d.personal.debts)) + bills(d.personal.bills), '<span class="status">Summary</span>') : "");
 }
+/** The Connect page comes in two parts, because Connect is asked for them separately. */
+function sales(d, x) {
+  const p = x.periods, m = p.month.total, l = p.last.total, month = monthOf(d.day, -1), names = { today: "Today", month: "This month", last: month }, s = p[span], line = (n, v) => `<tr><th scope="row">${n}</th><td>${bare(v.sales)}</td><td>${bare(v.profit)}</td><td>${num(v.orders)}</td></tr>`;
+  return `<div class="kpis fx-kpis hq-kpis">${kpi("#0A60EE", "sack-dollar", "Sales this month", cedis(m.sales), `${month}: ${cedis(l.sales)}`)}${kpi("#16A34A", "chart-line", "Profit this month", cedis(m.profit), `${month}: ${cedis(l.profit)}`)}${kpi("#7C3AED", "cart-shopping", "Orders this month", num(m.orders), `Today: ${num(p.today.total.orders)}`)}${x.sms ? `${kpi("#0D9488", "comment-sms", "SMS units left", x.sms.left === null ? "–" : num(x.sms.left), `${num(x.sms.held)} held by customers`)}` : ""}</div>
+    <div class="hq-wide ${x.wallets ? "" : "one"}">${card("By service", `<table class="hq-t"><thead><tr><th scope="col">${span === "month" ? soFar(d.day) : span === "today" ? soFar(d.day).replace(/^1–/, "") : month}</th><th scope="col">Sales</th><th scope="col">Profit</th><th scope="col">Orders</th></tr></thead><tbody>${line("Data", s.data)}${line("Checkers", s.checkers)}${line("Bulk SMS", s.sms)}</tbody><tfoot>${line("Total, GH₵", s.total)}</tfoot></table>
+        <p class="muted small">SMS orders are top-ups. Data and checker sales count delivered orders. Paystack fees: ${cedis(s.fees)}.${x.incomplete ? " <b>Connect had too many orders to count them all, so these are a little low.</b>" : ""}</p>`, `<div class="fx-seg small" role="group" aria-label="Period">${Object.entries(names).map(([k, n]) => `<button type="button" data-span="${k}" aria-pressed="${k === span}">${n}</button>`).join("")}</div>`)}
+      ${x.wallets ? wallets(x) : ""}</div>`;
+}
+const wallets = x => `${card("Provider wallets", x.wallets.map(w => `<div class="fx-row"><span>${esc(w.name)}${w.low ? ' <span class="status pending">Low</span>' : ""}</span><b class="${w.low ? "bad" : ""}">${w.balance === null ? "–" : w.unit === "GHS" ? cedis(w.balance) : `${num(w.balance)} units`}</b></div>`).join("") + (x.wallets[0]?.at ? `<p class="muted small">Balances saved by Connect at ${esc(hour(x.wallets[0].at))}.</p>` : ""))}`;
+function status(x) {
+  const tone = { error: ["#C4262C", "Serious", "circle-exclamation"], warning: ["#B45309", "Warning", "triangle-exclamation"], info: ["#0A60EE", "For information", "circle-info"] }, out = `<a class="small" href="${CONNECT}" target="_blank" rel="noopener noreferrer">Open Connect<span class="sr-only"> (opens another website)</span></a>`;
+  return `${x.periods ? "" : `<div style="margin-bottom:18px">${wallets(x)}</div>`}<div class="hq-wide">${card("Alerts from Connect", x.alerts.length ? `<ul class="hq-list">${x.alerts.map(a => `<li><span class="hq-ico" style="--c:${tone[a.level][0]}">${ic(tone[a.level][2])}</span><span class="grow"><b>${esc(a.title)}</b><small>${tone[a.level][1]}</small></span></li>`).join("")}</ul>` : '<p class="muted" style="margin:0">No alerts.</p>', out)}
+      ${card("Orders to watch", row("Held data orders", num(x.held.data)) + row("Held checker orders", num(x.held.checkers)) + row("Open refunds", num(x.refunds.data + x.refunds.checkers)) + row("Refunds owed to you by providers", num(x.refunds.owed)))}</div>`;
+}
 const PAGES = {
   overview(d) {
     const has = ["connect", "hub", "edupro"].filter(k => d[k]), t = d.totals, sells = has.filter(k => k !== "edupro"), miss = t.month.missing.map(k => BIZ[k][0]), side = finance(d);
@@ -83,15 +99,9 @@ const PAGES = {
       <p class="muted small hq-foot">Money in is not profit. Connect counts delivered orders and paid SMS top-ups; the Hub counts payments received, less refunds.</p>`;
   },
   connect(d) {
-    const x = d.connect; if (x.off) return off(x, "Connect", x.failed ? "The next try is automatic." : "Its figures appear here after the next collection.");
-    const p = x.periods, m = p.month.total, l = p.last.total, month = monthOf(d.day, -1), names = { today: "Today", month: "This month", last: month }, s = p[span], line = (n, v) => `<tr><th scope="row">${n}</th><td>${bare(v.sales)}</td><td>${bare(v.profit)}</td><td>${num(v.orders)}</td></tr>`;
-    const tone = { error: ["#C4262C", "Serious", "circle-exclamation"], warning: ["#B45309", "Warning", "triangle-exclamation"], info: ["#0A60EE", "For information", "circle-info"] }, out = `<a class="small" href="${CONNECT}" target="_blank" rel="noopener noreferrer">Open Connect<span class="sr-only"> (opens another website)</span></a>`;
-    return `<div class="kpis fx-kpis hq-kpis">${kpi("#0A60EE", "sack-dollar", "Sales this month", cedis(m.sales), `${month}: ${cedis(l.sales)}`)}${kpi("#16A34A", "chart-line", "Profit this month", cedis(m.profit), `${month}: ${cedis(l.profit)}`)}${kpi("#7C3AED", "cart-shopping", "Orders this month", num(m.orders), `Today: ${num(p.today.total.orders)}`)}${kpi("#0D9488", "comment-sms", "SMS units left", x.sms.left === null ? "–" : num(x.sms.left), `${num(x.sms.held)} held by customers`)}</div>
-      <div class="hq-wide">${card("By service", `<table class="hq-t"><thead><tr><th scope="col">${span === "month" ? soFar(d.day) : span === "today" ? soFar(d.day).replace(/^1–/, "") : month}</th><th scope="col">Sales</th><th scope="col">Profit</th><th scope="col">Orders</th></tr></thead><tbody>${line("Data", s.data)}${line("Checkers", s.checkers)}${line("Bulk SMS", s.sms)}</tbody><tfoot>${line("Total, GH₵", s.total)}</tfoot></table>
-          <p class="muted small">SMS orders are top-ups. Data and checker sales count delivered orders. Paystack fees: ${cedis(s.fees)}.${x.incomplete ? " <b>Connect had too many orders to count them all, so these are a little low.</b>" : ""}</p>`, `<div class="fx-seg small" role="group" aria-label="Period">${Object.entries(names).map(([k, n]) => `<button type="button" data-span="${k}" aria-pressed="${k === span}">${n}</button>`).join("")}</div>`)}
-        ${card("Provider wallets", x.wallets.map(w => `<div class="fx-row"><span>${esc(w.name)}${w.low ? ' <span class="status pending">Low</span>' : ""}</span><b class="${w.low ? "bad" : ""}">${w.balance === null ? "–" : w.unit === "GHS" ? cedis(w.balance) : `${num(w.balance)} units`}</b></div>`).join("") + (x.wallets[0]?.at ? `<p class="muted small">Balances saved by Connect at ${esc(hour(x.wallets[0].at))}.</p>` : ""))}</div>
-      <div class="hq-wide">${card("Alerts from Connect", x.alerts.length ? `<ul class="hq-list">${x.alerts.map(a => `<li><span class="hq-ico" style="--c:${tone[a.level][0]}">${ic(tone[a.level][2])}</span><span class="grow"><b>${esc(a.title)}</b><small>${tone[a.level][1]}</small></span></li>`).join("")}</ul>` : '<p class="muted" style="margin:0">No alerts.</p>', out)}
-        ${card("Orders to watch", row("Held data orders", num(x.held.data)) + row("Held checker orders", num(x.held.checkers)) + row("Open refunds", num(x.refunds.data + x.refunds.checkers)) + row("Refunds owed to you by providers", num(x.refunds.owed)))}</div>`;
+    const x = d.connect; if (x.off) return off(x, "Connect", x.failed ? `${esc(whyText(x))} The next try is automatic.` : "Its figures appear here after the next collection.");
+    const note = x.why ? `<div class="callout warn" style="margin-bottom:18px">${ic("triangle-exclamation")}<div><b>${x.why.sales && x.why.status ? "Connect" : x.why.sales ? "Connect's sales" : "Connect's wallets and alerts"} couldn't be updated.</b> ${esc(whyText(x))}</div></div>` : "";
+    return note + (x.periods ? sales(d, x) : "") + (x.wallets ? status(x) : "");
   },
   hub(d) {
     const x = d.hub; if (x.off) return off(x, "The Hub", "The next try is automatic.");

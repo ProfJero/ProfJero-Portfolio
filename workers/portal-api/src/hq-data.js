@@ -46,17 +46,32 @@ export async function hubFigures(env, store) {
 // ---------- Connect ----------
 async function ask(env, url, init) {
   const r = await (env.FETCH || fetch)(url, { ...init, signal: AbortSignal.timeout(20000) });
-  if (!r.ok) throw new Error(`answered ${r.status}`);
+  if (!r.ok) {
+    // Connect says why in one word. Only known words are kept.
+    const said = await r.json().then(d => d?.error, () => ""), why = r.status === 401 ? "key" : r.status === 404 ? "off" : ["try_later", "unavailable", "refused"].includes(said) ? said : said?.code === "temporarily_unavailable" ? "try_later" : "";
+    throw Object.assign(new Error(`answered ${r.status} ${why}`), { why });
+  }
   return r.json();
 }
 const line = x => ({ sales: num(x?.sales) ?? 0, profit: num(x?.profit), orders: count(x?.orders) });
 const period = p => { if (!p?.total || num(p.total.sales) === null) throw new Error("unexpected reply"); return { data: line(p.data), checkers: line(p.checkers), sms: line(p.sms), total: line(p.total), fees: num(p.paystackFees) ?? 0 }; };
-export async function connectFigures(env) {
+/** Sales and status are asked for separately, so when one fails the other still shows, next to the last figures of the first. */
+export async function connectFigures(env, last) {
   const get = part => ask(env, `${CONNECT(env)}/hq/summary?part=${part}`, { headers: { authorization: `Bearer ${env.HQ_SUMMARY_KEY}` } });
-  const a = await get("sales"), b = await get("status"), p = { today: period(a.today), yesterday: period(a.yesterday), month: period(a.thisMonth), last: period(a.lastMonth) };
+  const both = [], why = {};
+  for (const [part, read] of [["sales", salesOf], ["status", statusOf]]) try { both.push(read(await get(part))); } catch (e) { console.error("[hq] connect", part, e.message); why[part] = e.why || "unknown"; both.push(null); }
+  const [sales, status] = both; if (!sales && !status) throw Object.assign(new Error("both parts failed"), { why: why.sales, logged: true });
+  const keep = (...keys) => Object.fromEntries(keys.filter(k => last?.[k] !== undefined).map(k => [k, last[k]]));
+  return { ...(sales || { at: "", ...keep("at", "periods", "money", "incomplete"), ...(last?.periods ? { old: true } : {}) }), ...(status || keep("statusAt", "wallets", "sms", "refunds", "held", "alerts")), ...(Object.keys(why).length ? { why } : {}) };
+}
+function salesOf(a) {
+  const p = { today: period(a.today), yesterday: period(a.yesterday), month: period(a.thisMonth), last: period(a.lastMonth) };
+  return { at: when(a.at), incomplete: a.incomplete === true, periods: p,
+    money: { today: p.today.total.sales, yesterday: p.yesterday.total.sales, month: p.month.total.sales, last: p.last.total.sales } };
+}
+function statusOf(b) {
   return {
-    at: when(a.at), statusAt: when(b.at), stale: a.stale === true || b.stale === true, incomplete: a.incomplete === true, periods: p,
-    money: { today: p.today.total.sales, yesterday: p.yesterday.total.sales, month: p.month.total.sales, last: p.last.total.sales },
+    statusAt: when(b.at),
     wallets: (b.wallets || []).slice(0, 12).map(w => ({ name: words(w.name, 40), balance: num(w.balance), unit: w.unit === "credits" ? "credits" : "GHS", low: w.low === true, at: when(w.checkedAt) })),
     sms: { left: num(b.smsUnits?.withArkesel), held: count(b.smsUnits?.heldByCustomers) },
     refunds: { data: count(b.openRefunds?.data), checkers: count(b.openRefunds?.checkers), owed: count(b.openRefunds?.owedByProviders) }, held: { data: count(b.heldOrders?.data), checkers: count(b.heldOrders?.checkers) },
@@ -80,14 +95,14 @@ export async function collect(env, store, { slot = "" } = {}) {
   const old = await store.get("hqData/latest"), today = isoDay(at(env)); if (slot && old?.slot === slot) return { done: false, snap: old };
   const one = async (name, on, get) => {
     if (!on) return { off: true };
-    try { return await get(); } catch (e) { console.error("[hq]", name, e.message); const last = old?.[name]; return last && !last.off ? { ...last, old: true } : { off: true, failed: true }; }
+    try { return await get(); } catch (e) { if (!e.logged) console.error("[hq]", name, e.message); const last = old?.[name], why = e.why ? { why: { sales: e.why, status: e.why } } : {}; return last && !last.off ? { ...last, old: true, ...why } : { off: true, failed: true, ...why }; }
   };
-  const [hub, connect, edupro] = await Promise.all([one("hub", true, () => hubFigures(env, store)), one("connect", env.LIVE && env.HQ_SUMMARY_KEY, () => connectFigures(env)), one("edupro", env.LIVE && env.EDUPRO_HQ_KEY, () => eduproFigures(env))]);
+  const [hub, connect, edupro] = await Promise.all([one("hub", true, () => hubFigures(env, store)), one("connect", env.LIVE && env.HQ_SUMMARY_KEY, () => connectFigures(env, old?.connect?.off ? null : old?.connect)), one("edupro", env.LIVE && env.EDUPRO_HQ_KEY, () => eduproFigures(env))]);
   // Yesterday is over, so "yesterday" from an older collection would be the wrong day.
-  for (const x of [hub, connect]) if (x.old && x.money && String(x.at).slice(0, 10) !== today) x.money = { ...x.money, today: null, yesterday: null, ...(String(x.at).slice(0, 7) !== today.slice(0, 7) ? { last: null, month: null } : {}) };
+  for (const x of [hub, connect]) if (x.old && x.money && x.at && String(x.at).slice(0, 10) !== today) x.money = { ...x.money, today: null, yesterday: null, ...(String(x.at).slice(0, 7) !== today.slice(0, 7) ? { last: null, month: null } : {}) };
   const snap = { at: iso(env), day: today, slot: slot || old?.slot || "", hub, connect, edupro }, y = addDays(today, -1), writes = [{ path: "hqData/latest", data: snap }];
   // One small record per finished day, for fair comparisons later on.
-  const days = { hub: hub.off || hub.old ? undefined : hub.money.yesterday, connect: connect.off || connect.old ? undefined : connect.money.yesterday };
+  const days = { hub: hub.off || hub.old ? undefined : hub.money.yesterday, connect: connect.off || connect.old || !connect.money ? undefined : connect.money.yesterday };
   if (slot.endsWith("T06") && Object.values(days).some(v => v !== undefined)) writes.push({ path: `hqData/day_${y}`, data: { ...Object.fromEntries(Object.entries(days).filter(([, v]) => v !== undefined)), at: now() } });
   await store.commit(writes);
   return { done: true, snap };
