@@ -18,6 +18,7 @@ async function sample(path, b) {
   if (path === "me" && sessionStorage.getItem("pj_demo_as")) { const g = (await fb.getDoc(fb.doc(fb.db, "hqAccess", sessionStorage.getItem("pj_demo_as")))).data(); return { access: g || null }; }
   if (["summary", "refresh", "handled"].includes(path)) {
     const [{ demoHq }, { forPerson, attention }, { live }] = await Promise.all([import("/assets/js/demo-data.js"), import("./hq/figures.js"), import("./finance-app.js")]), as = sessionStorage.getItem("pj_demo_as"), snap = demoHq(sampled);
+    if (!sessionStorage.getItem("pj_demo_as")) for (let i = 0; i < 40 && !live.bal?.business; i++) await new Promise(r => setTimeout(r, 50));   // the made-up Finance records load next to this
     if (path === "refresh") { sampled = Date.now(); return sample("summary", {}); }
     if (path === "handled") { const x = attention(snap, ["connect", "hub"]).find(i => i.id === b.id); if (x) hidden[x.id] = x.title; }
     const access = as ? (await fb.getDoc(fb.doc(fb.db, "hqAccess", as))).data() : { owner: true, businesses: ["connect", "hub", "edupro"], level: "manage", business: true, personal: true }, soon = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10), of = k => { const l = (live.costs || []).filter(c => (c.book || "business") === k && c.due <= soon); return { count: l.length, amt: l.reduce((t, c) => t + c.amt, 0) }; };
