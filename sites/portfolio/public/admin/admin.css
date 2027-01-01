@@ -747,12 +747,13 @@ input[type=date]::-webkit-calendar-picker-indicator, input[type=time]::-webkit-c
 .fx-more summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; color: var(--text-2); font-size: .9rem; } .fx-more summary b { color: var(--brand); } .fx-more[open] summary { margin-bottom: 8px; }
 .fx-split { padding: 4px 14px; border-radius: 14px; background: var(--surface-2); } .fx-split small, .fx-split .fx-row small { color: var(--text-2); }
 .fx-photo { display: block; max-width: 100%; margin-top: 12px; border-radius: 12px; border: 1px solid var(--line); }
-/* Add expense: docked under the page on phones, in the top bar on computers */
+/* Add expense, on the Finance pages only: docked under the page on phones, above it on computers */
 html:has(.has-dock) { scroll-padding-bottom: 96px; } .fx-dock { display: none; } .fx-add { white-space: nowrap; min-height: 42px; padding: 8px 16px; }
+.fx-addrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; width: 100%; max-width: 1400px; margin: 0 auto; padding: 18px clamp(16px, 3vw, 32px) 0; } .fx-addrow[hidden] { display: none; } .fx-addrow:not([hidden]) + .content { padding-top: 14px; } #view:focus { outline: none; }
 .has-update .fx-wait { transform: translateY(-120px); }
 .fx-wait { position: fixed; right: 18px; bottom: 18px; z-index: 44; padding: 9px 14px; border-radius: 99px; background: var(--navy); color: #fff; font-size: .82rem; font-weight: 600; box-shadow: var(--shadow); } .fx-wait[hidden] { display: none; }
 @media (max-width: 960px) {
-  .fx-add { display: none; }
+  .fx-addrow { display: none; }
   .has-dock .fx-dock { display: block; position: fixed; inset: auto 0 0; z-index: 42; padding: 10px 16px max(10px, env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line); } .fx-dock .btn { width: 100%; min-height: 50px; }
   .has-dock .admin-main { padding-bottom: calc(71px + env(safe-area-inset-bottom)); } .has-dock .save-bar, .has-dock .inv-actions { bottom: calc(71px + env(safe-area-inset-bottom)); }
   .has-dock .chat-inbox { height: calc(100dvh - 190px); min-height: 400px; } .has-dock .pj-update { bottom: calc(84px + env(safe-area-inset-bottom)); } .has-dock .fx-wait { bottom: calc(82px + env(safe-area-inset-bottom)); } .has-dock .toasts { bottom: calc(84px + env(safe-area-inset-bottom)); }

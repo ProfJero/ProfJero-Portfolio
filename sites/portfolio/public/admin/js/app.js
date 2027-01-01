@@ -49,6 +49,7 @@ async function route() {
   const key = VIEWS[name] ? name : homeOf(state.access);
   const item = ITEMS[key];
   markActive(key);
+  document.body.classList.toggle("in-finance", item.perm === "finance"); dispatchEvent(new Event("pj:page"));
   drawer(false, false);
   $("#page-group").textContent = NAV.find(g => g.id === item.group).label;
   $("#page-title").textContent = item.label; $("#view-title").textContent = item.label;

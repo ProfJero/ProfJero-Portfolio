@@ -1,4 +1,4 @@
-// Finance on every admin page: the "Add expense" button, the entry forms, and the shared live balances.
+// The "Add expense" button on the Finance pages, the entry forms, and the shared live balances.
 // Only loaded for the one account that may see Finance (app.js); the database rules refuse everyone else.
 import { $, $$, fb, state as app, esc, toast } from "./core.js";
 import { giving, overLimit, reminders } from "./finance-insights.js";
@@ -171,18 +171,18 @@ export async function setDeleted(e, deleted) {
   fin.change(list.filter(x => !!x.deleted !== deleted), b => ({ ...b, deleted }), { start: live.start }); toast(deleted ? "Deleted. The balances are corrected." : "Put back");
 }
 
-// ---------- the button on every page ----------
+// ---------- the button on the Finance pages ----------
 export function startFinance() {
   if ($("#fx-dock")) return;
   const plus = '<i class="fa-solid fa-plus" aria-hidden="true"></i> Add expense';
-  $(".bell-wrap").insertAdjacentHTML("beforebegin", `<button type="button" class="btn btn-primary fx-add" id="fx-top">${plus}</button>`);
+  $("#view").insertAdjacentHTML("beforebegin", `<div class="fx-addrow" id="fx-top" hidden><button type="button" class="btn btn-primary fx-add">${plus}</button></div>`);
   $("#app").insertAdjacentHTML("beforeend", `<div class="fx-dock" id="fx-dock"><button type="button" class="btn btn-primary">${plus}</button></div>`);
   document.body.insertAdjacentHTML("beforeend", '<div class="fx-wait" id="fx-wait" role="status" hidden></div>');
-  for (const b of [$("#fx-top"), $("#fx-dock button")]) b.onclick = () => expense();
-  const show = () => { const on = open(); document.body.classList.toggle("has-dock", on); $("#fx-top").hidden = !on; };
+  for (const b of [$("#fx-top .fx-add"), $("#fx-dock button")]) b.onclick = () => expense();
+  const show = () => { const on = open() && document.body.classList.contains("in-finance"); document.body.classList.toggle("has-dock", on); $("#fx-top").hidden = !on; };
   live.start = fb.db.demo ? "2000-01-01" : START; show();
   onState(show); addAlertSource(() => live.ready && live.itemsReady ? reminders({ state: live, years: live.years, items: live.items, today: today(), start: live.start }).map(r => ({ ...r, area: "finance", icon: "fa-solid fa-wallet", at: Date.parse(r.date) })) : [], onState);
-  const timerId = setInterval(show, 6e4); stopTimer = () => clearInterval(timerId);
+  const timerId = setInterval(show, 6e4); addEventListener("pj:page", show); stopTimer = () => { clearInterval(timerId); removeEventListener("pj:page", show); };
   // Tells you while something is saved here but not in the database yet.
   let count = 0, before = false, timer; const paint = () => { const w = $("#fx-wait"), n = count || before; w.hidden = !n; w.innerHTML = n ? `<i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i> ${count ? `${count} ${count === 1 ? "change" : "changes"}` : "Some changes"} waiting to sync` : ""; };
   fin.waiting(n => { count = n; clearTimeout(timer); if (n) timer = setTimeout(paint, 1500); else paint(); });
