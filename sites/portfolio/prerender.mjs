@@ -24,7 +24,7 @@ export default async function prerender(dist) {
   const home = await readFile(new URL("index.html", dist), "utf8");
   let out = fillMarkers(home, homeSections({
     settings, skills: D.DEFAULT_SKILLS, studios: D.DEFAULT_STUDIOS, projects: D.DEFAULT_PROJECTS,
-    testimonials: D.DEFAULT_TESTIMONIALS, experience: P.portfolioCollection("experience", D.DEFAULT_EXPERIENCE), posts, team: P.portfolioCollection("team", D.DEFAULT_TEAM)
+    testimonials: P.portfolioCollection("testimonials", D.DEFAULT_TESTIMONIALS), experience: P.portfolioCollection("experience", D.DEFAULT_EXPERIENCE), posts, team: P.portfolioCollection("team", D.DEFAULT_TEAM)
   }));
   out = out.replace(/(<script type="application\/ld\+json" id="faq-schema">)[\s\S]*?(<\/script>)/, `$1${faqSchema(settings.faqs)}$2`);
   await writeFile(new URL("index.html", dist), out);

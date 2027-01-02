@@ -55,10 +55,17 @@ const fixCategories = p => {
   return now && p.category === was ? { ...p, category: now.join(", "), categories: now } : p;
 };
 
+/** Abel's testimonial: in the Digital Bridge Initiative case study, and on the home page in place of the unnamed one. */
+export const ABEL = {
+  name: "Abel", role: "Co-founder and System Admin, Digital Bridge Initiative", avatar: "/assets/img/case-studies/dbi-abel.webp", rating: 0,   // no star rating was given
+  text: "ProfJero built a system that lets us manage registrations, send updates to students and run assessments online. It has made our work more organised."
+};
+const abelTestimonial = t => t.id === "dbi" && t.name === "Digital Bridge Initiative" && String(t.text).startsWith("ProfJero played a key role in building") ? { ...t, ...ABEL } : t;
+
 export function portfolioCollection(name, list = []) {
   if (name === "projects") return list.map(p => connectProject(fixCategories(p)));
   if (name === "experience") return list.map(x => ({ ...x, text: reword(x.text) }));
-  if (name === "testimonials") return list.map(jatTestimonial);
+  if (name === "testimonials") return list.map(t => abelTestimonial(jatTestimonial(t)));
   if (name === "team") return list.map(m => m.id === "benjamin-amoako" ? { ...m, socials: { ...m.socials, email: CONTACT.email } } : m);
   return list;
 }

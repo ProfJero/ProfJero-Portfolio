@@ -7,10 +7,11 @@
 //
 // Text: a string is a paragraph, a nested list is a bullet list, **bold** is bold.
 // A site name such as example.pages.dev becomes a link.
-// `tags`, `facts`, `challenges`, `quote` ({ text, name, role, photo }), `learned` and `shotsNote` are optional.
+// `tags`, `facts`, `challenges`, `quote` ({ text, name, role, avatar }), `learned` and `shotsNote` are optional.
 //
 // Screenshots: put the image in public/assets/img/case-studies/ and add it to `shots`.
 import { esc } from "../../shared/assets/js/utils.js";
+import { ABEL } from "../../shared/assets/js/portfolio.js";
 
 const IMG = "/assets/img/case-studies/";
 
@@ -132,7 +133,7 @@ export const CASE_STUDIES = [
     slug: "digital-bridge-initiative", title: "Digital Bridge Initiative", kind: "Website, learning platform and admin tools for a rural tech non-profit",
     summary: "The digital home of a non-profit bringing IT skills to young people in underserved Ghanaian communities: programmes, events, registration, donations and a blog on the website, plus DBI Learn, a free offline-ready learning platform with verifiable certificates.",
     tags: ["Website", "E-learning", "Non-profit", "Firebase", "Supabase", "Cloudflare Pages"],
-    url: "https://digitalbridgeinitiative.pages.dev", cover: IMG + "dbi-home.webp",
+    url: "https://digitalbridgeinitiative.pages.dev", cover: IMG + "dbi-quiz.webp",
     facts: [["Client", "Digital Bridge Initiative (formerly Rural Tech Hub), a non-profit based in Ayeldu, Central Region, Ghana"], ["Role", "Co-founder and Executive Director; designed and built the website, the DBI Learn platform and the admin tools"], ["Timeline", "March 2025 – present"], ["Live", "digitalbridgeinitiative.pages.dev and dbi-learn.pages.dev"]],
     problem: [
       "Digital Bridge Initiative was founded by three friends, Benjamin, Abel and Godsway, who saw talented young people in rural communities being left behind because they had little access to digital tools or IT training. Its mission is to equip young students in underserved areas with essential IT skills, including programming, graphic design, digital marketing and tech innovation.",
@@ -174,11 +175,10 @@ export const CASE_STUDIES = [
         "Partnerships with schools, the Ghana Education Service and Molex Foundation Africa, and sponsorship from Golden Apple Barbering Studio (GABS)."
       ]
     ],
-    quote: { text: "ProfJero built a system that lets us manage registrations, send updates to students and run assessments online. It has made our work more organised.", name: "Abel", role: "System Admin, Digital Bridge Initiative" },
+    quote: ABEL,
     learned: "Working with a non-profit taught me to build for the people who run it, not just those who visit it: tools a volunteer can update in minutes matter as much as the public pages.",
     shotsNote: "DBI Learn and DBI Assess are shown from test copies with made-up names.",
     shots: [
-      { src: IMG + "dbi-home.webp", caption: "Public website" },
       { src: IMG + "dbi-programs.webp", caption: "Programmes, with students enrolled against each target" },
       { src: IMG + "dbi-quiz.webp", caption: "DBI Learn: a quiz explains why each answer is right" },
       { src: IMG + "dbi-certificate.webp", caption: "A verifiable certificate with its ID and QR code" },
@@ -198,7 +198,7 @@ const tags = arr => `<div class="tags">${arr.map(t => `<span>${esc(t)}</span>`).
 // "What I built" is either one list or titled groups of lists.
 const built = arr => typeof arr[0] === "string" ? list(arr) : arr.map(g => `<h3>${esc(g.title)}</h3>${g.text ? `<p>${text(g.text)}</p>` : ""}${list(g.items)}`).join("");
 
-const quote = q => `<figure class="case-quote"><blockquote>“${esc(q.text)}”</blockquote><figcaption>${q.photo ? `<img src="${q.photo}" alt="" width="64" height="64" loading="lazy" decoding="async">` : ""}<div><strong>${esc(q.name)}</strong><span>${esc(q.role)}</span></div></figcaption></figure>`;
+const quote = q => `<figure class="case-quote"><blockquote>“${esc(q.text)}”</blockquote><figcaption>${q.avatar ? `<img src="${q.avatar}" alt="" width="64" height="64" loading="lazy" decoding="async">` : ""}<div><strong>${esc(q.name)}</strong><span>${esc(q.role)}</span></div></figcaption></figure>`;
 
 export const renderCaseCards = () => publishedCaseStudies().map(c => `
           <article class="case-card reveal">
