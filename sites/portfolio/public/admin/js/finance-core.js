@@ -47,7 +47,9 @@ export const MOVES = {
     // The other half of these is in the business book, which is where the balance is counted.
     tobiz: ["Lent to the business", -1], frombiz: ["Business repaid me", 1], capital: ["Capital put into the business", -1], advance: ["Borrowed from the business", 1], repaybiz: ["Repaid the business", -1],
     invest: ["Invested", -1, "inv", 1], matured: ["Investment paid out", 1, "inv", -1], lost: ["Investment loss", 0, "inv", -1],
-    susuin: ["Susu contribution", -1, "susu", 1], susuout: ["Susu payout", 1, "susu", -1], susufee: ["Susu collector's fee", 0, "susu", -1], susugain: ["Extra from susu", 0, "susu", 1]
+    susuin: ["Susu contribution", -1, "susu", 1], susuout: ["Susu payout", 1, "susu", -1], susufee: ["Susu collector's fee", 0, "susu", -1], susugain: ["Extra from susu", 0, "susu", 1],
+    // Money taken early from a susu. Kept apart from other debts, so it is never in a summary someone else may see.
+    susuloan: ["Loan from susu", 1, "susul", 1], susurepay: ["Susu loan repaid", -1, "susul", -1]
   },
   business: {
     lend: ["Lent", -1, "bout", 1], back: ["Loan repaid to the business", 1, "bout", -1], writeoff: ["Loan written off", 0, "bout", -1],

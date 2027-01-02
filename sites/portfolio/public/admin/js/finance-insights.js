@@ -53,7 +53,7 @@ export const livingBills = (costs, today) => (costs || []).filter(c => c.book ==
 export function netWorth({ state, items = [], today = isoDay() }) {
   const d = k => at(state, `debt.${k}`), rows = {
     business: at(state, "bal.business"), prepaid: total(state.pre), equipment: items.filter(i => i.kind === "asset").reduce((t, a) => t + assetValue(a, today), 0),
-    pots: POT_KEYS.reduce((t, k) => t + at(state, `bal.${k}`), 0), investments: state.inv || 0, owed: d("pout") + d("bout"), debts: -(d("pin") + d("bin")), ...(d("susu") ? { susu: d("susu") } : {})
+    pots: POT_KEYS.reduce((t, k) => t + at(state, `bal.${k}`), 0), investments: state.inv || 0, owed: d("pout") + d("bout"), debts: -(d("pin") + d("bin") + d("susul")), ...(d("susu") ? { susu: d("susu") } : {})
   };
   return { ...rows, total: total(rows) };
 }

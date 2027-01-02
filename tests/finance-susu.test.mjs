@@ -1,7 +1,7 @@
 // node --test tests/finance-susu.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dates, susuView, compare, susuProblem, susuEntries, nextDates } from "../sites/portfolio/public/admin/js/finance-susu.js";
+import { dates, susuView, compare, susuProblem, susuEntries, nextDates, typeOf, closed, payoutNote } from "../sites/portfolio/public/admin/js/finance-susu.js";
 import * as F from "../sites/portfolio/public/admin/js/finance-core.js";
 import { entriesFor, itemProblem, isOpen } from "../sites/portfolio/public/admin/js/finance-items.js";
 import * as I from "../sites/portfolio/public/admin/js/finance-insights.js";
@@ -82,4 +82,42 @@ test("weekly bills remind the day before, not all week", () => {
   const ids = (c, today) => I.reminders({ state: { costs: [c] }, years: {}, today }).map(r => [r.id, r.level]);
   assert.deepEqual(ids(B({ due: "2027-01-11" }), "2027-01-09"), []); assert.deepEqual(ids(B({ due: "2027-01-11" }), "2027-01-10"), [["fx-bill-w-2027-01-11-1", "warning"]]); assert.equal(ids(B({ due: "2027-01-11" }), "2027-01-12")[0][1], "danger");
   assert.equal(ids(B({ repeat: "monthly", due: "2027-01-11" }), "2027-01-04").length, 1);
+});
+
+// ---------- types, loans and closing ----------
+const T = o => G({ type: "turns", ...o }), got = (amt, date = "2027-02-08") => [{ id: "x1", amt, date, pot: "savings" }], loan = (amt, date = "2027-01-12") => [{ id: "l1", amt, date, pot: "living" }];
+const change = (a, b, today) => susuProblem(b, F.START, today, a), some = [pay("p1", ["2027-01-04", "2027-01-11"])];
+test("a group from before there were types pays out at the end, untouched", () => {
+  const old = G({ pays: some }); assert.equal(typeOf(old), "end"); assert.equal(susuProblem(old, F.START, "2027-01-12"), null); assert.ok(!("type" in old));
+  assert.match(change(old, { ...old, type: "turns" }, "2027-01-12"), /type can't change/); assert.equal(change(old, { ...old, type: "end" }, "2027-01-12"), null);
+  assert.match(change(T({ missed: ["2027-01-04"] }), G({ missed: ["2027-01-04"] }), "2027-01-12"), /type can't change/); assert.equal(change(G(), T(), "2027-01-12"), null, "nothing recorded yet"); assert.match(susuProblem(G({ type: "x" }), F.START, "2027-01-12"), /type/);
+});
+test("end of the round: the payout is locked until everything is paid or the date comes", () => {
+  const i = G({ pays: some }), w = { ...i, got: got(30000, "2027-01-12") }; assert.equal(payoutNote(i), "Payout opens after 6 of 6 contributions, or on 8 February 2027.");
+  assert.equal(susuView(i, "2027-02-07").payoutOpen, false); assert.match(change(i, w, "2027-01-12"), /Payout opens after 6 of 6/); assert.equal(susuView(i, "2027-02-08").payoutOpen, true); assert.equal(change(i, { ...i, got: got(30000) }, "2027-02-08"), null);
+  const all = G({ pays: [pay("p1", dates(G()), "2027-01-12")] }); assert.equal(change(all, { ...all, got: got(30000, "2027-01-13") }, "2027-01-13"), null, "paid up early");
+});
+test("taking turns: collected on my turn, then still to pay, with the reminders going on", () => {
+  const i = T({ pays: some, turn: "2027-01-18" }); assert.match(change(i, { ...i, got: got(30000, "2027-01-12") }, "2027-01-12"), /on your turn/);
+  const c = { ...i, got: got(30000, "2027-01-18") }; assert.equal(change(i, c, "2027-01-18"), null); const v = susuView(c, "2027-01-18"); assert.deepEqual([v.collected, v.todo.length, v.left, v.done], [true, 4, 20000, false]); assert.equal(closed(c, "2027-01-18").end, undefined);
+  const r = I.reminders({ state: {}, years: {}, items: [c], today: "2027-01-24" }).map(x => x.id); assert.ok(r.some(x => /^fx-susu-/.test(x))); assert.ok(!r.some(x => /^fx-susut-/.test(x)));
+  assert.match(change(i, { ...i, loans: loan(100) }, "2027-01-18"), /Only a susu/); assert.match(susuProblem(T({ fee: 100 }), F.START, "2027-01-18"), /fee/);
+});
+test("one payout per round", () => { const i = G({ pays: some, got: got(30000) }); assert.match(change(i, { ...i, got: [...i.got, { id: "x2", amt: 5, date: "2027-02-09", pot: "savings" }] }, "2027-02-09"), /only one payout/); assert.match(change(i, { ...i, loans: loan(5, "2027-02-09") }, "2027-02-09"), /already recorded/); });
+test("a loan is money I owe: in the pot, not income, apart from other debts and never the business's", () => {
+  const i = G({ pays: some, loans: loan(4000) }), t = totals(i); assert.deepEqual(t, { "bal.savings": -10000, "bal.living": 4000, "debt.susu": 10000, "debt.susul": 4000 }); assert.equal(susuView(i, "2027-01-12").loan, 4000); assert.equal(susuView(i, "2027-01-12").put, 10000);
+  const n = I.netWorth({ state: { bal: { savings: -10000, living: 4000 }, debt: { susu: 10000, susul: 4000 } } }); assert.deepEqual([n.total, n.debts, n.susu], [0, -4000, 10000]);
+  for (const e of Object.values(entriesFor(i))) { assert.equal(e.book, "personal"); assert.equal(F.problem(e, F.START, "2027-03-01"), null); }
+  assert.deepEqual(totals({ ...i, loans: [{ ...loan(4000)[0], opening: true }], opening: true })["bal.living"] || 0, 0, "one from before Finance leaves the pots alone");
+  assert.match(change(i, { ...i, backs: [{ id: "b", amt: 4001, date: "2027-01-12", pot: "living" }] }, "2027-01-12"), /more than you owe/); assert.match(change({ ...i, backs: [{ id: "b", amt: 1, date: "2027-01-12", pot: "living" }] }, { ...i, loans: [], backs: [{ id: "b", amt: 1, date: "2027-01-12", pot: "living" }] }, "2027-01-12"), /more than you owe/);
+});
+test("the loan comes out of the payout, the fee is a cost, and the round closes by itself", () => {
+  const i = G({ fee: 1000, expect: 29000, pays: [pay("p1", dates(G()))], loans: loan(4000) }), after = closed({ ...i, got: got(29000, "2027-02-09"), backs: [{ id: "b1", amt: 4000, date: "2027-02-09", pot: "savings", via: "x1" }] }, "2027-02-09");
+  assert.deepEqual(after.end, { date: "2027-02-09" }); assert.equal(change(i, after, "2027-02-09"), null); assert.equal(isOpen(after), false); const t = totals(after);
+  assert.deepEqual([t["bal.savings"], t["bal.living"], bal(t, "debt.susu"), bal(t, "debt.susul"), t["y.2027.m.02.p.out"]], [-30000 + 29000 - 4000, 4000, 0, 0, 1000]); assert.equal(t["bal.savings"] + t["bal.living"], -1000, "only the fee is gone");
+});
+test("it stays open while anything is missing", () => {
+  const all = [pay("p1", dates(G()))]; for (const [x, why] of [[{ pays: all }, "no payout"], [{ pays: some, got: got(30000) }, "contributions left"], [{ pays: all, got: got(30000), loans: loan(5) }, "a loan left"]]) { const i = G(x); assert.equal(closed(i, "2027-02-09").end, undefined, why); if (why !== "no payout") assert.match(change(i, { ...i, end: { date: "2027-02-09" } }, "2027-02-09"), /closes once/, why); }
+  const lost = G({ pays: all }); assert.match(change(lost, { ...lost, end: { date: "2027-02-08" } }, "2027-02-08"), /closes once/); assert.equal(change(lost, { ...lost, end: { date: "2027-02-20" } }, "2027-02-20"), null, "never paid out: a loss");
+  const turn = T({ pays: [...some, pay("p2", dates(G()).slice(2, 5))], got: got(30000) }), last = closed({ ...turn, pays: [...turn.pays, pay("p3", ["2027-02-08"], "2027-02-10")] }, "2027-02-10"); assert.deepEqual(last.end, { date: "2027-02-10" }); assert.equal(susuEntries(last).end, undefined);
 });
