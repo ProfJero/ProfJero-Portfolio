@@ -128,15 +128,16 @@ export function reminders({ state, years, items = [], today = isoDay(), start = 
     }
     if (i.kind === "invest" && i.due && !i.done && i.due <= addDays(today, 7)) add(`inv-${i.id}-${i.due <= today ? "now" : "soon"}`, i.due <= today ? "warning" : "info", i.due < today ? `${i.name} has matured` : `${i.name} matures ${inDays(i.due, today)}`, `${money(i.amt)}${i.expect ? ` · you expect ${money(i.amt + i.expect)}` : ""} · ${shortDay(i.due)}`, "#/hq/assets", i.due);
   }
-  // Susu: a weekly contribution the day before, all daily ones together on the day, and my turn the day before.
+  // Susu: a weekly contribution the day before, all daily ones together on the day, and my turn the day before. Never an amount.
   const groups = items.filter(i => i.kind === "susu" && !i.end).map(i => ({ i, v: susuView(i, today) })), daily = groups.filter(({ i, v }) => i.every === "day" && (v.owed.length || v.next?.date === today));
+  const overdue = n => n > 1 ? `${n} susu contributions overdue` : "Susu contribution overdue";
   for (const { i, v } of groups.filter(g => g.i.every === "week")) {
     const late = v.owed.length, d = late ? v.owed[0].date : v.next?.date; if (!d || d > addDays(today, 1)) continue;
-    add(`susu-${i.id}-${d}-${late ? "late" : d === today ? 0 : 1}`, late ? "danger" : "warning", `${i.name}: susu ${late > 1 ? `has ${late} payments owed` : late ? "is overdue" : `is due ${inDays(d, today)}`}`, `${money(late ? v.owedAmt : i.amt)} · Personal · ${shortDay(d)}`, `#/hq/susu/${i.id}`, d);
+    add(`susu-${i.id}-${d}-${late ? "late" : d === today ? 0 : 1}`, late ? "danger" : "warning", `${late ? overdue(late) : `Susu contribution due ${inDays(d, today)}`}: ${i.name}`, `${late > 1 ? "Since " : ""}${shortDay(d)}`, `#/hq/susu/${i.id}`, d);
   }
-  if (daily.length) { const late = daily.reduce((t, { v }) => t + v.owed.length, 0), due = daily.filter(({ v }) => v.next?.date === today), amt = daily.reduce((t, { v }) => t + v.owedAmt, 0) + due.reduce((t, { i }) => t + i.amt, 0);
-    add(`susud-${today}`, late ? "danger" : "warning", due.length ? `Daily susu is due today${daily.length > 1 ? ` in ${due.length} group${due.length > 1 ? "s" : ""}` : `: ${daily[0].i.name}`}` : "Daily susu is overdue", `${money(amt)}${late ? ` · ${late} day${late > 1 ? "s" : ""} owed` : ""} · Personal`, daily.length > 1 ? "#/hq/susu" : `#/hq/susu/${daily[0].i.id}`, today); }
-  for (const { i } of groups) if (!i.got?.length && i.turn && i.turn <= addDays(today, 1)) add(`susut-${i.id}-${i.turn}-${i.turn > today ? 1 : 0}`, "info", i.turn < today ? `${i.name}: your susu payout was due` : `${i.name}: your susu payout is ${inDays(i.turn, today)}`, `${money(i.expect)} · ${shortDay(i.turn)}`, `#/hq/susu/${i.id}`, i.turn);
+  if (daily.length) { const late = daily.reduce((t, { v }) => t + v.owed.length, 0), due = daily.filter(({ v }) => v.next?.date === today), names = l => l.map(({ i }) => i.name).join(", ");
+    add(`susud-${today}`, late ? "danger" : "warning", due.length ? `Susu contribution${due.length > 1 ? "s" : ""} due today: ${names(due)}` : `${overdue(late)}: ${names(daily)}`, due.length && late ? `${late} earlier day${late > 1 ? "s" : ""} not marked yet` : shortDay(today), daily.length > 1 ? "#/hq/susu" : `#/hq/susu/${daily[0].i.id}`, today); }
+  for (const { i } of groups) if (!i.got?.length && i.turn && i.turn <= addDays(today, 1)) add(`susut-${i.id}-${i.turn}-${i.turn > today ? 1 : 0}`, "info", `Susu payout ${i.turn < today ? "was due" : `due ${inDays(i.turn, today)}`}: ${i.name}`, shortDay(i.turn), `#/hq/susu/${i.id}`, i.turn);
   const mon = monday(today), w = week(years, addDays(mon, -7), start);
   if (addDays(mon, -7) >= start && today <= addDays(mon, 1) && w.total) add(`week-${mon}`, "info", `Last week you spent ${money(w.total)}`, w.change === null ? `${shortDay(w.from)} to ${shortDay(w.to)}` : w.change ? `${money(Math.abs(w.change))} ${w.change > 0 ? "more" : "less"} than your usual week` : "The same as your usual week", "#/hq/insights", mon);
   return out;

@@ -57,11 +57,11 @@ test("what can't be saved", () => {
 });
 test("susu reminders: the day before for weekly, one for all daily groups, and my turn", () => {
   const ask = (items, today) => I.reminders({ state: {}, years: {}, items, today }).map(r => [r.id.replace(/^fx-/, ""), r.level, r.title]);
-  assert.deepEqual(ask([G()], "2027-01-02"), []); assert.deepEqual(ask([G()], "2027-01-03"), [["susu-g1-2027-01-04-1", "warning", "Market susu: susu is due tomorrow"]]);
-  assert.match(ask([G()], "2027-01-12")[0][2], /2 payments owed/); assert.deepEqual(ask([G({ end: { date: "2027-01-03" } })], "2027-01-12"), []);
-  const d = (id, o) => G({ id, every: "day", count: 30, turn: "2027-03-01", ...o }), r = ask([d("a"), d("b")], "2027-01-04"); assert.equal(r.length, 1); assert.match(r[0][2], /today in 2 groups/);
+  assert.deepEqual(ask([G()], "2027-01-02"), []); assert.deepEqual(ask([G()], "2027-01-03"), [["susu-g1-2027-01-04-1", "warning", "Susu contribution due tomorrow: Market susu"]]);
+  assert.match(ask([G()], "2027-01-12")[0][2], /^2 susu contributions overdue: Market susu$/); assert.deepEqual(ask([G({ end: { date: "2027-01-03" } })], "2027-01-12"), []);
+  const d = (id, o) => G({ id, every: "day", count: 30, turn: "2027-03-01", ...o }), r = ask([d("a"), d("b")], "2027-01-04"); assert.equal(r.length, 1); assert.match(r[0][2], /^Susu contributions due today: Market susu, Market susu$/);
   assert.deepEqual(ask([d("a", { skipSun: true, pays: [pay("p", ["2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07", "2027-01-08", "2027-01-09"])] })], "2027-01-10"), [], "quiet on a Sunday");
-  assert.ok(ask([G({ pays: [pay("p", dates(G()))] })], "2027-02-07").some(x => /payout is tomorrow/.test(x[2])));
+  assert.ok(ask([G({ pays: [pay("p", dates(G()))] })], "2027-02-07").some(x => /^Susu payout due tomorrow: Market susu$/.test(x[2])));
 });
 
 // ---------- weekly bills ----------
@@ -120,4 +120,13 @@ test("it stays open while anything is missing", () => {
   const all = [pay("p1", dates(G()))]; for (const [x, why] of [[{ pays: all }, "no payout"], [{ pays: some, got: got(30000) }, "contributions left"], [{ pays: all, got: got(30000), loans: loan(5) }, "a loan left"]]) { const i = G(x); assert.equal(closed(i, "2027-02-09").end, undefined, why); if (why !== "no payout") assert.match(change(i, { ...i, end: { date: "2027-02-09" } }, "2027-02-09"), /closes once/, why); }
   const lost = G({ pays: all }); assert.match(change(lost, { ...lost, end: { date: "2027-02-08" } }, "2027-02-08"), /closes once/); assert.equal(change(lost, { ...lost, end: { date: "2027-02-20" } }, "2027-02-20"), null, "never paid out: a loss");
   const turn = T({ pays: [...some, pay("p2", dates(G()).slice(2, 5))], got: got(30000) }), last = closed({ ...turn, pays: [...turn.pays, pay("p3", ["2027-02-08"], "2027-02-10")] }, "2027-02-10"); assert.deepEqual(last.end, { date: "2027-02-10" }); assert.equal(susuEntries(last).end, undefined);
+});
+
+test("a missed contribution comes off the expected payout, and undoing it puts it back", () => {
+  const i = G({ expect: 30000 }), at = missed => susuView({ ...i, missed }, "2027-01-20"); assert.equal(at([]).expect, 30000); assert.equal(at(["2027-01-04", "2027-01-11"]).expect, 20000); assert.equal(at([]).expect, 30000);
+  assert.equal(susuView(G({ expect: 3000, missed: ["2027-01-04"] }), "2027-01-20").expect, 0, "never below zero"); assert.equal(i.expect, 30000, "what was entered stays");
+});
+test("susu reminders name the group and never show an amount", () => {
+  const day = G({ id: "d1", name: "Daily", every: "day" }), all = ["2027-01-03", "2027-01-04", "2027-01-05", "2027-01-20", "2027-02-07", "2027-02-20"].flatMap(today => [[G()], [day], [day, { ...day, id: "d2", name: "Two" }]].flatMap(items => I.reminders({ state: {}, years: {}, items, today })));
+  const s = all.filter(r => /^fx-susu/.test(r.id)); assert.ok(s.length > 8); for (const r of s) { assert.doesNotMatch(`${r.title} ${r.detail}`, /GH₵|\d\.\d\d/); assert.match(r.title, /^(\d+ susu|Susu) (contributions?|payout) .*: .+/); }
 });

@@ -41,6 +41,7 @@ export function susuView(i, today = isoDay()) {
     done: !i.end && complete && paidOut && loan === 0,                 // everything is in, so the round can close
     lost: !i.end && complete && !paidOut && loan === 0 && i.turn < today,   // paid in, but no payout came
     list, todo, owed, missed: missed.size, paid: paid.size, next: todo.find(x => x.date >= today) || null, last: list.at(-1)?.date || i.date,
+    expect: Math.max(0, (i.expect || 0) - missed.size * i.amt),     // each missed contribution comes off the payout
     put, got, full, owedAmt: owed.length * i.amt, left: todo.length * i.amt,
     position: put - got,                                  // above zero: the group owes me. Below: I still owe the group.
     complete, diff: got - put, turnDue: !i.got?.length && !!i.turn && i.turn <= today, open: !i.end && !i.deleted
