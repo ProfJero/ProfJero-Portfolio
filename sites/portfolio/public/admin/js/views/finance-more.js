@@ -6,6 +6,7 @@ import { POTS, STUDIO, CATS, KINDS, COST_DAYS, money, shortDay, longDay, monthNa
 import { INTEREST, INSTALMENTS, INVEST, loanView, assetValue } from "../finance-items.js";
 import * as I from "../finance-insights.js";
 import * as F from "../finance-forms.js";
+import { budgetForm } from "./budgets.js";
 import { matches, receiptUrl, HOW } from "../finance-share.js";
 
 const btn = (label, act, o = {}) => `<button type="button" class="btn ${o.main ? "btn-primary" : "btn-ghost"} btn-sm" data-do="${act}" ${o.id ? `data-id="${esc(o.id)}"` : ""} ${o.off ? "disabled" : ""}>${label}${o.sr ? `<span class="sr-only">: ${esc(o.sr)}</span>` : ""}</button>`;
@@ -156,13 +157,13 @@ export function assetsPage(view) {
 // ---------- goals, tithe, giving ----------
 export function goalsPage(view) {
   view.innerHTML = `<div data-p></div><div class="fx-grid" data-g></div>`;
-  act(view, { add: () => F.goalForm(), edit: id => F.goalForm(id), money: id => F.goalMoney(id), limit: () => F.limitForm("give") });
+  act(view, { add: () => F.goalForm(), edit: id => F.goalForm(id), money: id => F.goalMoney(id), limit: () => budgetForm("personal", "family") });
   live1(view, () => {
     const goals = Object.entries(live.goals || {}).filter(([, g]) => !g.done && g.name), used = sum(goals, ([, g]) => g.saved || 0), pot = live.bal?.savings || 0, t = I.tithe(live, live.years, today()), gave = I.giving(live.years, today()), lim = live.limits?.give || 0;
     $("[data-p]", view).innerHTML = `${soon()}${used > pot ? warn(`<b>Your goals have ${money(used - pot)} more set aside than Savings holds.</b> Lower one of them.`) : ""}<div class="toolbar"><p class="muted" style="margin:0;flex:1 1 260px">Goals share your Savings pot: ${money(pot)}, with ${money(Math.max(0, pot - used))} not set aside yet.</p>${btn('<i class="fa-solid fa-plus"></i> Add a goal', "add", { main: true })}</div>`;
     $("[data-g]", view).innerHTML = card("Savings goals", goals.length ? goals.map(([id, g]) => { const v = I.goalView(g, today()); return `<div class="fx-plat"><div class="top"><b>${esc(g.name)}</b><b>${v.share}%</b></div>${bar2(v.share, "#0B7A5C")}<p class="muted small">${money(g.saved)} of ${money(g.target)}${g.by ? ` · by ${longDay(g.by)}` : ""}${!v.left ? " · <b>Reached</b>" : v.late ? ' · <span class="bad">past its deadline</span>' : v.monthly ? ` · needs ${money(v.monthly)} a month` : ""}</p><div class="btn-row">${btn("Set aside", "money", { id, sr: g.name })}${btn("Edit", "edit", { id, sr: g.name })}</div></div>`; }).join("") : none("Add a laptop, rent, equipment or an emergency fund."))
       + card("Tithe", `${row("Due this year <small>your share of each split</small>", money(t.due))}${row("Given this year <small>spent from the Tithe pot</small>", money(t.given))}${row("Still to give", money(t.short), "fx-total")}<p class="muted small">Give it with Add expense → Personal → Church and tithe.</p>`)
-      + card("Giving this month", `${lim ? bar2(gave / lim * 100, gave > lim ? "var(--red)" : "#7C3AED") : ""}${row("Family, friends and written-off loans", money(gave))}${row("Limit", lim ? money(lim) : "Not set")}${lim ? row(gave > lim ? "Over by" : "Left", money(Math.abs(lim - gave)), "fx-total") : ""}<p class="muted small">Tithe and church don't count towards this. You're warned before you go over.</p>${btn(lim ? "Change the limit" : "Set a limit", "limit")}`);
+      + card("Giving this month", `${lim ? bar2(gave / lim * 100, gave > lim ? "var(--red)" : "#7C3AED") : ""}${row("Family, friends and written-off loans", money(gave))}${row("Limit", lim ? money(lim) : "Not set")}${lim ? row(gave > lim ? "Over by" : "Left", money(Math.abs(lim - gave)), "fx-total") : ""}<p class="muted small">Tithe and church don't count towards this. It is also your Family and giving <a href="#/hq/budgets">budget</a>.</p>${btn(lim ? "Change the limit" : "Set a limit", "limit")}`);
   });
 }
 

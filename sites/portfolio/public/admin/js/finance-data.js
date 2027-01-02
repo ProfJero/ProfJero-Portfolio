@@ -52,8 +52,9 @@ export function financeStore(fb, { uid = FINANCE_UID, onError = () => { }, email
     totals(b, changes);
     if (note) { const slim = x => { if (!x) return null; const { rows: _, id: __, createdAt: ___, updatedAt: ____, ...r } = x; return tidy(r); }; b.set(fb.doc(col("history")), { at: fb.serverTimestamp(), by: email(), action: note.action || "edited", entry: id, text: note.text.slice(0, 300), before: slim(before), after: slim(rest) }); }
   }
-  /** `changes` = [{ id, before, after }] (before = null for a new one). `also(batch)` adds more to the same batch. */
-  function save(changes, { action, also, start = START } = {}) {
+  /** `changes` = [{ id, before, after }] (before = null for a new one). `also(batch)` adds more to the same batch.
+   *  `log` = { action, text } writes one line in the history for all of them, instead of one each. */
+  function save(changes, { action, also, log, start = START } = {}) {
     for (const c of changes) { const bad = !c.after.deleted && problem(c.after, start); if (bad) throw new Error(bad); if (c.before?.auto) throw new Error("This comes from an invoice. Change it there."); if (c.before?.item) throw new Error("This belongs to a loan or investment. Change it there."); }
     const b = fb.writeBatch(fb.db), clock = new Date().toISOString().slice(11, 23);
     for (const c of changes) {
@@ -63,8 +64,9 @@ export function financeStore(fb, { uid = FINANCE_UID, onError = () => { }, email
       if (after.split && !after.deleted) after.splitAt = after.sort; else delete after.splitAt;
       c.after = after;
       b.set(sub("entries", c.id), { ...tidy(after), createdAt: before?.createdAt || fb.serverTimestamp(), updatedAt: fb.serverTimestamp() });
-      if (before) history(b, action || (after.deleted ? "deleted" : before.deleted ? "restored" : "edited"), c.id, titleOf(after), before, after);
+      if (before && !log) history(b, action || (after.deleted ? "deleted" : before.deleted ? "restored" : "edited"), c.id, titleOf(after), before, after);
     }
+    if (log) history(b, log.action, "", log.text, null, null);
     totals(b, changes);
     also?.(b);
     return send(b);
@@ -102,6 +104,23 @@ export function financeStore(fb, { uid = FINANCE_UID, onError = () => { }, email
     addPersonalIncome({ amt, date, note = "", source, pct }, o) { return this.add({ book: "personal", type: "income", source, amt, date, note, pct: { ...pct }, split: split(amt, pct), moved: nobodyMoved() }, o); },
     /** Changes entries that belong together the same way. `patch(entry)` returns the new version. */
     change(list, patch, o) { return save(list.map(e => { const { id, ...before } = e; return { id, before, after: patch(before) }; }), o); },
+    /**
+     * Saves the chosen rows of a notebook file in one go. Each row's id comes from the file, so the database itself
+     * refuses a second copy. `prior` = what is saved about this file, if it was imported before.
+     */
+    async importRows({ hash, file, list, prior }, { start = START } = {}) {
+      const ids = list.map(r => `im-${hash}-${r.n}`), old = prior ? await Promise.all(ids.map(id => this.entry(id))) : [];
+      if (old.some(e => e && !e.deleted)) throw new Error("Some of these rows were already imported.");
+      const changes = list.map((r, i) => { const { id, ...before } = old[i] || {}; return { id: ids[i], before: old[i] ? before : null, after: { ...r.entry, deleted: false } }; });
+      return { done: save(changes, { start, log: { action: "imported", text: `${list.length} ${list.length === 1 ? "entry" : "entries"} from ${file}` },
+        also: b => b.set(root(), { imports: { [hash]: { file, at: new Date().toISOString(), rows: [...(prior && !prior.undone ? prior.rows : []), ...list.map(r => r.n)], undone: false } } }, { merge: true }) }) };
+    },
+    /** Takes a whole import back: its entries are marked as deleted and every balance is corrected. */
+    async undoImport(hash, prior, { start = START } = {}) {
+      const list = (await Promise.all(prior.rows.map(n => this.entry(`im-${hash}-${n}`)))); if (list.some(e => !e)) throw new Error("Some of these entries couldn't be loaded. Check your connection and try again.");
+      const changes = list.filter(e => !e.deleted).map(({ id, ...before }) => ({ id, before, after: { ...before, deleted: true } }));
+      return { n: changes.length, done: save(changes, { start, log: { action: "undone", text: `${changes.length} ${changes.length === 1 ? "entry" : "entries"} from ${prior.file}` }, also: b => b.set(root(), { imports: { [hash]: { undone: true } } }, { merge: true }) }) };
+    },
     /** A paid known cost becomes an expense; a repeating one moves to its next date, a single one leaves the list. */
     setCosts: (costs, text, before) => setSettings({ costs }, text, { costs: before }),
     withOpened: () => b => b.set(root(), { opened: true }, { merge: true }),
@@ -109,10 +128,12 @@ export function financeStore(fb, { uid = FINANCE_UID, onError = () => { }, email
     setPct: (pct, before) => setSettings({ pct }, "Percentages changed", { pct: before }),
     setWallets: (wallets, before) => setSettings({ wallets }, "Wallets changed", { wallets: before }),
 
-    onState: f => fb.onSnapshot(root(), s => f({ pct: DEFAULT_PCT, wallets: {}, costs: [], bal: {}, debt: {}, pre: {}, prepaid: {}, plat: {}, platforms: {}, goals: {}, limits: {}, emails: {}, tithe: {}, salary: [], inv: 0, start: START, ...(s.exists() ? s.data() : {}), saved: s.exists() }), onError),
+    onState: f => fb.onSnapshot(root(), s => f({ pct: DEFAULT_PCT, wallets: {}, costs: [], bal: {}, debt: {}, pre: {}, prepaid: {}, plat: {}, platforms: {}, goals: {}, limits: {}, budgets: {}, imports: {}, emails: {}, tithe: {}, salary: [], inv: 0, start: START, ...(s.exists() ? s.data() : {}), saved: s.exists() }), onError),
     onYear: (y, f) => fb.onSnapshot(sub("years", String(y)), s => f(s.exists() ? s.data() : {}), onError),
     onSplits: (n, f) => fb.onSnapshot(fb.query(col("entries"), fb.where("splitAt", ">", ""), fb.orderBy("splitAt", "desc"), fb.limit(n)), s => f(s.docs.map(d => ({ id: d.id, ...d.data() }))), onError),
     onEntries: ({ from, to, max = 500 }, f) => fb.onSnapshot(fb.query(col("entries"), fb.where("sort", ">=", from), fb.where("sort", "<", to), fb.orderBy("sort", "desc"), fb.limit(max)), s => f(s.docs.map(d => ({ id: d.id, ...d.data() }))), onError),
+    /** Every entry from one day to another, or of a month ("2027-01") or a year, read once. */
+    list: async (from, to = from) => (await fb.getDocs(fb.query(col("entries"), fb.where("sort", ">=", from), fb.where("sort", "<", `${to}~`), fb.orderBy("sort", "asc")))).docs.map(d => ({ id: d.id, ...d.data() })),
     entry: async id => { const s = await fb.getDoc(sub("entries", id)); return s.exists() ? { id, ...s.data() } : null; },
     changes: async (n = 100) => (await fb.getDocs(fb.query(col("history"), fb.orderBy("at", "desc"), fb.limit(n)))).docs.map(d => ({ id: d.id, ...d.data() })),
     receiptInto: (id, r) => b => b.set(sub("receipts", id), { data: r.data, size: r.size, createdAt: fb.serverTimestamp() }),

@@ -2,6 +2,9 @@
 import { row, bar, none, early, entryRow, kpi, warn, card, statusOf, keep, destroy } from "./finance-ui.js";
 import { ownerPage, loansPage, billsPage, prepaidPage, assetsPage, goalsPage, insightsPage, availableCard, netCard, weekCard } from "./finance-more.js";
 import { susuPage } from "./susu.js";
+import { budgetsPage } from "./budgets.js";
+import { financeReportsPage } from "./finance-reports.js";
+import { importPage } from "./finance-import.js";
 import { salaryForm } from "../finance-forms.js";
 import { salaryPeriods, payCheck } from "../finance-insights.js";
 import { loanView } from "../finance-items.js";
@@ -15,7 +18,7 @@ export { destroy };
 export async function render(view, { name, params }) {
   destroy();
   if (Date.now() - checked > 5 * 6e4 && today() >= START) { checked = Date.now(); askServer(); }
-  return ({ money: v => overviewPage(v, "personal"), business: v => overviewPage(v, "business"), pay: payPage, entries: entriesPage, pots: potsPage, owner: ownerPage, loans: loansPage, bills: billsPage, prepaid: prepaidPage, assets: assetsPage, goals: goalsPage, insights: insightsPage, susu: susuPage })[name](view, params);
+  return ({ money: v => overviewPage(v, "personal"), business: v => overviewPage(v, "business"), pay: payPage, entries: entriesPage, pots: potsPage, owner: ownerPage, loans: loansPage, bills: billsPage, prepaid: prepaidPage, assets: assetsPage, goals: goalsPage, insights: insightsPage, susu: susuPage, budgets: budgetsPage, "finance-reports": financeReportsPage })[name](view, params);
 }
 const openEntries = (box, get) => box.addEventListener("click", e => { const b = e.target.closest("[data-e]"), x = b && get().find(i => i.id === b.dataset.e); if (x) details(x); });
 
@@ -109,13 +112,14 @@ function payPage(view) {
 // ============================ ALL ENTRIES ============================
 function entriesPage(view, params) {
   if (params[0] === "changes") return changesPage(view);
+  if (params[0] === "import") return importPage(view);
   let list = [], stop = null, ready = false, done = null;
   const refs = () => new Map([...(done || []), ...live.items].filter(i => i.ref).map(i => [i.id, i.ref]));
   const f = { book: params[0] === "personal" ? "personal" : "", type: "", q: "", gone: false, when: today().slice(0, 7) };
   view.innerHTML = `<div class="toolbar"><label class="search"><i class="fa-solid fa-magnifying-glass"></i><input type="search" id="en-q" placeholder="Search notes, clients, loan references" aria-label="Search entries"></label>
     <select id="en-when" class="input fx-pick" aria-label="Period"></select><select id="en-book" class="input fx-pick" aria-label="Business or personal"><option value="">Business and personal</option><option value="business" >Business</option><option value="personal" ${f.book ? "selected" : ""}>Personal</option></select>
     <select id="en-type" class="input fx-pick" aria-label="Kind of entry"><option value="">All kinds</option><option value="income">Income</option><option value="expense">Expenses</option><option value="pay">Paid to myself</option><option value="move">Moved, not spent</option></select>
-    <label class="fx-check"><input type="checkbox" id="en-gone"> Show deleted</label><span class="spacer"></span><a class="btn btn-ghost btn-sm" href="#/hq/entries/changes"><i class="fa-solid fa-clock-rotate-left"></i> History of changes</a></div><section class="card"><div id="en-sum"></div><div id="en-list">${none("Loading…")}</div></section>`;
+    <label class="fx-check"><input type="checkbox" id="en-gone"> Show deleted</label><span class="spacer"></span><a class="btn btn-ghost btn-sm" href="#/hq/entries/import"><i class="fa-solid fa-file-import"></i> Import from a file</a><a class="btn btn-ghost btn-sm" href="#/hq/entries/changes"><i class="fa-solid fa-clock-rotate-left"></i> History of changes</a></div><section class="card"><div id="en-sum"></div><div id="en-list">${none("Loading…")}</div></section>`;
   const sel = $("#en-when", view), months = () => { const out = [], end = today().slice(0, 7); for (let d = live.start.slice(0, 7); d <= end; d = addDays(`${d}-28`, 5).slice(0, 7)) out.unshift(d); const ys = [...new Set(out.map(m => m.slice(0, 4)))]; sel.innerHTML = [...out.map(m => `<option value="${m}">${new Date(`${m}-01T00:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })}</option>`), ...ys.map(y => `<option value="${y}">All of ${y}</option>`)].join("") || `<option value="${f.when}">Nothing yet</option>`; if ([...sel.options].some(o => o.value === f.when)) sel.value = f.when; };
   const watch = () => { stop?.(); ready = false; stop = fin.onEntries({ from: f.when, to: `${f.when}~`, max: 1000 }, l => { list = l; ready = true; paint(); }); };
   const paint = () => {
@@ -145,7 +149,7 @@ const PLAINLY = { pays: v => `${v.length} (${money(v.filter(p => !p.waive).reduc
 const say = (k, v, book) => v === undefined || v === null || v === "" ? "nothing" : PLAINLY[k] ? PLAINLY[k](v) : k === "type" ? String(v).replace("tbill", "treasury bill") : k === "amt" ? money(v) : k === "date" ? longDay(v) : k === "cat" ? CATS[book]?.[v]?.[0] || v : k === "pot" ? POTS[v]?.label || v : k === "studio" ? STUDIO[v] || v : k === "kind" ? KINDS[v] || v : k === "receipt" ? "photo" : k === "costs" ? v.map(c => `${c.name} ${money(c.amt)}`).join(", ") || "none" : typeof v === "object" ? Object.keys(v).sort((a, b) => POT_KEYS.indexOf(a) - POT_KEYS.indexOf(b)).filter(x => v[x] !== false && v[x] !== "").map(x => `${POTS[x]?.label || x}${v[x] === true ? "" : ` ${k === "split" ? money(v[x]) : k === "pct" ? `${v[x]}%` : v[x]}`}`).join(", ") || "none" : String(v);
 async function changesPage(view) {
   view.innerHTML = `<div class="toolbar"><a class="btn btn-ghost btn-sm" href="#/hq/entries"><i class="fa-solid fa-arrow-left"></i> All entries</a></div><section class="card"><div class="card-head"><h3>History of changes</h3><p>Every edit and deletion, with the values before and after. Only you can see it, and nobody can change it.</p></div><div data-h>${none("Loading…")}</div></section>`;
-  const list = await fin.changes(), LABEL = { edited: "Edited", deleted: "Deleted", restored: "Put back", moved: "Marked as moved", settings: "Changed" };
+  const list = await fin.changes(), LABEL = { edited: "Edited", deleted: "Deleted", restored: "Put back", moved: "Marked as moved", settings: "Changed", imported: "Imported", undone: "Import undone" };
   $("[data-h]", view).innerHTML = list.map(h => { const b = h.before || {}, a = h.after || {}, keys = Object.keys(WHAT).filter(k => JSON.stringify(b[k] ?? null, Object.keys(b[k] || {}).sort?.()) !== JSON.stringify(a[k] ?? null, Object.keys(b[k] || {}).sort?.()) || (typeof b[k] === "object" && say(k, b[k]) !== say(k, a[k]))), at = h.at?.toDate ? h.at.toDate() : new Date(h.at || Date.now());
     return `<div class="fx-change"><b>${LABEL[h.action] || esc(h.action)}: ${esc(h.text)}</b><small>${esc(h.by)}, ${at.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}</small>${h.action === "deleted" || h.action === "restored" ? `<span>${money(b.amt || a.amt || 0)}, ${b.date ? longDay(b.date) : ""}</span>` : keys.map(k => `<span>${WHAT[k]}: ${esc(say(k, b[k], b.book))} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i><span class="sr-only">changed to</span> ${esc(say(k, a[k], a.book))}</span>`).join("")}</div>`; }).join("") || none("No changes yet.");
 }

@@ -1,7 +1,8 @@
 // The "Add expense" button on the Finance pages, the entry forms, and the shared live balances.
 // Only loaded for the one account that may see Finance (app.js); the database rules refuse everyone else.
 import { $, $$, fb, state as app, esc, toast } from "./core.js";
-import { giving, overLimit, reminders } from "./finance-insights.js";
+import { reminders } from "./finance-insights.js";
+import { limitOn, spentIn, budgetState } from "./finance-budget.js";
 import { addAlertSource } from "./alerts.js";
 import { PORTAL_API_URL } from "/assets/js/config.js";
 import { financeStore, shrinkReceipt } from "./finance-data.js";
@@ -92,8 +93,8 @@ function expenseForm({ book, edit, cost } = {}) {
       const rest = $("[data-rest]", d);
       // Warnings and hints that depend on the choices, before saving.
       const tip = () => {
-        const c = pick(d, "cat"), n = toPesewas($("[name=amt]", d).value) || 0, when = val(d, "date") || today(), over = at === "personal" && c === "family" && !shut() ? overLimit(live.limits?.give, giving(live.years, when) - (edit?.cat === "family" && edit.date.slice(0, 7) === when.slice(0, 7) ? edit.amt : 0), n) : null;
-        $("[data-tip]", d).innerHTML = over ? `<b class="bad">This goes ${money(over)} over your monthly giving limit of ${money(live.limits.give)}.</b>` : at === "business" && ["sms", "data"].includes(c) && !edit ? 'Topping up a provider wallet? Record it under <a href="#/hq/prepaid" data-leave>Prepaid wallets</a>, so it counts as a cost only when it is used.' : "";
+        const c = pick(d, "cat"), n = toPesewas($("[name=amt]", d).value) || 0, when = val(d, "date") || today(), m = when.slice(0, 7), lim = n && c && !shut() ? limitOn(live, at, c, m) : 0, b = budgetState(lim, lim ? spentIn(live.years, at, c, m) - (edit && !edit.deleted && edit.book === at && edit.cat === c && edit.date.slice(0, 7) === m ? edit.amt : 0) + n : 0), its = lim ? `${monthName(m, { month: "long" })} budget for ${CATS[at][c][0]}` : "";
+        $("[data-tip]", d).innerHTML = b.level === "over" ? `<b class="bad">This goes ${money(-b.left)} over your ${its}, which is ${money(lim)}.</b>` : ["near", "full"].includes(b.level) ? `This brings you to <b>${b.share}%</b> of your ${its}. ${b.left ? `${money(b.left)} is left.` : "Nothing is left."}` : at === "business" && ["sms", "data"].includes(c) && !edit ? 'Topping up a provider wallet? Record it under <a href="#/hq/prepaid" data-leave>Prepaid wallets</a>, so it counts as a cost only when it is used.' : "";
       };
       const sum = () => { tip(); const dt = val(d, "date"), when = dt === today() ? "Today" : dt ? shortDay(dt) : "No date"; $("[data-sum]", d).textContent = at === "personal" ? `From ${POTS[pick(d, "pot")].label} · ${when}` : `${STUDIO[pick(d, "studio")] === "Not set" ? "No studio" : STUDIO[pick(d, "studio")]} · ${when}`; };
       sum(); $("[name=amt]", d).focus();

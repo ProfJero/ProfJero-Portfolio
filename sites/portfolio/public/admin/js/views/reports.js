@@ -1,5 +1,5 @@
 // Yearly reports: money received each month, by studio and by how it was paid. Test records never count.
-import { $, fb, esc, num, download, exportData, canExport, testData, toast } from "../core.js";
+import { $, fb, esc, num, download, exportData, printPage, canExport, testData, toast } from "../core.js";
 import { yearReport, reportCsv, STUDIOS, METHODS } from "../numbers.js";
 import { barChart } from "./dashboard.js";
 
@@ -37,6 +37,6 @@ export async function render(view, { params = [] }) {
   view.addEventListener("change", e => { if (e.target.id === "rp-year") { year = e.target.value; history.replaceState(null, "", `#/reports/${year}`); paint(); $("#rp-year").focus(); } });
   view.addEventListener("click", e => {
     if (e.target.closest("#rp-csv")) exportData(`the ${year} yearly report (CSV)`, "report", () => { download(`profjero-hub-report-${year}.csv`, reportCsv(r), "text/csv;charset=utf-8"); toast("Report downloaded"); });
-    if (e.target.closest("#rp-pdf")) exportData(`the ${year} yearly report (PDF)`, "report", () => new Promise(done => setTimeout(() => { const t = document.title; document.title = `ProfJero Hub report ${year}`; window.print(); document.title = t; done(); }, 80)));
+    if (e.target.closest("#rp-pdf")) exportData(`the ${year} yearly report (PDF)`, "report", () => printPage(`ProfJero Hub report ${year}`));
   });
 }

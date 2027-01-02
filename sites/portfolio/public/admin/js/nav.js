@@ -37,6 +37,8 @@ export const NAV = [
     { key: "susu", label: "Susu", icon: "fa-solid fa-people-group", scope: "both", perm: "finance", sub: "Personal, only you" },
     { key: "goals", label: "Goals & giving", icon: "fa-solid fa-bullseye", scope: "both", perm: "finance", sub: "Personal, only you" },
     { key: "owner", label: "Me & the business", icon: "fa-solid fa-handshake-angle", scope: "both", perm: "finance", sub: "Both books" },
+    { key: "budgets", label: "Budgets", icon: "fa-solid fa-gauge", scope: "both", perm: "finance", sub: "Both books" },
+    { key: "finance-reports", label: "Finance reports", icon: "fa-solid fa-chart-column", scope: "both", perm: "finance", sub: "Both books" },
     { key: "bills", label: "Bills & renewals", icon: "fa-solid fa-calendar-days", scope: "both", perm: "finance", sub: "Both books" },
     { key: "assets", label: "Assets & investments", icon: "fa-solid fa-laptop", scope: "both", perm: "finance", sub: "Both books" },
     { key: "insights", label: "Insights", icon: "fa-solid fa-lightbulb", scope: "both", perm: "finance", sub: "Both books" },

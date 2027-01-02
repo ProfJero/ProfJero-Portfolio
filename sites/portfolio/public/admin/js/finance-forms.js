@@ -293,7 +293,7 @@ export function goalMoney(id) {
   });
 }
 export function limitForm(key) {
-  const [t, help] = key === "lend" ? ["Monthly lending limit", "You're warned before a new loan goes over it."] : ["Monthly giving limit", "For helping family and friends. Gifts and written-off loans count; tithe and church don't."];
+  const t = "Monthly lending limit", help = "You're warned before a new loan goes over it.";
   sheet(t, `<p class="muted">${help} Leave it empty for no limit.</p>${amountField(live.limits?.[key] ? plain(live.limits[key]) : "")}`, { onOpen: d => $("[name=amt]", d).focus(), onSubmit: d => { const n = toPesewas(val(d, "amt") || "0"); if (n === null) throw new Error("Enter the amount like 25 or 25.50."); fin.set({ limits: { [key]: n } }, `${t}: ${n ? money(n) : "none"}`, { limits: { [key]: live.limits?.[key] || 0 } }); toast("Limit saved"); } });
 }
 export function salaryForm() {

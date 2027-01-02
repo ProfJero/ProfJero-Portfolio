@@ -115,15 +115,22 @@ export const TEST_BADGE = '<span class="test-badge" title="Left out of revenue, 
 
 // ---------- Exports ----------
 /** The owner only: asks first, records it in the audit log, and only then runs `save`. */
-export async function exportData(what, count, save) {
+export async function exportData(what, count, save, note = "") {
   if (!state.access?.owner) { toast("Only the owner can export data.", "error"); return false; }
   if (!count) { toast("There is nothing to export yet.", "info"); return false; }
-  if (!await confirmDialog(`Export <b>${esc(what)}</b>${typeof count === "number" ? ` (${count.toLocaleString()} record${count === 1 ? "" : "s"})` : ""}? This may contain clients' personal details. The export is recorded in the audit log.`, { title: "Export data", ok: "Export", danger: false })) return false;
+  if (!await confirmDialog(`Export <b>${esc(what)}</b>${typeof count === "number" ? ` (${count.toLocaleString()} record${count === 1 ? "" : "s"})` : ""}? ${note || "This may contain clients' personal details."} The export is recorded in the audit log.`, { title: "Export data", ok: "Export", danger: false })) return false;
   try { await fb.logAction("exported", "export", `Exported ${what}${typeof count === "number" ? ` (${count})` : ""}`); }
   catch { toast("Nothing was exported, because the export couldn't be recorded in the audit log.", "error", 6000); return false; }
   await save(); return true;
 }
 export const canExport = () => !!state.access?.owner;
+
+/** Opens the print window ("Save as PDF") with this file name, always in light colours, then puts everything back. */
+export function printPage(name) {
+  const root = document.documentElement, was = { title: document.title, theme: root.dataset.theme }; let back = () => { back = () => { }; document.title = was.title; if (was.theme) root.dataset.theme = was.theme; else delete root.dataset.theme; };
+  addEventListener("afterprint", () => back(), { once: true }); setTimeout(() => back(), 12e4);   // on phones print() returns before the page is made
+  document.title = name; root.dataset.theme = "light"; return new Promise(done => setTimeout(() => { window.print(); done(); }, 80));
+}
 
 // ---------- CSV ----------
 export function downloadCsv(filename, rows) {

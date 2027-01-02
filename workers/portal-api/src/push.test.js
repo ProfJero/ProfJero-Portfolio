@@ -129,6 +129,10 @@ test("Finance reminders: only the owner, only when switched on, once, with no am
   await s.tick(seven); await s.tick(clock("07:15")); assert.equal(own.got.length, 1); assert.equal(own.got[0].title, "A bill is due tomorrow"); assert.ok(!/Secret|70/.test(JSON.stringify(own.got[0]))); assert.equal(boss.got.length, 0);
   assert.ok(!JSON.stringify(await DB.query("pushLog", [])).includes("Secret"));
   await s.call("push/prefs", { types: allOn, details: true, quiet: { on: true, from: "22:00", to: "06:00" } }, "owner"); await DB.set(`finance/${FINANCE_UID}`, { costs: [{ id: "c2", name: "Domain", amt: 7000, due: "2027-03-10", every: "year", book: "business" }] }); await s.tick(seven); assert.match(own.got[1].title, /Domain/);
+  // A budget: once at 80%, once at 100%, and never an amount.
+  const fill = food => DB.set(`finance/${FINANCE_UID}/years/2027`, { m: { "03": { p: { cat: { food } } } } }); await DB.set(`finance/${FINANCE_UID}`, { budgets: { personal: { food: [{ from: "2027-01", amt: 10000 }] } } });
+  await fill(7999); await s.tick(seven); assert.equal(own.got.length, 2); await fill(8000); await s.tick(seven); await s.tick(seven); assert.equal(own.got.length, 3); assert.equal(own.got[2].title, "Food is at 80% of its March budget"); assert.ok(!/GH₵|80\.00/.test(JSON.stringify(own.got[2])));
+  await s.call("push/prefs", { types: allOn, quiet: { on: true, from: "22:00", to: "06:00" } }, "owner"); await fill(10001); await s.tick(seven); await s.tick(seven); assert.equal(own.got.length, 4); assert.equal(own.got[3].title, "A budget is used up"); assert.ok(!/Food/.test(JSON.stringify(own.got[3])));
 });
 test("preview: only made-up things, kept apart from the real ones", async () => {
   const s = await setup({ LIVE: false }), P = "https://x.profjero.pages.dev", demo = "abcdefghijkmnpqr", p = phone(); s.phones.push(p);

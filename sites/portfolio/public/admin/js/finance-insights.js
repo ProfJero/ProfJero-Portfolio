@@ -2,6 +2,7 @@
 // entries are reread. Used by the admin and by the Hub's morning job. Tested in tests/finance-insights.test.mjs.
 import { POT_KEYS, POTS, CATS, KINDS, START, money, isoDay, addDays, addMonths, longDay, shortDay, monthName, billsDue, times, COST_DAYS } from "./finance-core.js";
 import { susuView } from "./finance-susu.js";
+import { budgetWarnings } from "./finance-budget.js";
 import { loanView, assetValue } from "./finance-items.js";
 
 const at = (o, path) => path.split(".").reduce((x, k) => x?.[k], o) || 0;
@@ -128,6 +129,7 @@ export function reminders({ state, years, items = [], today = isoDay(), start = 
     }
     if (i.kind === "invest" && i.due && !i.done && i.due <= addDays(today, 7)) add(`inv-${i.id}-${i.due <= today ? "now" : "soon"}`, i.due <= today ? "warning" : "info", i.due < today ? `${i.name} has matured` : `${i.name} matures ${inDays(i.due, today)}`, `${money(i.amt)}${i.expect ? ` · you expect ${money(i.amt + i.expect)}` : ""} · ${shortDay(i.due)}`, "#/hq/assets", i.due);
   }
+  for (const b of budgetWarnings(state, years, today.slice(0, 7))) add(b.id, b.level, b.title, b.detail, "#/hq/budgets", today);
   // Susu: a weekly contribution the day before, all daily ones together on the day, and my turn the day before. Never an amount.
   const groups = items.filter(i => i.kind === "susu" && !i.end).map(i => ({ i, v: susuView(i, today) })), daily = groups.filter(({ i, v }) => i.every === "day" && (v.owed.length || v.next?.date === today));
   const overdue = n => n > 1 ? `${n} susu contributions overdue` : "Susu contribution overdue";
