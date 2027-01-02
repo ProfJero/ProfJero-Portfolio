@@ -16,8 +16,10 @@ service cloud.firestore {
     // use a code from their authenticator app has no admin access at all, whatever page they use.
     function securityPath() { return /databases/$(database)/documents/private/security; }
     function usedCode() { return request.auth.token.get('firebase', {}).get('sign_in_second_factor', '') != ''; }
+    // A sign-in lasts 30 days at most, also on a trusted device that stays signed in.
+    function thisMonth() { return request.time.toMillis() / 1000 - request.auth.token.get('auth_time', 0) < 2592000; }
     function secondStepOk() {
-      return usedCode() || !exists(securityPath()) || get(securityPath()).data.get('requireMfa', false) != true;
+      return thisMonth() && (usedCode() || !exists(securityPath()) || get(securityPath()).data.get('requireMfa', false) != true);
     }
     // The owner is one account: this user ID, with this verified email. A role name is never enough.
     function ownerUid() { return 'jfN9Vmp4dcTP4zIiYhGIydqtj252'; }
@@ -477,7 +479,8 @@ service cloud.firestore {
                 || (e.type == 'expense' && e.pot in ['tithe', 'living', 'savings', 'growth'] && e.kind in ['need', 'want', 'gave']
                     && e.cat in ['food', 'transport', 'data', 'rent', 'family', 'church', 'clothing', 'health', 'fun', 'other', 'utilities', 'interest'])
                 || (e.type == 'move' && e.pot in ['tithe', 'living', 'savings', 'growth']
-                    && e.what in ['lend', 'back', 'writeoff', 'borrow', 'payback', 'forgiven', 'tobiz', 'frombiz', 'capital', 'advance', 'repaybiz', 'invest', 'matured', 'lost'])));
+                    && e.what in ['lend', 'back', 'writeoff', 'borrow', 'payback', 'forgiven', 'tobiz', 'frombiz', 'capital', 'advance', 'repaybiz', 'invest', 'matured', 'lost',
+                      'susuin', 'susuout', 'susufee', 'susugain'])));
       }
       // Balances, percentages, wallets, bills, salary, goals and limits.
       allow read: if mine();
@@ -492,9 +495,9 @@ service cloud.firestore {
         allow update: if mine() && entryOk(data()) && !('auto' in resource.data) && data().rev == resource.data.rev + 1
           && data().book == resource.data.book && data().type == resource.data.type && data().createdAt == resource.data.createdAt;
       }
-      // Loans, equipment and investments, each with the entries it made. Same `rev` guard. Never deleted, only marked.
+      // Loans, equipment, investments and susu groups, each with the entries it made. Same `rev` guard. Never deleted, only marked.
       match /items/{id} {
-        function itemOk(i) { return i.kind in ['loan', 'asset', 'invest'] && whole(i.amt) && i.amt > 0 && i.open is bool && i.deleted is bool && i.rows is map && i.updatedAt == request.time; }
+        function itemOk(i) { return (i.kind in ['loan', 'asset', 'invest'] || (i.kind == 'susu' && i.pot in ['tithe', 'living', 'savings', 'growth'] && i.every in ['day', 'week'] && i.count is int && i.count >= 1 && i.count <= 400 && !('book' in i))) && whole(i.amt) && i.amt > 0 && i.open is bool && i.deleted is bool && i.rows is map && i.updatedAt == request.time; }
         // A loan's reference is given once, never changed, and reserved in /refs in the same save.
         function refOk(i, old) {
           return i.get('ref', '') == old || (old == '' && i.kind == 'loan' && i.ref.matches('^PJ[PBO]-[0-9]{2}(0[1-9]|1[0-2])-[0-9]{3,4}$')
@@ -533,6 +536,9 @@ service cloud.firestore {
         && data().pays is list && data().pays.size() <= 150 && data().at == request.time;
       allow delete: if financeOwner();
     }
+
+    // The owner's trusted devices. Only the Hub's server may open these (workers/portal-api/src/trust.js).
+    match /trustedDevices/{id} { allow read, write: if false; }
 
     // Push notifications: addresses, settings and what was sent. Only the Hub's server may open these.
     match /pushAdmins/{id} { allow read, write: if false; }

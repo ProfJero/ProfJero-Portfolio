@@ -4,7 +4,7 @@ import { $, $$, fb, esc, toast } from "./core.js";
 import { CONTACT } from "/assets/js/config.js";
 import { shrinkReceipt } from "./finance-data.js";
 import { fin, live, today, sheet, amountField, readAmount, choices, pick, options, dateNote, val, notYet, ready, savedNote, expense, prepaid, platforms } from "./finance-app.js";
-import { POTS, POT_KEYS, STUDIO, CATS, KINDS, AUTO, money, plain, toPesewas, shortDay, longDay, monthName, addDays, addMonths, isDay, nextDue } from "./finance-core.js";
+import { POTS, POT_KEYS, STUDIO, CATS, KINDS, AUTO, money, plain, toPesewas, shortDay, longDay, monthName, addDays, addMonths, isDay, nextDue, weekdayOf } from "./finance-core.js";
 import { INTEREST, INSTALMENTS, INVEST, loanView, loanProblem, summary, itemProblem } from "./finance-items.js";
 import { HOW, phoneOf, waUrl, smsUrl, owing, requestText, receiptText, newToken, receiptUrl } from "./finance-share.js";
 import { INVOICE_DEFAULTS } from "/assets/js/invoice-doc.js";
@@ -12,14 +12,14 @@ import { overLimit, lentIn, advances, salaryFor, averageMonth, changeSalary } fr
 
 export const F = (label, name, o = {}) => `<div class="f ${o.full ? "full" : ""}" ${o.wrap || ""}><label for="ff-${name}">${label}</label>${o.options ? `<select id="ff-${name}" name="${name}">${o.options}</select>` : `<input id="ff-${name}" name="${name}" type="${o.type || "text"}" ${o.attrs || ""} value="${esc(o.value ?? "")}">`}${o.help ? `<span class="help">${o.help}</span>` : ""}</div>`;
 export const row = (l, r, cls = "") => `<div class="fx-row ${cls}"><span>${l}</span><b>${r}</b></div>`;
-const potOptions = on => POT_KEYS.map(k => `<option value="${k}" ${k === on ? "selected" : ""}>${POTS[k].label}: ${money(live.bal?.[k] || 0)}</option>`).join("");
-const dated = (label, name, value, max = today(), min = "") => F(label, name, { type: "date", value, attrs: `max="${max}" min="${min}"` });
-const had = on => `<label class="fx-check"><input type="checkbox" name="opening" ${on ? "checked" : ""}> I already had this when Finance started, on ${longDay(live.start)}</label>`;
+export const potOptions = on => POT_KEYS.map(k => `<option value="${k}" ${k === on ? "selected" : ""}>${POTS[k].label}: ${money(live.bal?.[k] || 0)}</option>`).join("");
+export const dated = (label, name, value, max = today(), min = "") => F(label, name, { type: "date", value, attrs: `max="${max}" min="${min}"` });
+export const had = on => `<label class="fx-check"><input type="checkbox" name="opening" ${on ? "checked" : ""}> I already had this when Finance started, on ${longDay(live.start)}</label>`;
 const o = () => ({ start: live.start }), go = p => { location.hash = `#/${p}`; };
 /** "5" or "2.5" percent → hundredths of a percent. */
 const rateOf = t => { const n = toPesewas(String(t).replace("%", "")); return n === null ? NaN : n; };
-const whole = t => /^\d{1,4}$/.test(String(t).trim()) ? Number(t) : NaN;
-const cedis = (d, n, what) => { const v = val(d, n).trim(); if (!v) return 0; const x = toPesewas(v); if (x === null) throw new Error(`Check ${what}. Enter it like 25 or 25.50.`); return x; };
+export const whole = t => /^\d{1,4}$/.test(String(t).trim()) ? Number(t) : NaN;
+export const cedis = (d, n, what) => { const v = val(d, n).trim(); if (!v) return 0; const x = toPesewas(v); if (x === null) throw new Error(`Check ${what}. Enter it like 25 or 25.50.`); return x; };
 const said = r => String(r / 100);
 const warnBox = t => t ? `<div class="callout warn"><i class="fa-solid fa-triangle-exclamation"></i><div>${t}</div></div>` : "";
 
@@ -257,7 +257,7 @@ export function matureForm(i) {
 }
 
 // ---------- bills ----------
-export const REPEAT = { no: "Once", monthly: "Every month", yearly: "Every year" };
+export const REPEAT = { no: "Once", weekly: "Every week", monthly: "Every month", yearly: "Every year" };
 export const SUGGEST = [["Rent", "personal", "rent", "monthly"], ["ECG", "personal", "utilities", "monthly"], ["Internet", "business", "internet", "monthly"], ["Phone and data", "personal", "data", "monthly"], ["SMS units", "business", "topup:arkesel", "monthly"], ["Domains", "business", "domains", "yearly"], ["Hosting", "business", "hosting", "yearly"], ["ORC business name renewal", "business", "legal", "yearly", 7000]];
 const paidBill = c => { const next = nextDue(c), costs = live.costs.flatMap(x => x.id !== c.id ? [x] : next ? [{ ...x, due: next, day: x.day || Number(x.due.slice(8)) }] : []); return b => fin.withCosts(costs)(b); };
 export const payBill = c => c.acct ? topupForm(c.acct, c) : expense({ cost: { ...c, next: nextDue(c) } });
@@ -265,8 +265,8 @@ export function billForm(c, start) {
   const e = c || start || {}, at0 = e.book || "business";
   const more = b => b === "personal" ? `${F("Category", "cat", { options: options(Object.fromEntries(Object.entries(CATS.personal).filter(([k]) => !AUTO.cats.includes(k)).map(([k, v]) => [k, v[0]])), b === at0 ? e.cat : "utilities") })}${F("Paid from pot", "pot", { options: options(Object.fromEntries(POT_KEYS.map(k => [k, POTS[k].label])), e.pot || "living") })}${F("Need or want", "kind", { options: options(KINDS, e.kind || "need") })}`
     : `${F("Category", "cat", { options: options({ ...Object.fromEntries(Object.entries(CATS.business).filter(([k]) => !AUTO.cats.includes(k)).map(([k, v]) => [k, v[0]])), ...Object.fromEntries(prepaid().map(p => [`topup:${p.key}`, `Top-up: ${esc(p.name)}`])) }, e.acct ? `topup:${e.acct}` : e.cat || "hosting") })}${F("Studio", "studio", { options: options(STUDIO, e.studio || "other") })}`;
-  sheet(c ? "Edit bill" : "Add a bill", `${amountField(e.amt ? plain(e.amt) : "")}${choices("book", { business: "Business", personal: "Personal" }, at0, "book")}<div class="fields">${F("Name", "name", { value: e.name, attrs: 'maxlength="60" placeholder="e.g. Rent"', full: true })}${F("Next due", "due", { type: "date", value: e.due })}${F("How often", "repeat", { options: options(REPEAT, e.repeat || "monthly") })}</div><div class="fields" data-more>${more(at0)}</div>`, {
-    danger: c ? "Remove" : "", onOpen: d => { $(e.amt && !e.due ? "[name=due]" : "[name=amt]", d).focus(); d.addEventListener("change", x => { if (x.target.name === "book") $("[data-more]", d).innerHTML = more(x.target.value); }); },
+  sheet(c ? "Edit bill" : "Add a bill", `${amountField(e.amt ? plain(e.amt) : "")}${choices("book", { business: "Business", personal: "Personal" }, at0, "book")}<div class="fields">${F("Name", "name", { value: e.name, attrs: 'maxlength="60" placeholder="e.g. Rent"', full: true })}${F("Next due", "due", { type: "date", value: e.due })}${F("How often", "repeat", { options: options(REPEAT, e.repeat || "monthly") })}</div><p class="muted small" data-week hidden></p><div class="fields" data-more>${more(at0)}</div>`, {
+    danger: c ? "Remove" : "", onOpen: d => { $(e.amt && !e.due ? "[name=due]" : "[name=amt]", d).focus(); const week = () => { const p = $("[data-week]", d), due = val(d, "due"); p.hidden = val(d, "repeat") !== "weekly"; p.textContent = isDay(due) ? `Due every ${weekdayOf(due)}. You're reminded the day before.` : "Choose the next due date. It sets the day of the week."; }; d.addEventListener("input", week); d.addEventListener("change", week); week(); d.addEventListener("change", x => { if (x.target.name === "book") $("[data-more]", d).innerHTML = more(x.target.value); }); },
     onSubmit: d => {
       const amt = readAmount(d), n = val(d, "name").trim(), due = val(d, "due"), book = pick(d, "book"), cat = val(d, "cat"), top = cat.startsWith("topup:") ? cat.slice(6) : ""; if (!n) throw new Error("Enter a name."); if (!isDay(due)) throw new Error("Choose when it is due.");
       const x = { id: c?.id || fin.newId(), name: n, amt, due, day: c && c.due === due && c.day ? c.day : Number(due.slice(8)), repeat: val(d, "repeat"), book, ...(book === "personal" ? { cat, pot: val(d, "pot"), kind: val(d, "kind") } : top ? { cat: prepaid().find(p => p.key === top)?.cat || "data", acct: top, studio: "digital" } : { cat, studio: val(d, "studio") }) };

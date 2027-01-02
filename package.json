@@ -13,7 +13,7 @@
     "test:rules": "firebase emulators:exec --only firestore \"node tests/rules.test.mjs\"",
     "test:chat-worker": "node --test workers/chat-api/src/index.test.js",
     "test:portal-api": "node --test workers/portal-api/src/index.test.js workers/portal-api/src/admin.test.js",
-    "test:finance": "node --test tests/finance.test.mjs tests/finance-loans.test.mjs tests/finance-insights.test.mjs tests/finance-share.test.mjs",
+    "test:finance": "node --test tests/finance.test.mjs tests/finance-loans.test.mjs tests/finance-insights.test.mjs tests/finance-share.test.mjs tests/finance-susu.test.mjs",
     "test:finance-server": "firebase emulators:exec --only firestore --project jerohub-1 \"node --test workers/portal-api/src/finance.test.js\"",
     "test:admin": "node --test tests/admin-numbers.test.mjs tests/hq-lock.test.mjs",
     "test:push": "firebase emulators:exec --only firestore --project jerohub-1 \"node --test --test-concurrency=1 workers/portal-api/src/push.test.js\"",

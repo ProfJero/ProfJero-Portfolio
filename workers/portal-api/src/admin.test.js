@@ -19,7 +19,7 @@ function setup(docs) {
     const b = JSON.parse(init.body), ok = d => new Response(JSON.stringify(d));
     if (/projects\//.test(url)) assert.equal(init.headers.authorization, "Bearer svc"); else assert.ok(!init.headers.authorization);
     if (url.includes("accounts:lookup")) return ok({ users: b.email?.[0] === OWNER || b.localId?.[0] === "jfN9Vmp4dcTP4zIiYhGIydqtj252" ? [s.user] : [] });
-    if (url.includes("accounts:update")) { if (s.failUpdate) return new Response("no", { status: 500 }); assert.deepEqual(b, { localId: "jfN9Vmp4dcTP4zIiYhGIydqtj252", mfa: { enrollments: [] } }); s.user.mfaInfo = []; return ok({}); }
+    if (url.includes("accounts:update")) { if (s.failUpdate) return new Response("no", { status: 500 }); if (b.validSince) { assert.deepEqual(Object.keys(b), ["localId", "validSince"]); s.ended = b.validSince; return ok({}); } assert.deepEqual(b, { localId: "jfN9Vmp4dcTP4zIiYhGIydqtj252", mfa: { enrollments: [] } }); s.user.mfaInfo = []; return ok({}); }
     if (url.includes("signInWithPassword")) return b.password === s.password ? ok(s.user.mfaInfo.length ? { localId: "jfN9Vmp4dcTP4zIiYhGIydqtj252", email: b.email, mfaPendingCredential: "p" } : { localId: "jfN9Vmp4dcTP4zIiYhGIydqtj252", idToken: "t" }) : new Response('{"error":{"message":"INVALID_LOGIN_CREDENTIALS"}}', { status: 400 });
     if (url.includes("signInWithIdp")) return ok({ localId: b.postBody.includes("mine") ? "jfN9Vmp4dcTP4zIiYhGIydqtj252" : "thief", email: b.postBody.includes("mine") ? OWNER : "thief@x.co", mfaPendingCredential: "p" });
     throw new Error(url);
@@ -85,4 +85,41 @@ test("when two-step is required, the message log needs it too", async () => {
   const s = setup({ "private/security": { requireMfa: true } });
   const ask = async claims => (await handle(new Request("https://w/api/portal/messages", { method: "POST", headers: { Origin: ORIGIN, authorization: "Bearer x" }, body: "{}" }), { DB: s.DB, LIVE: true, VERIFY: async () => claims }, "messages")).status;
   assert.equal(await ask(s.claims()), 403);
+});
+
+// ---------- trusted devices and "Set up again" ----------
+const CODE = { firebase: { sign_in_second_factor: "totp" } }, TD = "trustedDevices/jfN9Vmp4dcTP4zIiYhGIydqtj252";
+test("trusting a device needs the owner and a fresh code, and keeps only a fingerprint", async () => {
+  const s = setup(), go = o => s.call("trust", { name: "Chrome on Windows" }, { claims: s.claims(o) });
+  assert.equal((await s.call("trust")).status, 401); assert.equal((await go()).status, 403); assert.equal((await go({ ...CODE, auth_time: s.now / 1000 - 1900 })).status, 403);
+  s.DB.docs["admins/x@x.co"] = { role: "full" }; for (const path of ["trust", "unlock", "devices", "untrust", "trust-remove"]) assert.equal((await s.call(path, {}, { claims: s.claims({ ...CODE, sub: "other", email: "x@x.co" }) })).status, 403, path);
+  const d = await go(CODE); assert.equal(d.status, 200); assert.equal(d.until, s.now + 30 * 864e5); assert.ok(!JSON.stringify(s.DB.docs).includes(d.key)); assert.match(s.DB.of("adminLog")[0].text, /Chrome on Windows/);
+  const l = await s.call("devices", { device: d }, { claims: s.claims(CODE) }); assert.equal(l.devices.length, 1); assert.equal(l.devices[0].here, true); assert.ok(!("hash" in l.devices[0]));
+  for (let i = 0; i < 4; i++) assert.equal((await go(CODE)).status, 200); assert.equal((await go(CODE)).status, 409, "five at most");
+});
+test("unlocking: the right password on a trusted device, for 30 days", async () => {
+  const s = setup(), { id, key } = await s.call("trust", { name: "Laptop" }, { claims: s.claims(CODE) }), old = s.claims({ ...CODE, auth_time: s.now / 1000 - 60 }), un = b => s.call("unlock", { device: { id, key }, ...b }, { claims: old });
+  assert.equal((await un({ password: "right" })).status, 200); assert.equal((await un({ googleToken: "mine" })).status, 200); assert.equal((await un({ googleToken: "theirs" })).status, 403);
+  assert.equal((await un({ password: "right", device: { id, key: "0".repeat(64) } })).gone, true); assert.equal((await un({ password: "right", device: null })).gone, true);
+  for (let i = 0; i < 4; i++) assert.equal((await un({ password: "wrong" })).status, 403); assert.equal((await un({ password: "right" })).status, 429, "five wrong tries lock it"); assert.ok(s.DB.of("signinAlerts").length);
+  s.now += 16 * 6e4; assert.equal((await un({ password: "right" })).status, 200); s.now += 30 * 864e5; assert.equal((await un({ password: "right" })).gone, true, "30 days are over");
+});
+test("removing a device signs out everywhere; signing out only forgets this one", async () => {
+  const s = setup(), a = await s.call("trust", { name: "A" }, { claims: s.claims(CODE) }), b = await s.call("trust", { name: "B" }, { claims: s.claims(CODE) }), old = s.claims(CODE);
+  assert.equal((await s.call("untrust", { device: a }, { claims: old })).status, 200); assert.equal(s.DB.docs[TD].list.length, 1); assert.equal(s.ended, undefined);
+  assert.equal((await s.call("trust-remove", { id: "nope" }, { claims: old })).status, 404); assert.equal((await s.call("trust-remove", { id: b.id }, { claims: old })).status, 200);
+  assert.equal(s.ended, String(s.now / 1000)); assert.equal(s.DB.docs[TD].list.length, 0); assert.equal((await s.call("devices", {}, { claims: old })).ended, true, "the old sign-in is refused at once");
+  s.now += 2 * 6e4; assert.equal((await s.call("devices", {}, { claims: s.claims(CODE) })).status, 200, "a new one works");
+});
+test("a sign-in older than 30 days is refused", async () => {
+  const s = setup(), c = d => s.claims({ ...CODE, iat: s.now / 1000, auth_time: s.now / 1000 - d * 86400 });
+  assert.equal((await s.call("devices", {}, { claims: c(29) })).status, 200); assert.equal((await s.call("devices", {}, { claims: c(31) })).status, 403);
+});
+test("set up again: new codes follow without losing the old ones first; a reset removes the authenticator", async () => {
+  const s = setup(); await s.call("codes", {}, { claims: s.claims() }); const before = s.DB.docs["adminSecurity/jfN9Vmp4dcTP4zIiYhGIydqtj252"].codes;
+  for (const p of ["again", "reset"]) { assert.equal((await s.call(p, {}, { claims: s.claims() })).status, 403); assert.equal((await s.call(p, {}, { claims: s.claims({ ...CODE, auth_time: s.now / 1000 - 1900 }) })).status, 403); }
+  assert.equal((await s.call("codes", {}, { claims: s.claims() })).status, 403); assert.equal((await s.call("again", {}, { claims: s.claims(CODE) })).status, 200);
+  assert.deepEqual(s.DB.docs["adminSecurity/jfN9Vmp4dcTP4zIiYhGIydqtj252"].codes, before, "the old codes still work until new ones are made");
+  assert.equal((await s.call("codes", {}, { claims: s.claims() })).status, 200); assert.equal((await s.call("codes", {}, { claims: s.claims() })).status, 403, "once only");
+  assert.equal((await s.call("reset", {}, { claims: s.claims(CODE) })).status, 200); assert.equal(s.user.mfaInfo.length, 0); assert.deepEqual(s.DB.docs["adminSecurity/jfN9Vmp4dcTP4zIiYhGIydqtj252"].codes, []);
 });

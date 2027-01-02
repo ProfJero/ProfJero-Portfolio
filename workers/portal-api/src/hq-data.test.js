@@ -113,3 +113,14 @@ test("the timer asks for the figures at 06:15 and 18:15 only", async () => {
   const old = globalThis.fetch, log = console.log; console.log = () => { }; try { for (const [t, n] of [["06:00", 0], ["06:15", 1], ["06:45", 1], ["09:00", 0], ["18:15", 1], ["19:15", 0]]) { const got = []; globalThis.fetch = async u => { got.push(u); return new Response("{}"); }; await cron.scheduled({ scheduledTime: Date.parse(`2027-02-10T${t}:00Z`) }); assert.equal(got.filter(u => u.endsWith("/collect")).length, n, t); } } finally { globalThis.fetch = old; console.log = log; }
 });
 test("totals and the list cope with nothing", () => { assert.deepEqual(totals({}, ["hub"]).month, { value: 0, missing: ["hub"] }); assert.deepEqual(attention({}, ["hub", "connect"]), []); });
+
+test("a trusted device's unlock opens the figures, until it is removed", async () => {
+  const s = await setup(), code = { firebase: { sign_in_second_factor: "totp" } }, tok = "svc"; await s.call("collect"); s.env.IDP_TOKEN = tok;
+  const real = s.env.FETCH; s.env.FETCH = async (u, o) => String(u).includes("identitytoolkit") ? new Response(JSON.stringify(u.includes("signInWithPassword") ? { localId: OWNER_UID, email: OWNER, mfaPendingCredential: "p" } : {})) : real(u, o);
+  const d = await s.call("admin/trust", { name: "Laptop" }, s.who(code), { origin: ADMIN }); assert.equal(d.status, 200); const device = { id: d.id, key: d.key }, at = s.env.NOW, old = s.who({ ...code });
+  s.env.NOW = at + 3 * 36e5; assert.equal((await s.call("hq/summary", { device }, old)).again, true); assert.equal((await s.call("admin/unlock", { device, password: "x" }, old, { origin: ADMIN })).status, 200);
+  assert.ok((await s.call("hq/summary", { device }, old)).hub); assert.equal((await s.call("hq/summary", {}, old)).again, true, "the sign-in alone isn't enough"); assert.equal((await s.call("hq/summary", { device: { ...device, key: "x" } }, old)).again, true);
+  assert.equal((await s.call("hq/grant", { email: "kojo@example.com", businesses: ["hub"] }, old)).again, true, "changing access still needs a real sign-in");
+  const shown = await s.call("hq/summary", { device }, old); assert.ok(!JSON.stringify(shown).includes("trust") && !JSON.stringify(shown).toLowerCase().includes("susu"));
+  assert.equal((await s.call("admin/trust-remove", { id: d.id }, old, { origin: ADMIN })).status, 200); for (const p of ["hq/summary", "hq/team"]) assert.equal((await s.call(p, { device }, old)).status, 403, p); s.env.NOW = at;
+});

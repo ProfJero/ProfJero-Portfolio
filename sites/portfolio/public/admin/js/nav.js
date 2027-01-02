@@ -34,6 +34,7 @@ export const NAV = [
     { key: "money", label: "My money", icon: "fa-solid fa-wallet", scope: "both", perm: "finance", sub: "Personal, only you" },
     { key: "pay", label: "Salary", icon: "fa-solid fa-right-left", scope: "both", perm: "finance", sub: "Personal, only you" },
     { key: "loans", label: "Loans & debts", icon: "fa-solid fa-hand-holding-dollar", scope: "both", perm: "finance", sub: "Personal, only you" },
+    { key: "susu", label: "Susu", icon: "fa-solid fa-people-group", scope: "both", perm: "finance", sub: "Personal, only you" },
     { key: "goals", label: "Goals & giving", icon: "fa-solid fa-bullseye", scope: "both", perm: "finance", sub: "Personal, only you" },
     { key: "owner", label: "Me & the business", icon: "fa-solid fa-handshake-angle", scope: "both", perm: "finance", sub: "Both books" },
     { key: "bills", label: "Bills & renewals", icon: "fa-solid fa-calendar-days", scope: "both", perm: "finance", sub: "Both books" },

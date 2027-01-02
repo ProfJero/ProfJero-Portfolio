@@ -16,6 +16,7 @@ const env = await initializeTestEnvironment({
 });
 
 const NOW = () => Math.floor(Date.now() / 1000);
+{ const real = env.authenticatedContext.bind(env); env.authenticatedContext = (uid, o = {}) => real(uid, { auth_time: NOW(), ...o }); }   // like a real sign-in: the test library says 1970
 const owner = env.authenticatedContext(F.FINANCE_UID, { email: "profjero947@gmail.com", email_verified: true, auth_time: NOW() }).firestore();
 const fakeOwner = env.authenticatedContext("fake", { email: "profjero947@gmail.com", email_verified: false }).firestore();
 const alice = env.authenticatedContext("alice").firestore();
@@ -391,6 +392,12 @@ console.log("Team & access: each person opens only their sections");
   await t("uploads: only sections with files", async () => { await assertSucceeds(setDoc(doc(person("helper"), "media/n1"), { url: "x" })); for (const id of ["viewer", "coteacher", "inbox", "bookings"]) await assertFails(setDoc(doc(person(id), "media/n2"), { url: "x" })); });
   const at = (uid, o) => env.authenticatedContext(uid, { email: OWNER, email_verified: true, auth_time: NOW(), ...o }).firestore(), role = d => setDoc(doc(d, `admins/viewer${E}`), { perms: { visits: true } }, { merge: true });
   await t("the owner changes roles only soon after entering their password", async () => { await assertSucceeds(role(at(F.FINANCE_UID))); await assertFails(role(at(F.FINANCE_UID, { auth_time: NOW() - 31 * 60 }))); await assertFails(deleteDoc(doc(at(F.FINANCE_UID, { auth_time: NOW() - 7200 }), `admins/viewer${E}`))); await assertSucceeds(getDocs(collection(at(F.FINANCE_UID, { auth_time: NOW() - 7200 }), "admins"))); await assertSucceeds(getDocs(collection(owner, "hqAccess"))); });
+  await t("a sign-in lasts 30 days at most, for the owner and for staff", async () => {
+    const days = n => NOW() - n * 86400, read = d => getDoc(doc(d, `finance/${F.FINANCE_UID}`)), helper = n => env.authenticatedContext("viewer", { email: `viewer${E}`, email_verified: true, auth_time: days(n) }).firestore();
+    await assertSucceeds(read(at(F.FINANCE_UID, { auth_time: days(29) }))); await assertFails(read(at(F.FINANCE_UID, { auth_time: days(31) }))); await assertFails(getDocs(collection(at(F.FINANCE_UID, { auth_time: days(31) }), "bookings")));
+    await assertFails(getDocs(collection(helper(31), "bookings")));
+  });
+  await t("trusted devices can't be opened by any browser, the owner's included", async () => { for (const d of [at(F.FINANCE_UID), person("full"), person("viewer")]) { const r = doc(d, `trustedDevices/${F.FINANCE_UID}`); await assertFails(getDoc(r)); await assertFails(setDoc(r, { list: [] })); } });
   await t("the owner can always set their own display name", async () => { const d = at(F.FINANCE_UID, { auth_time: NOW() - 7200 }), mine = doc(d, `admins/${OWNER}`); await assertSucceeds(setDoc(mine, { name: "Benjamin", updatedAt: serverTimestamp() }, { merge: true })); await assertSucceeds(setDoc(mine, { name: "Ben", updatedAt: serverTimestamp() }, { merge: true })); });
   await t("the owner's email on another account is nobody", async () => { const d = at("someone-else"); await assertFails(role(d)); for (const p of ["users/zed", "admins/full" + E, "hqAccess/books" + E, "clientFlags/zed", "private/chat"]) await assertFails(getDoc(doc(d, p))); await assertFails(setDoc(doc(d, "settings/site"), { name: "x" }, { merge: true })); });
 }
@@ -468,6 +475,19 @@ console.log("Finance (the owner's private money)");
     });
     await t("deduct from salary: the pay and the repayment save together or not at all", async () => { let k = (await items()).k4; const was = k; st.payMyself({ amt: 100000, date: today, pct: D, period: "2027-03" }, { also: b => st.itemInto(b, k, { ...k, pays: [...k.pays, { id: "s1", at: 2, amt: 5000, date: today, pot: "living", pct: D }] }) }); await done(); await exact(); st.payMyself({ amt: 100, date: today, pct: D }, { also: b => st.itemInto(b, was, { ...was, note: "old" }) }); await assert.rejects(done, /permission/i); await exact(); });
     await t("percentages must total 100", async () => { st.setPct({ tithe: 10, living: 40, savings: 30, growth: 20 }, F.DEFAULT_PCT); await done(); st.setPct({ tithe: 10, living: 40, savings: 30, growth: 21 }, F.DEFAULT_PCT); await assert.rejects(done, /permission/i); });
+    await t("susu: saved with its entries, only in personal pots, and refused for anything else", async () => {
+      const G = { kind: "susu", name: "Market susu", collector: "Esi", amt: 5000, every: "week", date: "2027-01-04", count: 10, pot: "savings", turn: "2027-03-08", expect: 50000, pays: [], missed: [], got: [], deleted: false }, pay = (id, ds, date) => ({ id, dates: ds, amt: ds.length * 5000, date, pot: "savings" }), bal = async () => (await getDoc(doc(me, `finance/${U}`))).data(), before = await bal();
+      st.saveItem(null, { id: "s1", ...G }); await done(); let g = (await items()).s1; assert.equal(g.open, true);
+      st.saveItem(g, { ...g, pays: [pay("p1", ["2027-01-04", "2027-01-11"], "2027-01-11")], missed: ["2027-01-18"] }); await done(); await exact(); g = (await items()).s1;
+      st.saveItem(g, { ...g, got: [{ id: "x1", amt: 9000, date: "2027-03-08", pot: "living" }] }); await done(); g = (await items()).s1; st.saveItem(g, { ...g, end: { date: "2027-03-09" } }); await done(); await exact();
+      const after = await bal(), d = k => (after.bal[k] || 0) - (before.bal[k] || 0); assert.deepEqual([d("savings"), d("living"), d("business"), after.debt.susu], [-10000, 9000, 0, 0]); assert.equal((await items()).s1.open, false);
+      g = (await items()).s1; st.saveItem(g, { ...g, deleted: true }); await done(); await exact(); assert.equal((await bal()).bal.savings, before.bal.savings);
+      const at = `finance/${U}/items`, base = { ...G, open: true, rows: {}, rev: 1, createdAt: serverTimestamp(), updatedAt: serverTimestamp() };
+      await assertSucceeds(setDoc(doc(me, `${at}/s2`), base)); for (const [i, o] of [{ pot: "business" }, { book: "business" }, { every: "month" }, { count: 401 }, { count: 0 }].entries()) await assertFails(setDoc(doc(me, `${at}/s3${i}`), { ...base, ...o }));
+      const e = { type: "move", what: "susuin", amt: 5, date: today, sort: `${today}T1`, note: "", deleted: false, rev: 1, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }, to = (id, o) => setDoc(doc(me, `finance/${U}/entries/${id}`), { ...e, ...o });
+      for (const [i, what] of ["susuin", "susuout", "susufee", "susugain"].entries()) { await assertFails(to(`sb${i}`, { book: "business", what })); await assertFails(to(`sn${i}`, { book: "personal", what })); }
+      for (const w of [as("second", "second@example.com"), as("books", "books@example.com"), alice, anon]) { await assertFails(getDoc(doc(w, `${at}/s2`))); await assertFails(setDoc(doc(w, `${at}/s9`), base)); }
+    });
     await t("receipts: small photos only", async () => { const b = writeBatch(me); st.receiptInto("r9", { data: "data:image/jpeg;base64," + "A".repeat(200000), size: 150000 })(b); await assertSucceeds(b.commit()); await assertSucceeds(getDoc(doc(me, `finance/${U}/receipts/r9`))); await assertFails(setDoc(doc(me, `finance/${U}/receipts/r9`), { data: "data:image/jpeg;base64," + "A".repeat(400000), size: 1, createdAt: serverTimestamp() })); await assertFails(setDoc(doc(me, `finance/${U}/receipts/r9`), { data: "data:text/html;base64," + "A".repeat(40), size: 1, createdAt: serverTimestamp() })); });
     const ok = { book: "business", type: "expense", cat: "sms", studio: "digital", amt: 5, date: today, sort: `${today}T1`, note: "", deleted: false, rev: 1, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }, put = (o, id = "bad") => setDoc(doc(me, `finance/${U}/entries/${id}`), { ...ok, ...o });
     await t("the rules refuse decimals, early dates, wrong splits, fake invoice income and changed history", async () => {

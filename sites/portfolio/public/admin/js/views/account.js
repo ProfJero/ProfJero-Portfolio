@@ -1,7 +1,7 @@
 // My account: the name used to greet you, and password management.
 // Password changes always re-check your identity first (Firebase requires a recent sign-in).
 import { $, fb, esc, toast, state, confirmIdentity } from "../core.js";
-import { twoStepCard } from "./security.js";
+import { twoStepCard, devicesCard } from "./security.js";
 import { refreshIdentity } from "../app.js";
 
 const rules = [[p => p.length >= 8, "At least 8 characters"], [p => /[A-Za-z]/.test(p) && /\d/.test(p), "Letters and numbers"], [p => /[^A-Za-z0-9]/.test(p) || p.length >= 12, "A symbol, or 12+ characters"]];
@@ -38,8 +38,9 @@ export async function render(view) {
         </form>
       </section>
       <section class="card" id="two-card"></section>
+      ${state.access.owner ? '<section class="card" id="dev-card"></section>' : ""}
     </div>`;
-  twoStepCard($("#two-card"));
+  twoStepCard($("#two-card")); if (state.access.owner) devicesCard($("#dev-card"));
 
   $("#acc-form").addEventListener("submit", async e => {
     e.preventDefault();

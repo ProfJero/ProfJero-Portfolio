@@ -14,7 +14,8 @@ import { loadSecurity } from "./views/security.js";
 import { hqCall } from "./hq-api.js";
 import { needsCode, finishWithCode, codeError, askCodeWith, adminApi, enrolled, usedCode, setUp } from "./two-step.js";
 import { FINANCE_UID } from "./finance-core.js";
-import { idleMinutes, expired, startIdle, stopIdle, forget } from "./idle.js";
+import { idleMinutes, expired, startIdle, stopIdle, forget, idleNow } from "./idle.js";
+import { trusted, isLocked, want, wanted, trustThis, untrustThis, forgetTrust, lockScreen, closeLock, onLocked } from "./trust.js";
 
 initTheme();
 // Previews: the sample admin keeps being the sample when it's added to a Home Screen (iPhone gives that copy its own storage).
@@ -254,24 +255,25 @@ function loginStep(html) {
   const box = $("#login-step"); box.hidden = false; box.innerHTML = html; box.querySelector("input")?.focus(); return box;
 }
 function askCode(error, first) {
+  const mine = String(first().email || "").toLowerCase() === SITE.ownerEmail;
   const box = loginStep(`<h1>Enter your code</h1><p class="muted">Open your authenticator app and enter the 6-digit code for ProfJero Admin.</p>
-    <form class="fields" style="grid-template-columns:1fr" novalidate><div class="f"><label for="l-code">Code</label><input id="l-code" class="two-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></div><button class="btn btn-primary btn-block" type="submit">Sign in</button></form>
+    <form class="fields" style="grid-template-columns:1fr" novalidate><div class="f"><label for="l-code">Code</label><input id="l-code" class="two-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></div>${mine ? '<label class="fx-check trust-ask"><input type="checkbox" id="l-trust"><span>Trust this device for 30 days<small>Only on your own device. It then asks for your password, not a code.</small></span></label>' : ""}<button class="btn btn-primary btn-block" type="submit">Sign in</button></form>
     <p class="small muted" id="step-msg" style="margin-top:14px" role="alert"></p>
     <div class="btn-row"><button type="button" class="btn btn-ghost btn-sm" data-lost>Lost your phone?</button><button type="button" class="btn btn-ghost btn-sm" data-back>Back</button></div>`);
   $("[data-back]", box).onclick = () => showLogin(); $("[data-lost]", box).onclick = () => useRecovery(error, first);
   $("form", box).onsubmit = async e => {
     e.preventDefault(); const b = $("form button", box); b.disabled = true;
-    try { await finishWithCode(fb, error, $("#l-code").value); } catch (err) { b.disabled = false; $("#step-msg").textContent = codeError(err); $("#l-code").select(); }
+    want($("#l-trust")?.checked); try { await finishWithCode(fb, error, $("#l-code").value); } catch (err) { want(false); b.disabled = false; $("#step-msg").textContent = codeError(err); $("#l-code").select(); }
   };
 }
 function useRecovery(error, first) {
-  const box = loginStep(`<h1>Use a recovery code</h1><p class="muted">Enter one of the codes you saved. It removes the lost phone, and all your old recovery codes stop working. You then set up a new phone.</p>
+  const box = loginStep(`<h1>Use a recovery code</h1><p class="muted">Enter one of the codes you saved. It removes your old authenticator, and all ten recovery codes stop working. You then set up a new one and get ten new codes.</p>
     <form class="fields" style="grid-template-columns:1fr" novalidate><div class="f"><label for="l-rec">Recovery code</label><input id="l-rec" autocomplete="off" autocapitalize="characters" placeholder="XXXX-XXXX-XXXX" required></div><button class="btn btn-primary btn-block" type="submit">Continue</button></form>
     <p class="small muted" id="step-msg" style="margin-top:14px" role="alert"></p><button type="button" class="btn btn-ghost btn-sm" data-back>Back</button>`);
   $("[data-back]", box).onclick = () => askCode(error, first);
   $("form", box).onsubmit = async e => {
     e.preventDefault(); const b = $("form button", box); b.disabled = true;
-    try { await adminApi(fb, "recover", { ...first(), code: $("#l-rec").value }); showLogin("Your old phone was removed. Sign in again to set up the new one."); }
+    try { await adminApi(fb, "recover", { ...first(), code: $("#l-rec").value }); showLogin("Your old authenticator was removed. Sign in again to set up a new one."); }
     catch (err) { b.disabled = false; $("#step-msg").textContent = err.message; }
   };
 }
@@ -283,8 +285,13 @@ askCodeWith(async finish => {
     actions: [{ label: "Cancel", value: null, cls: "btn-ghost" }, { label: "Confirm", value: "ok", cls: "btn-primary", handler: async b => { try { result = await finish($("#cid-code", b).value); } catch (e) { $("#cid-msg", b).textContent = codeError(e); return false; } } }] });
   return result;
 });
-const leave = async msg => { stopIdle(); stopAlerts(); finance?.stopFinance(); subs.splice(0).forEach(f => f()); forget(); state.access = null; pendingMsg = msg; await fb.signOut(fb.auth); };
-let pendingMsg = "", finance = null;
+/** Away for too long on a trusted device: covered until the password is right. */
+async function lockNow(minutes) { stopIdle(); if (!await lockScreen(fb, { out: signOutHere })) return false; startIdle(minutes, timeUp(minutes), () => !!trusted()); return true; }
+const signOutHere = async msg => { if (!msg) await untrustThis(fb); document.querySelectorAll(".is-dirty").forEach(e => e.classList.remove("is-dirty")); await leave(msg); };
+const timeUp = minutes => () => { if (trusted()) return lockNow(minutes); document.querySelectorAll(".is-dirty").forEach(e => e.classList.remove("is-dirty")); leave("You were signed out because there was no activity."); };
+const leave = async msg => { stopIdle(); stopAlerts(); finance?.stopFinance(); subs.splice(0).forEach(f => f()); forget(); state.access = null; pendingMsg = msg; closeLock(); await fb.signOut(fb.auth); };
+addEventListener("pj:lock", () => state.access && trusted() && lockNow(idleNow()));
+let watching = false, pendingMsg = "", finance = null;
 /** True when this admin may go in. Otherwise shows what they have to do first. */
 async function secondStep(u, sec) {
   if (sec.requireMfa !== true || await usedCode(u)) return true;
@@ -311,11 +318,14 @@ addEventListener("pj:hq-gone", () => { if (!state.access) return; renderNav(); t
 const subs = [];
 async function startApp(u, rec) {
   const sec = await loadSecurity(), minutes = idleMinutes(sec.idleMinutes);
-  if (expired(minutes)) return leave(`You were signed out after ${minutes} minutes without activity.`);
+  const known = trusted(u.uid);
+  if (expired(minutes) || isLocked()) { if (!known) { forgetTrust(); return leave(`You were signed out after ${minutes} minutes without activity.`); } $("#boot").hidden = true; if (!await lockScreen(fb, { out: signOutHere })) return; $("#boot").hidden = false; forget(); }
   if (!await secondStep(u, sec)) return;
+  if (!fb.db.demo && Date.now() - (Date.parse((await u.getIdTokenResult()).authTime) || 0) > 30 * 864e5) return leave("It has been 30 days, so please sign in again.");
   const sampleAs = fb.db.demo && sessionStorage.getItem("pj_demo_as"), isOwner = u.email.toLowerCase() === SITE.ownerEmail && (u.uid === FINANCE_UID || !!fb.db.demo) && !sampleAs;
   if (u.email.toLowerCase() === SITE.ownerEmail && !isOwner && !sampleAs) return leave("This isn't the owner's account.");
   if (settleDevice(fb, isOwner)) return;
+  if (wanted()) { want(false); if (isOwner) trustThis(fb).then(() => toast("This device is trusted for 30 days")).catch(e => toast(`This device wasn't trusted: ${e.message}`, "error", 7000)); }
   state.user = u;
   state.access = accessFor(isOwner, sampleAs ? (await fb.getDoc(fb.doc(fb.db, "admins", sampleAs))).data() : rec);
   state.access.finance = isOwner; if (isOwner) state.access.hq = { owner: true, businesses: ["connect", "hub", "edupro"], level: "manage" };
@@ -362,7 +372,7 @@ async function startApp(u, rec) {
     document.title = document.title.replace(/^\(\d+\) /, "");
     if (n) document.title = `(${n}) ${document.title}`;
   });
-  startIdle(minutes, () => { document.querySelectorAll(".is-dirty").forEach(e => e.classList.remove("is-dirty")); leave("You were signed out because there was no activity."); });
+  startIdle(minutes, timeUp(minutes), () => !!trusted()); if (!watching) { watching = true; onLocked(() => state.access && trusted() && lockNow(idleNow())); }
   if (state.access.owner) markTestInvoiceOnce();
   startAlerts({ onCount: n => { setBadge("alerts", n); const c = $("#bell-count"); c.textContent = n > 99 ? "99+" : n; c.hidden = !n; } });
   route(); refreshPush();
@@ -414,7 +424,7 @@ $("#forgot").addEventListener("click", async e => {
   try { await fb.sendPasswordResetEmail(fb.auth, email); $("#login-msg").textContent = "Password reset email sent."; }
   catch (err) { $("#login-msg").textContent = friendly(err); }
 });
-$("#logout").addEventListener("click", async () => { if (guardLeave()) { document.querySelectorAll(".is-dirty").forEach(e => e.classList.remove("is-dirty")); await stopPush(); const mine = state.access?.owner; await leave(""); location.hash = ""; if (!mine) return; if (await forgetRecords(fb)) location.reload(); else $("#login-msg").textContent = "Signed out. Some entries hadn't been saved online yet, so they're kept on this device and will be sent when you sign in here again."; } });
+$("#logout").addEventListener("click", async () => { if (guardLeave()) { document.querySelectorAll(".is-dirty").forEach(e => e.classList.remove("is-dirty")); await stopPush(); await untrustThis(fb); const mine = state.access?.owner; await leave(""); location.hash = ""; if (!mine) return; if (await forgetRecords(fb)) location.reload(); else $("#login-msg").textContent = "Signed out. Some entries hadn't been saved online yet, so they're kept on this device and will be sent when you sign in here again."; } });
 
 const tooMany = s => `Too many wrong tries. Please wait ${Math.ceil(s / 60)} minute${s > 60 ? "s" : ""}, or use “Continue with Google”.`;
 const WRONG_LOGIN = "Incorrect email or password. If you normally sign in with Google, use “Continue with Google”, or tap “Forgot?” to set a password.";

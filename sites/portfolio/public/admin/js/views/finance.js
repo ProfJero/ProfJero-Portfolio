@@ -1,12 +1,13 @@
 // Finance pages: Money overview, Pay myself, All entries, Pots & percentages. The others are in finance-more.js.
 import { row, bar, none, early, entryRow, kpi, warn, card, statusOf, keep, destroy } from "./finance-ui.js";
 import { ownerPage, loansPage, billsPage, prepaidPage, assetsPage, goalsPage, insightsPage, availableCard, netCard, weekCard } from "./finance-more.js";
+import { susuPage } from "./susu.js";
 import { salaryForm } from "../finance-forms.js";
 import { salaryPeriods, payCheck } from "../finance-insights.js";
 import { loanView } from "../finance-items.js";
 import { $, $$, esc, toast, emptyState, confirmDialog, openDialog } from "../core.js";
 import { fin, live, onState, today, open, askServer, income, edit, setDeleted, tickMoved, sheet, amountField, readAmount, splitTable } from "../finance-app.js";
-import { POTS, POT_KEYS, STUDIO, CATS, KINDS, START, money, plain, toPesewas, signed, titleOf, shortDay, longDay, monthName, addDays, overview, pctOk, isDay, split, COST_DAYS } from "../finance-core.js";
+import { POTS, POT_KEYS, STUDIO, CATS, KINDS, START, money, plain, toPesewas, signed, titleOf, shortDay, longDay, monthName, addDays, overview, repeatText, pctOk, isDay, split, COST_DAYS } from "../finance-core.js";
 
 let checked = 0;
 
@@ -14,7 +15,7 @@ export { destroy };
 export async function render(view, { name, params }) {
   destroy();
   if (Date.now() - checked > 5 * 6e4 && today() >= START) { checked = Date.now(); askServer(); }
-  return ({ money: v => overviewPage(v, "personal"), business: v => overviewPage(v, "business"), pay: payPage, entries: entriesPage, pots: potsPage, owner: ownerPage, loans: loansPage, bills: billsPage, prepaid: prepaidPage, assets: assetsPage, goals: goalsPage, insights: insightsPage })[name](view, params);
+  return ({ money: v => overviewPage(v, "personal"), business: v => overviewPage(v, "business"), pay: payPage, entries: entriesPage, pots: potsPage, owner: ownerPage, loans: loansPage, bills: billsPage, prepaid: prepaidPage, assets: assetsPage, goals: goalsPage, insights: insightsPage, susu: susuPage })[name](view, params);
 }
 const openEntries = (box, get) => box.addEventListener("click", e => { const b = e.target.closest("[data-e]"), x = b && get().find(i => i.id === b.dataset.e); if (x) details(x); });
 
@@ -42,7 +43,7 @@ function business(o, list, loaded) {
     <div class="fx-grid"><section class="card"><div class="card-head"><h3>Profit by studio</h3><span class="muted small">This month</span></div>${o.studios.length ? o.studios.map(s => row(`${STUDIO[s.key]} <small>in ${money(s.in).slice(4)} · out ${money(s.out).slice(4)}</small>`, money(s.profit))).join("") + row("Total", money(o.month.profit), "fx-total") : none("Nothing this month yet.")}${o.invested ? row("Invested this month <small>equipment and platforms, not in expenses</small>", money(o.invested)) : ""}</section>
     <section class="card"><div class="card-head"><h3>Top 5 expenses</h3><span class="muted small">This month</span></div>${o.topBusiness.map(([k, n]) => bar(CATS.business[k]?.[0] || k, n, max, "var(--brand)")).join("") || none("No expenses this month yet.")}</section>
     <section class="card"><div class="card-head"><h3>Latest business entries</h3><a class="small" href="#/hq/entries">All entries</a></div>${list.map(entryRow).join("") || none(loaded ? "Nothing in the last 31 days." : "Loading…")}</section>
-    <section class="card"><div class="card-head"><h3>Next bills</h3><a class="small" href="#/hq/bills">Edit</a></div>${o.costs.length ? o.costs.slice(0, 6).map(c => row(`${esc(c.name)} <small>${c.due < today() ? "late, " : ""}${shortDay(c.due)}${c.repeat !== "no" ? `, ${c.repeat}` : ""}</small>`, money(c.amt))).join("") + row(o.due > o.bal.business ? "Short by" : "Left after these", money(Math.abs(o.bal.business - o.due)), "fx-total") : none(`Nothing due in the next ${COST_DAYS} days.`)}</section></div>`;
+    <section class="card"><div class="card-head"><h3>Next bills</h3><a class="small" href="#/hq/bills">Edit</a></div>${o.costs.length ? o.costs.slice(0, 6).map(c => row(`${esc(c.name)} <small>${c.due < today() ? "late, " : ""}${shortDay(c.due)}${c.repeat && c.repeat !== "no" ? `, ${repeatText(c).toLowerCase().replace(/^every (\w+day)$/, (m, d) => `every ${d[0].toUpperCase()}${d.slice(1)}`)}` : ""}</small>`, money(c.amt))).join("") + (o.costs.some(c => c.repeat === "weekly") ? row(`In all, next ${COST_DAYS} days`, money(o.due)) : "") + row(o.due > o.bal.business ? "Short by" : "Left after these", money(Math.abs(o.bal.business - o.due)), "fx-total") : none(`Nothing due in the next ${COST_DAYS} days.`)}</section></div>`;
 }
 function personal(o) {
   const low = o.warnings.filter(w => w.book === "personal"), max = o.topPersonal[0]?.[1], k = { need: "#0A60EE", want: "#D08A0B", gave: "#7C3AED" }, big = Math.max(o.week.need, o.week.want, o.week.gave), bigM = Math.max(...Object.values(o.kinds));
@@ -131,7 +132,7 @@ function entriesPage(view, params) {
 async function details(e) {
   const facts = [["Amount", money(signed(e))], e.fee && ["Paystack fees", money(-e.fee)], e.opening && ["Counted as", "Had it when Finance started"], ["Book", e.book === "business" ? "Business" : "Personal"], ["Date", longDay(e.date)], e.type === "expense" && ["Category", CATS[e.book][e.cat]?.[0]], e.studio && ["Studio", STUDIO[e.studio]], ["expense", "move"].includes(e.type) && e.pot && ["Pot", POTS[e.pot].label], e.kind && ["Need, want or gave", KINDS[e.kind]], e.item && live.items.find(i => i.id === e.item)?.ref && ["Loan reference", live.items.find(i => i.id === e.item).ref], e.client && ["Client", e.client], e.note && ["Note", e.note]].filter(Boolean);
   const d = sheet(titleOf(e), `${facts.map(([l, v]) => row(l, esc(v))).join("")}${e.split ? `<h4>Split</h4>${POT_KEYS.map(k => row(`${POTS[k].label} <small>${e.pct[k]}%</small>`, money(e.split[k]))).join("")}` : ""}${e.receipt ? '<button type="button" class="btn btn-ghost btn-sm" data-photo style="margin-top:12px"><i class="fa-solid fa-image"></i> Show receipt</button><div data-pic></div>' : ""}
-    ${e.auto ? `<p class="muted small">Added automatically from the invoice. To change it, <a href="#/invoices/${encodeURIComponent(e.invoice)}" data-go>open the invoice</a>.</p>` : e.item ? `<p class="muted small">This belongs to a ${["lend", "back", "writeoff", "borrow", "payback", "forgiven", "tobiz", "frombiz", "ownerin", "ownerback", "advance", "repaybiz", "advback", "tocapital"].includes(e.what) || e.cat === "interest" || e.source === "interest" ? "loan" : "saved item"}. Change it in <a href="#/${["asset", "assetsold", "invest", "matured", "lost"].includes(e.what) || e.source === "return" ? "assets" : `loans/${encodeURIComponent(e.item)}`}" data-go>its own page</a>.</p>` : ""}`, {
+    ${e.auto ? `<p class="muted small">Added automatically from the invoice. To change it, <a href="#/invoices/${encodeURIComponent(e.invoice)}" data-go>open the invoice</a>.</p>` : e.item ? `<p class="muted small">This belongs to a ${/^susu/.test(e.what || "") ? "susu group" : ["lend", "back", "writeoff", "borrow", "payback", "forgiven", "tobiz", "frombiz", "ownerin", "ownerback", "advance", "repaybiz", "advback", "tocapital"].includes(e.what) || e.cat === "interest" || e.source === "interest" ? "loan" : "saved item"}. Change it in <a href="#/${/^susu/.test(e.what || "") ? `hq/susu/${encodeURIComponent(e.item)}` : ["asset", "assetsold", "invest", "matured", "lost"].includes(e.what) || e.source === "return" ? "assets" : `loans/${encodeURIComponent(e.item)}`}" data-go>its own page</a>.</p>` : ""}`, {
     submit: e.auto || e.item || e.deleted ? "" : "Edit", danger: e.auto || e.item ? "" : e.deleted ? "Put back" : "Delete",
     onSubmit: () => { setTimeout(() => edit(e)); },
     onDanger: async () => { if (!e.deleted && !confirm(`Delete “${titleOf(e)}”, ${money(e.amt)}?${e.pair ? " Both the business and the personal half are deleted." : ""} The balances are corrected, and you can put it back later.`)) return false; await setDeleted(e, !e.deleted); }

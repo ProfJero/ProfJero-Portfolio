@@ -12,6 +12,7 @@ import { now } from "./firestore.js";
 import { Stop, idp } from "./admin.js";
 import { isOwner, justSignedIn, emailOf, OWNER } from "./access.js";
 import { announce } from "./push.js";
+import { ended, trustDoc, unlockedLately } from "./trust.js";
 import { summary, refresh, handle } from "./hq-data.js";
 import { firebaseConfig } from "../../../shared/assets/js/config.js";
 
@@ -28,7 +29,7 @@ export const says = g => `${g.businesses.map(b => BUSINESSES[b]).join(", ")} · 
  * signed in with a code from their phone, whether or not two-step sign-in is required for everyone.
  */
 export async function hqFor(env, store, who) {
-  if (await isOwner(store, who)) return { owner: true, businesses: Object.keys(BUSINESSES), level: "manage", business: true, personal: true, alerts: true, export: true };
+  if (await isOwner(store, who)) { const doc = await trustDoc(store); return ended(doc, who) ? null : { owner: true, trust: doc, businesses: Object.keys(BUSINESSES), level: "manage", business: true, personal: true, alerts: true, export: true }; }
   const email = emailOf(who); if (!email || email === OWNER || !who.firebase?.sign_in_second_factor) return null;
   const known = await store.getAll([`admins/${email}`, `hqAccess/${email}`]), a = known.get(`admins/${email}`), g = known.get(`hqAccess/${email}`);
   if (!a || a.disabled === true || !g || g.until && g.until < day(env)) return null;
@@ -41,7 +42,7 @@ export async function hq(env, store, path, b, who) {
     if (path === "me") return [200, await me(env, store, b, who)];
     if (["summary", "refresh", "handled"].includes(path)) return [200, await figures(env, store, path, b, who)];
     if (!["grant", "revoke", "team"].includes(path)) return [404, { error: "Not found" }];
-    if (!await isOwner(store, who)) throw new Stop(403, "You don't have access to this.");
+    if (!await isOwner(store, who) || ended(await trustDoc(store), who)) throw new Stop(403, "You don't have access to this.");
     if (path === "team") return [200, await team(env, store)];
     if (!justSignedIn(who, at(env))) throw new Stop(403, "Confirm it's you first.", { again: true });
     return [200, await (path === "grant" ? grant : revoke)(env, store, b)];
@@ -53,8 +54,8 @@ export async function hq(env, store, path, b, who) {
 
 async function figures(env, store, path, b, who) {
   const m = await hqFor(env, store, who); if (!m) throw new Stop(403, "You don't have access to this.");
-  if (!justSignedIn(who, at(env))) throw new Stop(403, "Confirm it's you first.", { again: true });
-  const { grant: g, ...access } = m;
+  if (!justSignedIn(who, at(env)) && !(m.owner && await unlockedLately(env, m.trust, b.device))) throw new Stop(403, "Confirm it's you first.", { again: true });
+  const { grant: g, trust: _, ...access } = m;
   if (path !== "summary" && access.level !== "manage") throw new Stop(403, "Your access is view only.");
   if (path === "refresh") await refresh(env, store);
   if (path === "handled") await handle(env, store, access, String(b.id || "").slice(0, 120));
@@ -84,7 +85,7 @@ async function revoke(env, store, b) {
 
 async function me(env, store, b, who) {
   const m = await hqFor(env, store, who); if (!m) return { access: null };
-  const { grant: g, ...access } = m;
+  const { grant: g, trust: _, ...access } = m;
   if (b.visit === true) await visited(env, store, who, g);
   return { access };
 }

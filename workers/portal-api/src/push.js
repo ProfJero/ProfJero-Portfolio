@@ -155,11 +155,11 @@ async function financeReminders(env, store) {
   const root = `finance/${FINANCE_UID}`, state = await store.get(root); if (!state) return "";
   const y = today.slice(0, 4), years = {}; for (const x of [String(y - 1), y]) if (x >= start.slice(0, 4)) years[x] = (await store.get(`${root}/years/${x}`)) || {};
   const due = [];
-  for (const r of reminders({ state, years, items: await store.queryIn(root, "items", [["open", "==", true]]), today, start }).filter(r => /^fx-(pay|bill|loan)-/.test(r.id))) {
+  for (const r of reminders({ state, years, items: await store.queryIn(root, "items", [["open", "==", true]]), today, start }).filter(r => /^fx-(pay|bill|loan|susud?|susut)-/.test(r.id))) {
     try { await store.create("pushLog", { key: "finance", type: "finance", at: now() }, await hash(r.id)); due.push(r); } catch (e) { if (e.status !== 409 && !(e.status === 400 && /exist/i.test(e.message))) throw e; }
   }
   if (!due.length) return "";
-  const plain = r => { const n = Math.round((Date.parse(r.date) - Date.parse(today)) / day), w = n < 0 ? "is overdue" : n === 0 ? "is due today" : n === 1 ? "is due tomorrow" : `is due in ${n} days`; return /^fx-pay/.test(r.id) ? "It's payday" : /^fx-bill/.test(r.id) ? `A bill ${w}` : `A loan repayment ${w}`; };
+  const plain = r => { const n = Math.round((Date.parse(r.date) - Date.parse(today)) / day), w = n < 0 ? "is overdue" : n === 0 ? "is due today" : n === 1 ? "is due tomorrow" : `is due in ${n} days`; return /^fx-pay/.test(r.id) ? "It's payday" : /^fx-bill/.test(r.id) ? `A bill ${w}` : /^fx-susut/.test(r.id) ? `A susu payout ${n < 0 ? "was due" : w}` : /^fx-susu/.test(r.id) ? `A susu payment ${w}` : `A loan repayment ${w}`; };
   const show = prefsOf(a).details, page = String(due[0].href || "#/money").replace(/^#/, "");
   await toAdmin(env, store, a, due.length === 1 ? { type: "finance", key: due[0].id, tag: "finance", title: show ? due[0].title : plain(due[0]), body: show ? due[0].detail : "Open Finance to see it.", url: `/admin/#${page}` }
     : { type: "finance", key: `finance-${today}`, tag: "finance", title: `${due.length} Finance reminders`, body: [...new Set(due.map(r => show ? r.title : plain(r)))].join(" · "), url: "/admin/#/money" });

@@ -660,7 +660,7 @@ input[type=date]::-webkit-calendar-picker-indicator, input[type=time]::-webkit-c
 .audit .grow { min-width: 0; flex: 1; overflow-wrap: anywhere; } .audit b { display: block; font-size: .92rem; } .audit small { color: var(--muted); }
 .audit summary { cursor: pointer; font-size: .82rem; color: var(--text-2); margin-top: 6px; } .audit details .table { font-size: .82rem; margin-top: 8px; } .audit details td { overflow-wrap: anywhere; min-width: 90px; }
 .two-steps { padding-left: 20px; display: grid; gap: 14px; } .two-qr { width: 190px; padding: 6px; margin: 10px 0; border-radius: 12px; background: #fff; border: 1px solid var(--line); } .two-qr svg { display: block; width: 100%; height: auto; }
-.two-key { overflow-wrap: anywhere; } .two-code { max-width: 200px; font-size: 1.25rem !important; letter-spacing: .2em; margin-top: 6px; }
+.two-key { overflow-wrap: anywhere; display: inline-block; margin: 6px 6px 6px 0; } .two-code { max-width: 200px; font-size: 1.25rem !important; letter-spacing: .2em; margin-top: 6px; }
 .two-codes { list-style: none; margin: 14px 0; padding: 14px; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); } .two-codes code { font-size: .95rem; }
 .two-ok { display: flex; gap: 10px; align-items: center; margin: 16px 0; font-size: .9rem; } .two-on { color: #047857; } :root[data-theme="dark"] .two-on { color: #34D399; }
 @media print {
@@ -854,3 +854,14 @@ html:has(.has-dock) { scroll-padding-bottom: 96px; } .fx-dock { display: none; }
 .fx-seg [aria-pressed=true] { background: var(--navy); color: #fff; } [data-theme=dark] .fx-seg [aria-pressed=true] { background: #DCE8FF; color: #04236A; } .fx-seg.small button { min-height: 40px; }
 @media (max-width: 600px) { .hq-kpis .kpi i { display: none; } .hq-kpis .kpi small { padding-right: 0; } .hq-kpis .kpi strong { font-size: clamp(1.02rem, 5vw, 1.3rem); letter-spacing: -.035em; } }
 @media (max-width: 860px) { .hq-wide, .hq-wide.even { grid-template-columns: minmax(0, 1fr); } } @media (max-width: 520px) { .hq-list li { gap: 10px; } .hq-list .btn-row .btn { padding-inline: 11px; } .hq-wide .fx-seg { flex: 1 1 100%; } .hq-wide .fx-seg button { flex: 1; padding-inline: 6px; } .hq-t { font-size: .86rem; } }
+
+/* Susu, and the locked screen of a trusted device. */
+.su-acts { margin: 0 0 18px; } .su-list { grid-column: 1 / -1; } .su-row .status { flex: none; } .callout.ok { background: color-mix(in srgb, #0B7A5C 11%, var(--surface)); border-color: color-mix(in srgb, #0B7A5C 35%, transparent); } .callout.ok i { color: #0B7A5C; } [data-theme="dark"] .callout.ok i { color: #3DDC97; }
+#view > .callout { margin-bottom: 18px; } .su-hero span { overflow-wrap: anywhere; }
+body.app-locked #app, body.app-locked dialog:not(.lock-screen) { visibility: hidden !important; }
+.lock-screen { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 20px; border: 0; background: var(--bg, #F4F7FC); color: var(--text); overflow: auto; } .lock-screen[open] { display: grid; place-items: center; }
+.lock-screen.small { background: rgba(4, 18, 48, .55); } .lock-screen::backdrop { background: transparent; }
+.lock-card { width: min(420px, 100%); padding: clamp(22px, 5vw, 34px); border-radius: 20px; background: var(--surface); border: 1px solid var(--line); text-align: center; display: grid; gap: 12px; } .lock-card > i { justify-self: center; display: grid; place-items: center; width: 60px; height: 60px; border-radius: 18px; background: var(--brand-50); color: var(--brand); font-size: 1.4rem; }
+.lock-card h2 { margin: 0; font-size: 1.35rem; } .lock-card p { margin: 0; overflow-wrap: anywhere; } .lock-card form { display: grid; gap: 12px; text-align: left; } .lock-card [data-out] { justify-self: center; } .lock-card .form-msg:empty { display: none; }
+.trust-ask { align-items: flex-start; text-align: left; } .trust-ask small { display: block; margin-top: 2px; color: var(--muted); font-weight: 400; }
+@media (max-width: 345px) { .fx-kpis .kpi { padding-inline: 12px; } .fx-kpis .kpi strong, .fx-kpis .kpi b { font-size: 1.12rem; } }

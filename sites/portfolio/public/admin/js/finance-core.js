@@ -8,7 +8,7 @@
 //                    finance/{uid}/history/{id}   who changed what, before and after
 //                    finance/{uid}/receipts/{id}  optional photos, read only when opened
 //                    finance/{uid}/links/{id}     what the server already added for each invoice
-//                    finance/{uid}/items/{id}     loans, equipment and investments (finance-items.js)
+//                    finance/{uid}/items/{id}     loans, equipment, investments and susu groups (finance-items.js)
 //
 // Three kinds of money: income, expenses, and money that only MOVES (type "move"): lending, borrowing,
 // capital, top-ups, equipment, investments. A move changes where money is and is never income or spending.
@@ -46,7 +46,8 @@ export const MOVES = {
     borrow: ["Borrowed", 1, "pin", 1], payback: ["Repaid a debt", -1, "pin", -1], forgiven: ["Debt cancelled", 0, "pin", -1],
     // The other half of these is in the business book, which is where the balance is counted.
     tobiz: ["Lent to the business", -1], frombiz: ["Business repaid me", 1], capital: ["Capital put into the business", -1], advance: ["Borrowed from the business", 1], repaybiz: ["Repaid the business", -1],
-    invest: ["Invested", -1, "inv", 1], matured: ["Investment paid out", 1, "inv", -1], lost: ["Investment loss", 0, "inv", -1]
+    invest: ["Invested", -1, "inv", 1], matured: ["Investment paid out", 1, "inv", -1], lost: ["Investment loss", 0, "inv", -1],
+    susuin: ["Susu contribution", -1, "susu", 1], susuout: ["Susu payout", 1, "susu", -1], susufee: ["Susu collector's fee", 0, "susu", -1], susugain: ["Extra from susu", 0, "susu", 1]
   },
   business: {
     lend: ["Lent", -1, "bout", 1], back: ["Loan repaid to the business", 1, "bout", -1], writeoff: ["Loan written off", 0, "bout", -1],
@@ -110,6 +111,8 @@ export function effects(e) {
     if (["asset", "platform"].includes(e.what) && !e.opening) b("inv");
     if (e.what === "advance" && e.book === "business") add(`y.${y}.m.${mm}.b.adv.${dd}`, 1);       // how often, not how much
     if (e.what === "lend" && !e.opening) add(`y.${y}.m.${mm}.${e.book === "business" ? "b" : "p"}.lent`, n);
+    if (e.what === "susufee") spend("other", "need");                 // the pot was already reduced by the contributions
+    if (e.what === "susugain") { p("in"); p("src.other"); }           // already in its pot with the payout, so it isn't split
     if (e.what === "writeoff") { if (e.book === "personal") spend("family", "gave"); else { b("out"); b("cat.other"); b("st.other.out"); } }
   }
   else if (e.book === "business") {
@@ -189,7 +192,8 @@ export const titleOf = e => e.type === "opening" ? `Opening amount: ${e.pot ? PO
   : e.type === "expense" ? e.source === "invoice" ? `Paystack fee, ${e.number}` : `${CATS[e.book][e.cat]?.[0] || e.cat}${e.item && e.name ? `: ${e.name}` : ""}`
   : e.source === "invoice" ? `${e.amt < 0 ? "Refund, " : "Invoice "}${e.number}` : e.source === "onlinefee" ? `${e.amt < 0 ? "Online fee refunded" : "Online fee paid by client"}, ${e.number}` : `${SOURCES[e.book][e.source] || e.source}${e.item && e.name ? `: ${e.name}` : ""}`;
 /** + for money in, − for money out, as it should be shown. */
-export const signed = e => ["income", "opening"].includes(e.type) || (e.type === "move" && (e.opening || MOVES[e.book][e.what][1] > 0)) ? e.amt : -e.amt;
+export const signed = e => ["income", "opening"].includes(e.type) || (e.type === "move" && (e.opening || e.what === "susugain" || MOVES[e.book][e.what][1] > 0)) ? e.amt : -e.amt;
+export const weekdayOf = d => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" });
 export const monthName = (m, o = { month: "long", year: "numeric" }) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString("en-GB", { ...o, timeZone: "UTC" });
 /** The same day n months later, or that month's last day (31 January → 28 February). */
 export function addMonths(iso, n) {
@@ -203,8 +207,15 @@ const top = (o, n) => Object.entries(o || {}).filter(([, v]) => v > 0).sort((a, 
 export const LOW = .2, COST_DAYS = 30;
 /** Costs due in the next 30 days, late ones first. */
 export const dueCosts = (costs, today, book = "business") => (costs || []).filter(c => (c.book || "business") === book && c.due <= addDays(today, COST_DAYS)).sort((a, b) => a.due.localeCompare(b.due));
+/** How many times a bill falls due up to a day. A weekly one counts every time, late ones included; the others count once. */
+export const times = (c, until) => c.due > until ? 0 : c.repeat === "weekly" ? Math.floor((Date.parse(until) - Date.parse(c.due)) / 6048e5) + 1 : 1;
+/** { count, amt } of everything due up to a day, for one book. */
+export const billsDue = (costs, until, book = "business") => (costs || []).filter(c => (c.book || "business") === book).reduce((t, c) => { const n = times(c, until); return { count: t.count + n, amt: t.amt + n * (Number.isInteger(c.amt) ? c.amt : 0) }; }, { count: 0, amt: 0 });
+/** "Every Monday", "Every month", "Every year" or "Once". */
+export const repeatText = c => c.repeat === "weekly" ? `Every ${weekdayOf(c.due)}` : { monthly: "Every month", yearly: "Every year" }[c.repeat] || "Once";
 /** The next time a repeating cost is due (31 January → 28 February → 31 March: `day` keeps the original day). */
 export function nextDue(c) {
+  if (c.repeat === "weekly") return addDays(c.due, 7);
   if (!["monthly", "yearly"].includes(c.repeat)) return null;
   const [y, m] = c.due.split("-").map(Number), day = c.day || Number(c.due.slice(8)), n = c.repeat === "monthly" ? m : m + 11;
   const last = new Date(Date.UTC(y, n + 1, 0)).getUTCDate();
@@ -217,7 +228,7 @@ export function overview({ state = {}, years = {}, last = null, today = isoDay()
   const bal = Object.fromEntries(["business", ...POT_KEYS].map(k => [k, at(state, `bal.${k}`)]));
   const monday = addDays(today, -((new Date(today).getUTCDay() + 6) % 7)), week = { need: 0, want: 0, gave: 0 };
   for (let d = monday; d <= today; d = addDays(d, 1)) for (const k of Object.keys(week)) week[k] += at(years[d.slice(0, 4)], `m.${d.slice(5, 7)}.p.day.${d.slice(8)}.${k}`);
-  const costs = dueCosts(state.costs, today), due = costs.reduce((t, c) => t + c.amt, 0), warnings = [];
+  const costs = dueCosts(state.costs, today), due = billsDue(costs, addDays(today, COST_DAYS)).amt, warnings = [];
   if (due > bal.business) warnings.push({ book: "business", key: "costs", due, short: due - bal.business });
   const pots = POT_KEYS.map(k => { const given = last?.split?.[k] || 0, low = given > 0 && bal[k] < given * LOW; if (low || bal[k] < 0) warnings.push({ book: "personal", key: k, left: bal[k], given }); return { key: k, left: bal[k], given, low: low || bal[k] < 0, share: given > 0 ? Math.max(0, Math.min(100, Math.round(bal[k] / given * 100))) : null }; });
   return {

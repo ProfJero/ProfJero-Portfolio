@@ -3,6 +3,7 @@
 // the same answer as if it had been entered that way at first. Tested in tests/finance-loans.test.mjs.
 //
 // Whole pesewas throughout. Rates are whole hundredths of a percent (5% = 500).
+import { susuProblem, susuEntries } from "./finance-susu.js";
 import { POTS, POT_KEYS, START, isDay, isoDay, addDays, addMonths, split } from "./finance-core.js";
 
 export const INTEREST = {
@@ -197,13 +198,14 @@ export function investProblem(a, start = START, today = isoDay()) {
   if (a.done && (!isDay(a.done.date) || a.done.date > today || a.done.date < a.date || a.done.date < start || !Number.isInteger(a.done.got) || a.done.got < 0)) return "Check the date and amount you received.";
   return null;
 }
-export const itemProblem = (i, start, today) => i.kind === "loan" ? loanProblem(i, start, today) : i.kind === "asset" ? assetProblem(i, start, today) : investProblem(i, start, today);
-export const isOpen = (i, today) => i.kind === "loan" ? loanView(i, today).open : i.kind === "asset" ? !i.sold : !i.done;
+export const itemProblem = (i, start, today) => i.kind === "loan" ? loanProblem(i, start, today) : i.kind === "asset" ? assetProblem(i, start, today) : i.kind === "susu" ? susuProblem(i, start, today) : investProblem(i, start, today);
+export const isOpen = (i, today) => i.kind === "loan" ? loanView(i, today).open : i.kind === "asset" ? !i.sold : i.kind === "susu" ? !i.end : !i.done;
 
 // ---------- the entries an item makes ----------
 const still = () => Object.fromEntries(POT_KEYS.map(k => [k, false]));
 /** { suffix: entry } for one item. Saving compares this with what it made before and corrects the difference. */
 export function entriesFor(i, start = START, today = isoDay()) {
+  if (i.kind === "susu") return susuEntries(i);
   const out = {}, put = (k, e) => { if (e.amt > 0) out[k] = { note: "", ...e, item: i.id, name: String(i.person || i.name || "").slice(0, 80) }; };
   const move = (book, what, amt, date, more) => ({ book, type: "move", what, amt, date, ...more }), day = d => d < start ? start : d, old = i.opening ? { opening: true } : {};
   const gain = (source, amt, date, p) => ({ book: "personal", type: "income", source, amt, date, pct: { ...p.pct }, split: amt > 0 ? split(amt, p.pct) : null, moved: { ...still(), ...p.moved } });

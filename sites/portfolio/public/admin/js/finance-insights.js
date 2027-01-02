@@ -1,6 +1,7 @@
 // Salary periods, bills, net worth, patterns and reminders. Plain sums over saved totals, no AI, and no
 // entries are reread. Used by the admin and by the Hub's morning job. Tested in tests/finance-insights.test.mjs.
-import { POT_KEYS, POTS, CATS, KINDS, START, money, isoDay, addDays, addMonths, longDay, shortDay, monthName, dueCosts } from "./finance-core.js";
+import { POT_KEYS, POTS, CATS, KINDS, START, money, isoDay, addDays, addMonths, longDay, shortDay, monthName, billsDue, times, COST_DAYS } from "./finance-core.js";
+import { susuView } from "./finance-susu.js";
 import { loanView, assetValue } from "./finance-items.js";
 
 const at = (o, path) => path.split(".").reduce((x, k) => x?.[k], o) || 0;
@@ -30,9 +31,9 @@ export function salaryPeriods(salary, years, today = isoDay()) {
   return out;
 }
 /** What business bills come to in an average week, and how long a balance would cover them. */
-export const weeklyCosts = costs => (costs || []).filter(c => (c.book || "business") === "business").reduce((t, c) => t + (c.repeat === "monthly" ? c.amt * 12 : c.repeat === "yearly" ? c.amt : 0), 0) / 52;
+export const weeklyCosts = costs => (costs || []).filter(c => (c.book || "business") === "business").reduce((t, c) => t + (c.repeat === "weekly" ? c.amt * 52 : c.repeat === "monthly" ? c.amt * 12 : c.repeat === "yearly" ? c.amt : 0), 0) / 52;
 export function payCheck({ balance, amt, costs, today = isoDay() }) {
-  const left = balance - amt, week = weeklyCosts(costs), due = dueCosts(costs, today).reduce((t, c) => t + c.amt, 0);
+  const left = balance - amt, week = weeklyCosts(costs), due = billsDue(costs, addDays(today, COST_DAYS)).amt;
   return { left, due, weeks: week ? Math.max(0, Math.floor(left / week)) : null, short: Math.max(0, due - left) };
 }
 
@@ -44,18 +45,19 @@ export function setAside(costs, book, today = isoDay()) {
   for (const c of list) { year += c.amt; let months = 0; while (months < 12 && addMonths(today, months) < c.due) months++; const byNow = Math.round(c.amt * (12 - months) / 12); out.byNow += byNow; out.list.push({ ...c, byNow }); }
   out.monthly = Math.ceil(year / 12); return out;
 }
+const monthEnd = d => addDays(`${nextMonth(d.slice(0, 7))}-01`, -1);
 /** Personal bills to be paid from Living before the month ends. */
-export const livingBills = (costs, today) => (costs || []).filter(c => c.book === "personal" && (c.pot || "living") === "living" && c.due.slice(0, 7) <= today.slice(0, 7)).reduce((t, c) => t + c.amt, 0);
+export const livingBills = (costs, today) => (costs || []).filter(c => c.book === "personal" && (c.pot || "living") === "living" && c.due.slice(0, 7) <= today.slice(0, 7)).reduce((t, c) => t + c.amt * times(c, monthEnd(today)), 0);
 
 // ---------- net worth ----------
 export function netWorth({ state, items = [], today = isoDay() }) {
   const d = k => at(state, `debt.${k}`), rows = {
     business: at(state, "bal.business"), prepaid: total(state.pre), equipment: items.filter(i => i.kind === "asset").reduce((t, a) => t + assetValue(a, today), 0),
-    pots: POT_KEYS.reduce((t, k) => t + at(state, `bal.${k}`), 0), investments: state.inv || 0, owed: d("pout") + d("bout"), debts: -(d("pin") + d("bin"))
+    pots: POT_KEYS.reduce((t, k) => t + at(state, `bal.${k}`), 0), investments: state.inv || 0, owed: d("pout") + d("bout"), debts: -(d("pin") + d("bin")), ...(d("susu") ? { susu: d("susu") } : {})
   };
   return { ...rows, total: total(rows) };
 }
-export const NET = { business: "Business cash", prepaid: "Prepaid wallets", equipment: "Equipment", pots: "Personal pots", investments: "Investments", owed: "Owed to me", debts: "My debts" };
+export const NET = { business: "Business cash", prepaid: "Prepaid wallets", equipment: "Equipment", pots: "Personal pots", investments: "Investments", owed: "Owed to me", debts: "My debts", susu: "Susu" };
 /** The saved figure for each of the last months, with the live one for this month. */
 export function trend(years, now, today, n = 6) {
   const out = []; for (let k = n - 1; k >= 0; k--) { const m = nextMonth(today.slice(0, 7), -k), v = k ? month(years, m).nw : now; if (Number.isInteger(v)) out.push({ month: m, value: v }); } return out;
@@ -113,11 +115,11 @@ export function advances(years, today) { let n = 0; for (let d = addMonths(today
 
 // ---------- reminders, to me only ----------
 const inDays = (d, today) => { const n = Math.round((Date.parse(d) - Date.parse(today)) / 864e5); return n < 0 ? `${-n} day${n === -1 ? "" : "s"} late` : n === 0 ? "today" : n === 1 ? "tomorrow" : `in ${n} days`; };
-/** Everything the bell should show today. The bill reminders start 7 days before, and become urgent the day before. */
+/** Everything the bell should show today. Bill reminders start 7 days before, and become urgent the day before. Weekly ones start the day before. */
 export function reminders({ state, years, items = [], today = isoDay(), start = START }) {
   const out = [], add = (id, level, title, detail, href, date) => out.push({ id: `fx-${id}`, level, title, detail, href, date }); if (today < start) return out;
   for (const p of salaryPeriods(state.salary, years, today)) if (["Due", "Overdue", "Partly paid"].includes(p.status) && p.due <= today) add(`pay-${p.month}`, "warning", `${p.status === "Partly paid" ? "Finish paying" : "Pay"} your ${monthName(p.month, { month: "long" })} salary`, `${money(p.left)} · payday ${p.due === today ? "is today" : `was ${shortDay(p.due)}`}`, "#/hq/pay", p.due);
-  for (const c of state.costs || []) { const n = Math.round((Date.parse(c.due) - Date.parse(today)) / 864e5); if (n <= 7) add(`bill-${c.id}-${c.due}-${n <= 1 ? 1 : 7}`, n < 0 ? "danger" : n <= 1 ? "warning" : "info", `${c.name} is ${n < 0 ? "overdue" : `due ${inDays(c.due, today)}`}`, `${money(c.amt)} · ${billBook(c) === "personal" ? "Personal" : "Business"} · ${n < 0 ? inDays(c.due, today) : shortDay(c.due)}`, "#/hq/bills", c.due); }
+  for (const c of state.costs || []) { const n = Math.round((Date.parse(c.due) - Date.parse(today)) / 864e5); if (n <= (c.repeat === "weekly" ? 1 : 7)) add(`bill-${c.id}-${c.due}-${n <= 1 ? 1 : 7}`, n < 0 ? "danger" : n <= 1 ? "warning" : "info", `${c.name} is ${n < 0 ? "overdue" : `due ${inDays(c.due, today)}`}`, `${money(c.amt)} · ${billBook(c) === "personal" ? "Personal" : "Business"} · ${n < 0 ? inDays(c.due, today) : shortDay(c.due)}`, "#/hq/bills", c.due); }
   for (const i of items) {
     if (i.kind === "loan") {
       const v = loanView(i, today); if (!v.open || !v.next || v.next.due > today) continue; const n = v.late.length, who = i.person || "";
@@ -126,6 +128,15 @@ export function reminders({ state, years, items = [], today = isoDay(), start = 
     }
     if (i.kind === "invest" && i.due && !i.done && i.due <= addDays(today, 7)) add(`inv-${i.id}-${i.due <= today ? "now" : "soon"}`, i.due <= today ? "warning" : "info", i.due < today ? `${i.name} has matured` : `${i.name} matures ${inDays(i.due, today)}`, `${money(i.amt)}${i.expect ? ` · you expect ${money(i.amt + i.expect)}` : ""} · ${shortDay(i.due)}`, "#/hq/assets", i.due);
   }
+  // Susu: a weekly contribution the day before, all daily ones together on the day, and my turn the day before.
+  const groups = items.filter(i => i.kind === "susu" && !i.end).map(i => ({ i, v: susuView(i, today) })), daily = groups.filter(({ i, v }) => i.every === "day" && (v.owed.length || v.next?.date === today));
+  for (const { i, v } of groups.filter(g => g.i.every === "week")) {
+    const late = v.owed.length, d = late ? v.owed[0].date : v.next?.date; if (!d || d > addDays(today, 1)) continue;
+    add(`susu-${i.id}-${d}-${late ? "late" : d === today ? 0 : 1}`, late ? "danger" : "warning", `${i.name}: susu ${late > 1 ? `has ${late} payments owed` : late ? "is overdue" : `is due ${inDays(d, today)}`}`, `${money(late ? v.owedAmt : i.amt)} · Personal · ${shortDay(d)}`, `#/hq/susu/${i.id}`, d);
+  }
+  if (daily.length) { const late = daily.reduce((t, { v }) => t + v.owed.length, 0), due = daily.filter(({ v }) => v.next?.date === today), amt = daily.reduce((t, { v }) => t + v.owedAmt, 0) + due.reduce((t, { i }) => t + i.amt, 0);
+    add(`susud-${today}`, late ? "danger" : "warning", due.length ? `Daily susu is due today${daily.length > 1 ? ` in ${due.length} group${due.length > 1 ? "s" : ""}` : `: ${daily[0].i.name}`}` : "Daily susu is overdue", `${money(amt)}${late ? ` · ${late} day${late > 1 ? "s" : ""} owed` : ""} · Personal`, daily.length > 1 ? "#/hq/susu" : `#/hq/susu/${daily[0].i.id}`, today); }
+  for (const { i } of groups) if (!i.got?.length && i.turn && i.turn <= addDays(today, 1)) add(`susut-${i.id}-${i.turn}-${i.turn > today ? 1 : 0}`, "info", i.turn < today ? `${i.name}: your susu payout was due` : `${i.name}: your susu payout is ${inDays(i.turn, today)}`, `${money(i.expect)} · ${shortDay(i.turn)}`, `#/hq/susu/${i.id}`, i.turn);
   const mon = monday(today), w = week(years, addDays(mon, -7), start);
   if (addDays(mon, -7) >= start && today <= addDays(mon, 1) && w.total) add(`week-${mon}`, "info", `Last week you spent ${money(w.total)}`, w.change === null ? `${shortDay(w.from)} to ${shortDay(w.to)}` : w.change ? `${money(Math.abs(w.change))} ${w.change > 0 ? "more" : "less"} than your usual week` : "The same as your usual week", "#/hq/insights", mon);
   return out;
@@ -145,5 +156,5 @@ export function monthlyMail({ state, years, items, today }) {
     ["PERSONAL", ""], ["Salary paid", pay ? `${money(pay.paid)} of ${money(pay.amt)}` : "No salary set"], ...(pay?.extra ? [["Extra pay", money(pay.extra)]] : []), ["Spent", money(g("p.out"))], ...POT_KEYS.map(k => [`${POTS[k].label} left now`, money(at(state, `bal.${k}`))]), ["Tithe still to give", money(t.short)],
     ...goals.map(x => [`Goal: ${x.name}`, `${money(x.saved)} of ${money(x.target)}`]),
     ["LENDING", ""], ["Owed to you", money(at(state, "debt.pout") + at(state, "debt.bout"))], ["You owe", money(at(state, "debt.pin") + at(state, "debt.bin"))], ["Open loans", String(open.length)],
-    ["BILLS DUE THIS MONTH", ""], ...(bills.length ? bills.map(c => [`${c.name}, ${shortDay(c.due)}`, money(c.amt)]) : [["None", ""]])] };
+    ["BILLS DUE THIS MONTH", ""], ...(bills.length ? bills.map(c => { const n = times(c, monthEnd(today)); return [`${c.name}, ${shortDay(c.due)}${n > 1 ? ` (${n} times)` : ""}`, money(c.amt * n)]; }) : [["None", ""]])] };
 }

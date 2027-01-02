@@ -8,7 +8,7 @@
 import { now } from "./firestore.js";
 import { Stop } from "./admin.js";
 import { moneyRows, total, testFilter, isoDay, addDays } from "../../../sites/portfolio/public/admin/js/numbers.js";
-import { FINANCE_UID, POTS, POT_KEYS } from "../../../sites/portfolio/public/admin/js/finance-core.js";
+import { FINANCE_UID, POTS, POT_KEYS, billsDue } from "../../../sites/portfolio/public/admin/js/finance-core.js";
 import { forPerson, attention } from "../../../sites/portfolio/public/admin/js/hq/figures.js";
 import { stageKey } from "../../../shared/assets/js/utils.js";
 
@@ -114,7 +114,7 @@ export async function collect(env, store, { slot = "" } = {}) {
 async function financeFor(env, store, access) {
   if (!access.business && !access.personal) return {};
   const f = await store.get(`finance/${FINANCE_UID}`), soon = addDays(isoDay(at(env)), 7), bal = f?.bal || {}, int = v => Number.isInteger(v) ? v : 0; if (!f) return {};
-  const bills = book => { const l = (f.costs || []).filter(c => (c.book || "business") === book && c.due <= soon); return { count: l.length, amt: l.reduce((t, c) => t + int(c.amt), 0) }; };
+  const bills = book => billsDue(f.costs, soon, book);
   return {
     business: { cash: int(bal.business), prepaid: Object.values(f.pre || {}).reduce((t, v) => t + int(v), 0), bills: bills("business") },
     personal: { pots: POT_KEYS.map(k => ({ label: POTS[k].label, left: int(bal[k]) })), owed: int(f.debt?.pout), debts: int(f.debt?.pin), bills: bills("personal") }

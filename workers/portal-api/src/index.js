@@ -157,9 +157,9 @@ async function welcome(request, env, origin, after) {
 }
 const senders = (env, store) => ({ site: site(env), sms: (r, n) => sendOnce(env, store, "users", r, n), email: (r, m) => emailOnce(env, store, "users", r, m) });
 
-/** Two-step sign-in and failed sign-ins (admin.js). Only "codes" needs a signed-in admin. */
+/** Two-step sign-in and failed sign-ins (admin.js). Everything but "signin" and "recover" needs a signed-in admin. */
 async function adminSecurity(request, env, path, origin) {
-  const { stop, cors, who } = await signedIn(request, env, origin, path === "codes");
+  const { stop, cors, who } = await signedIn(request, env, origin, !["signin", "recover"].includes(path));
   if (stop) return stop;
   const [status, body] = await admin(request, env, path, { store: db(env), who, owner: OWNER });
   return json(status, body, cors);
