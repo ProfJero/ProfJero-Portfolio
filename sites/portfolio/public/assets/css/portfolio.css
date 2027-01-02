@@ -42,6 +42,11 @@
 .case-sections h2 + h3 { margin-top: 0; }
 .case-sections p + ul, .case-sections ul + p { margin-top: 12px; }
 .case-body .tags { margin: 14px 0 16px; }
+.case-quote { margin: 24px 0 0; padding: 22px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.case-quote blockquote { margin: 0; max-width: 62ch; font-size: 1.1rem; line-height: 1.6; }
+.case-quote figcaption { display: flex; align-items: center; gap: 14px; margin-top: 16px; }
+.case-quote img { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; }
+.case-quote figcaption span { display: block; color: var(--muted); font-size: .92rem; }
 .case-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin: 0; }
 .case-facts dt { color: var(--muted); font-size: .88rem; }
 .case-facts dd { margin: 4px 0 0; font-weight: 600; }

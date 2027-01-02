@@ -7,7 +7,7 @@
 //
 // Text: a string is a paragraph, a nested list is a bullet list, **bold** is bold.
 // A site name such as example.pages.dev becomes a link.
-// `tags`, `facts`, `challenges`, `learned` and `shotsNote` are optional.
+// `tags`, `facts`, `challenges`, `quote` ({ text, name, role, photo }), `learned` and `shotsNote` are optional.
 //
 // Screenshots: put the image in public/assets/img/case-studies/ and add it to `shots`.
 import { esc } from "../../shared/assets/js/utils.js";
@@ -169,12 +169,12 @@ export const CASE_STUDIES = [
     ],
     tech: ["HTML5", "CSS3", "JavaScript", "Bootstrap", "jQuery", "Firebase Firestore", "React (DBI Learn)", "Supabase (DBI Learn)", "Cloudflare Pages"],
     results: [
-      "[placeholder: quote from a named DBI colleague or partner. The page stays hidden until it is here.]",
       [
         "The organisation reports 80+ students trained in IT skills, 8+ mentors and volunteers, and 6+ rural communities served.",
         "Partnerships with schools, the Ghana Education Service and Molex Foundation Africa, and sponsorship from Golden Apple Barbering Studio (GABS)."
       ]
     ],
+    quote: { text: "ProfJero built a system that lets us manage registrations, send updates to students and run assessments online. It has made our work more organised.", name: "Abel", role: "System Admin, Digital Bridge Initiative" },
     learned: "Working with a non-profit taught me to build for the people who run it, not just those who visit it: tools a volunteer can update in minutes matter as much as the public pages.",
     shotsNote: "DBI Learn and DBI Assess are shown from test copies with made-up names.",
     shots: [
@@ -197,6 +197,8 @@ const blocks = arr => arr.map(b => Array.isArray(b) ? list(b) : `<p>${text(b)}</
 const tags = arr => `<div class="tags">${arr.map(t => `<span>${esc(t)}</span>`).join("")}</div>`;
 // "What I built" is either one list or titled groups of lists.
 const built = arr => typeof arr[0] === "string" ? list(arr) : arr.map(g => `<h3>${esc(g.title)}</h3>${g.text ? `<p>${text(g.text)}</p>` : ""}${list(g.items)}`).join("");
+
+const quote = q => `<figure class="case-quote"><blockquote>“${esc(q.text)}”</blockquote><figcaption>${q.photo ? `<img src="${q.photo}" alt="" width="64" height="64" loading="lazy" decoding="async">` : ""}<div><strong>${esc(q.name)}</strong><span>${esc(q.role)}</span></div></figcaption></figure>`;
 
 export const renderCaseCards = () => publishedCaseStudies().map(c => `
           <article class="case-card reveal">
@@ -226,7 +228,7 @@ export const renderCasePage = c => `<main id="main">
       <section><h2>What I built</h2>${built(c.built)}</section>
       <section><h2>Technology</h2>${tags(c.tech)}</section>
       ${c.challenges ? `<section><h2>Challenges and how I solved them</h2>${c.challenges.map(([t, d]) => `<h3>${esc(t)}</h3><p>${text(d)}</p>`).join("")}</section>` : ""}
-      <section><h2>Results</h2>${blocks(c.results)}</section>
+      <section><h2>Results</h2>${blocks(c.results)}${c.quote ? quote(c.quote) : ""}</section>
       ${c.learned ? `<section><h2>What I learned</h2><p>${text(c.learned)}</p></section>` : ""}
       <section><h2>Screenshots</h2>${c.shotsNote ? `<p>${esc(c.shotsNote)}</p>` : ""}<div class="case-shots">${c.shots.map(s => `
         <figure><a href="${s.src}" target="_blank" rel="noopener"><img src="${s.src}" alt="${esc(c.title)}: ${esc(s.caption)}" width="1280" height="800" loading="lazy" decoding="async"></a><figcaption>${esc(s.caption)}</figcaption></figure>`).join("")}</div></section>
