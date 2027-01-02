@@ -18,7 +18,7 @@ const safe = f => { try { f(); } catch (e) { toast(e.message, "error"); } };
 const id = p => `${p}${Date.now().toString(36)}`;
 
 /** What the group owes me, or what I still owe it. */
-const standing = v => !v.open ? ["Settled: nothing owed", 0] : v.position >= 0 ? ["The group owes you", v.position] : ["You still owe the group", -v.position];
+const standing = v => !v.open ? ["Settled, nothing owed", 0] : v.position >= 0 ? ["The group owes you", v.position] : ["You still owe the group", -v.position];
 function verdict(i, v) {
   const c = compare(i, v); if (!c) return "";
   const text = c.final ? { same: `You received ${money(v.got)}, the same as you paid in.`, less: `You received ${money(v.got)}. That is ${money(c.by)} less than the ${money(c.against)} you paid in.`, more: `You received ${money(v.got)}. That is ${money(c.by)} more than the ${money(c.against)} you paid in.` }[c.state]
@@ -69,7 +69,7 @@ function onePage(view, key) {
     reopen: () => safe(() => { const { end, ...r } = i; put(i, r, `${i.name}: opened again`); toast("Opened again"); })
   };
   view.addEventListener("click", e => { const b = e.target.closest("[data-do]"); if (b) map[b.dataset.do]?.(b.dataset.id); });
-  const line = x => `<div class="fx-cost su-row"><span class="grow"><b>${when(x.date)}</b><small>${x.n} of ${i.count}${x.pay ? x.pay.opening ? " · before Finance started" : ` · paid ${shortDay(x.pay.date)} from ${POTS[x.pay.pot].label}` : ""}</small></span>${chip(x.status)}${i.end || !open() ? "" : `<span class="btn-row">${["Paid", "Missed"].includes(x.status) ? btn("Undo", "undo", { id: x.date, sr: when(x.date) }) : btn("Paid", "one", { id: x.date, sr: when(x.date) }) + (x.date <= today() ? btn("Missed", "missed", { id: x.date, sr: when(x.date) }) : "")}</span>`}</div>`;
+  const line = x => `<div class="fx-cost su-row"><span class="grow"><b>${when(x.date)}</b><small>${x.n} of ${i.count}${x.pay ? x.pay.opening ? " · before Finance started" : ` · paid ${shortDay(x.pay.date)} from ${POTS[x.pay.pot].label}` : ""}</small></span>${chip(x.status)}${i.end || !open() ? "" : `<span class="btn-row">${["Paid", "Missed"].includes(x.status) ? btn("Undo", "undo", { id: x.date, sr: when(x.date) }) : btn("Mark paid", "one", { id: x.date, sr: when(x.date) }) + (x.date <= today() ? btn("Mark missed", "missed", { id: x.date, sr: when(x.date) }) : "")}</span>`}</div>`;
   const paint = () => {
     if (!view.isConnected) return; if (!i || i.deleted || i.kind !== "susu") { view.innerHTML = `<div class="empty-page"><h2>This group isn't here</h2><a class="btn btn-primary" href="#/hq/susu">All groups</a></div>`; return; }
     const v = susuView(i, today()), [l, n] = standing(v), now = v.todo.filter(x => x.date <= today()), soon = v.todo.filter(x => x.date > today()).slice(0, 3);
