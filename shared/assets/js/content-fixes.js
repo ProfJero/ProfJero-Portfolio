@@ -2,7 +2,7 @@
 // Only a value that is still exactly the old one is replaced (recognised by its length and
 // a short checksum), so anything edited in the admin afterwards always wins.
 import { HUB_SETTINGS as H } from "./hub-defaults.js";
-import { DEFAULT_STUDIOS } from "./defaults.js";
+import { DEFAULT_STUDIOS, DEFAULT_TESTIMONIALS } from "./defaults.js";
 
 const sum = t => { let h = 5381; for (let i = 0; i < t.length; i++) h = (Math.imul(h, 33) ^ t.charCodeAt(i)) >>> 0; return `${t.length}.${h.toString(16)}`; };
 const answer = q => H.faqs.find(f => f.q === q).a;
@@ -45,7 +45,12 @@ export const connectProject = p => p.id === "profjero-connect" ? swap(CONNECT, p
 
 /** The client's shop is JAT Gadgets; the saved testimonial calls it "Gadget(s) Hub". */
 const clientName = t => String(t || "").replace(/\bGadgets? Hub\b/g, "JAT Gadgets");
-export const jatTestimonial = t => ({ ...t, role: clientName(t.role), text: clientName(t.text) });
+const jatTestimonial = t => ({ ...t, role: clientName(t.role), text: clientName(t.text) });
+
+/** Digital Bridge Initiative's first quote had no name on it; Abel's replaced it. The admin also saves this (views/collections.js). */
+export const ABEL = (({ name, role, avatar, rating, text }) => ({ name, role, avatar, rating, text }))(DEFAULT_TESTIMONIALS.find(t => t.id === "dbi"));
+export const isOldDbi = t => t.id === "dbi" && t.name === "Digital Bridge Initiative" && String(t.text).startsWith("ProfJero played a key role in building");
+export const savedTestimonial = t => isOldDbi(t) ? { ...t, ...ABEL } : jatTestimonial(t);
 
 /** A studio that has not opened: its saved record predates `soon` and describes services as if they were running. */
 export const plannedStudio = s => {
@@ -55,7 +60,7 @@ export const plannedStudio = s => {
 
 export function hubCollection(name, list = []) {
   if (name === "projects") return list.map(connectProject);
-  if (name === "testimonials") return list.map(jatTestimonial);
+  if (name === "testimonials") return list.map(savedTestimonial);
   if (name === "studios") return list.map(plannedStudio);
   return list;
 }

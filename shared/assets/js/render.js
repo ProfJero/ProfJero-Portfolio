@@ -124,7 +124,7 @@ export function avatar(name, url, cls = "avatar") {
 export function renderTestimonials(list = []) {
   return list.filter(t => t.visible !== false).sort(byOrder).map(t => `
     <figure class="testimonial">
-      ${t.rating === 0 ? `<div class="stars" aria-hidden="true">&nbsp;</div>` : `<div class="stars" role="img" aria-label="${Number(t.rating) || 5} out of 5 stars">${stars(Number(t.rating) || 5)}</div>`}
+      ${String(t.rating) === "0" ? `<div class="stars" aria-hidden="true">&nbsp;</div>` : `<div class="stars" role="img" aria-label="${Number(t.rating) || 5} out of 5 stars">${stars(Number(t.rating) || 5)}</div>`}
       <blockquote>“${esc(t.text)}”</blockquote>
       <figcaption>${avatar(t.name, t.avatar)}<div><strong>${esc(t.name)}</strong><span>${esc(t.role || "")}</span></div></figcaption>
     </figure>`).join("");

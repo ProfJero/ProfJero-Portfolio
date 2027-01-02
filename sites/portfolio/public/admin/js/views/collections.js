@@ -5,7 +5,7 @@ import { $, $$, fb, esc, emptyState, confirmDialog, toast, openDialog } from "..
 import { renderFields, bindFields, readFields, validate } from "../forms.js";
 import { slugify, img, parseVideo, byOrder } from "/assets/js/utils.js";
 import { DEFAULTS } from "/assets/js/store.js";
-import { plannedStudio } from "/assets/js/content-fixes.js";
+import { plannedStudio, ABEL, isOldDbi } from "/assets/js/content-fixes.js";
 import { projectCover } from "/assets/js/render.js";
 
 const CONFIG = {
@@ -164,10 +164,10 @@ const CONFIG = {
       { key: "role", label: "Role / company", type: "text" },
       { key: "text", label: "Testimonial", type: "textarea", full: true, rows: 5, required: true },
       { key: "avatar", label: "Photo or logo", type: "image", round: true, full: true },
-      { key: "rating", label: "Rating", type: "select", options: [[5, "★★★★★"], [4, "★★★★"], [3, "★★★"]] },
+      { key: "rating", label: "Rating", type: "select", options: [[5, "★★★★★"], [4, "★★★★"], [3, "★★★"], [0, "No rating (stars hidden)"]] },
       { key: "visible", label: "Visible", type: "toggle", default: true }
     ],
-    card: t => `<div style="display:flex;gap:14px;align-items:center;flex:1;min-width:0">${t.avatar ? `<img class="avatar" src="${esc(img(t.avatar, 100))}" alt="">` : ""}<div class="grow"><div class="title">${esc(t.name)} ${t.visible === false ? '<span class="status">Hidden</span>' : ""}</div><div class="sub">${esc(t.text)}</div></div></div>`
+    card: t => `<div style="display:flex;gap:14px;align-items:center;flex:1;min-width:0">${t.avatar ? `<img class="avatar" src="${esc(img(t.avatar, 100))}" alt="">` : ""}<div class="grow" style="min-width:0"><div class="title">${esc(t.name)} ${t.visible === false ? '<span class="status">Hidden</span>' : ""}</div><div class="sub">${esc(t.text)}</div></div></div>`
   },
   team: {
     singular: "team member", idFrom: "name",
@@ -211,6 +211,13 @@ export async function render(view, { name, params = [] }) {
   const cfg = CONFIG[name];
   const col = fb.collection(fb.db, name);
   let items = (await fb.getDocs(col)).docs.map(d => ({ id: d.id, ...d.data() })).sort(byOrder);
+
+  // Once: the saved Digital Bridge Initiative quote becomes Abel's, as both websites already show it.
+  const old = name === "testimonials" && items.find(isOldDbi);
+  if (old) try {
+    await fb.updateDoc(fb.doc(fb.db, name, old.id), { ...ABEL, updatedAt: fb.serverTimestamp() });
+    Object.assign(old, ABEL); toast("Digital Bridge Initiative's testimonial is now Abel's");
+  } catch (e) { toast("Abel's testimonial couldn't be saved: " + e.message, "error", 6000); }
 
   view.innerHTML = `
     <div class="callout" style="margin-bottom:18px"><i class="fa-solid fa-circle-info"></i><div>${cfg.intro}</div></div>

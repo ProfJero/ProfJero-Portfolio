@@ -278,9 +278,9 @@ export const DEFAULT_PROJECTS = [
 
 export const DEFAULT_TESTIMONIALS = [
   {
-    id: "dbi", name: "Digital Bridge Initiative", role: "Non-profit organisation", rating: 5, order: 1, visible: true,
-    avatar: "/assets/img/people/dbi-logo.webp",
-    text: "ProfJero played a key role in building Digital Bridge Initiative's official website, assessment platform and admin portal. His ability to translate our ideas into functional, user-friendly systems greatly improved how we manage training, learners, assessments and administration. The solutions delivered were practical, reliable and well-structured."
+    id: "dbi", name: "Abel", role: "Co-founder and System Admin, Digital Bridge Initiative", rating: 0, order: 1, visible: true,   // 0 = no star rating was given
+    avatar: "/assets/img/people/dbi-abel.webp",
+    text: "ProfJero built a system that lets us manage registrations, send updates to students and run assessments online. It has made our work more organised."
   },
   {
     id: "rev-eric", name: "Rev. Eric", role: "Church leader", rating: 5, order: 2, visible: true,

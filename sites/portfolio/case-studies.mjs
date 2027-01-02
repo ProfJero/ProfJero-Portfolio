@@ -11,7 +11,7 @@
 //
 // Screenshots: put the image in public/assets/img/case-studies/ and add it to `shots`.
 import { esc } from "../../shared/assets/js/utils.js";
-import { ABEL } from "../../shared/assets/js/portfolio.js";
+import { ABEL } from "../../shared/assets/js/content-fixes.js";
 
 const IMG = "/assets/img/case-studies/";
 
@@ -179,7 +179,6 @@ export const CASE_STUDIES = [
     learned: "Working with a non-profit taught me to build for the people who run it, not just those who visit it: tools a volunteer can update in minutes matter as much as the public pages.",
     shotsNote: "DBI Learn and DBI Assess are shown from test copies with made-up names.",
     shots: [
-      { src: IMG + "dbi-programs.webp", caption: "Programmes, with students enrolled against each target" },
       { src: IMG + "dbi-quiz.webp", caption: "DBI Learn: a quiz explains why each answer is right" },
       { src: IMG + "dbi-certificate.webp", caption: "A verifiable certificate with its ID and QR code" },
       { src: IMG + "dbi-marking.webp", caption: "DBI Assess: the teacher's marking queue" }
